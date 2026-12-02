@@ -2904,14 +2904,20 @@ const scroll=g.run('surfSession.scroll');g.run('draw();draw()');assert.equal(g.r
 g.run('surfSession.paused=true;advanceSurfing(1000)');assert.equal(g.run('surfSession.scroll'),scroll);
 });
 
-test('surf tube riding stays alive at unlimited depth and fails at the roof or trough',()=>{
+test('surf tube riding survives a partially visible lip and fails beyond it or at the roof or trough',()=>{
 for(const size of [.48,.7,1]){
 const g=surfGame();g.run(`setSurfTestRide();surfSession.waveSize=${size};surfSession.x=.98;surfSession.y=.4;surfSession.angle=Math.PI;surfSession.speed=.7;updateSurfUI()`);
 assert.equal(g.run('surfBarrelState().hidden'),true);assert.equal(g.run('surfBarrelState().overrun'),false);assert.match(g.node('#surfLine').textContent,/Tube Ride!/);
 g.run('advanceSurfing(100);drawSurfGame()');assert.equal(g.run('surfSession.phase'),'riding');assert.ok(g.run('surfSession.score')>0);
 g.run('advanceSurfing(1000)');assert.equal(g.run('surfSession.phase'),'riding');assert.equal(g.run('surfBarrelState().hidden'),false,'high pace brings rider out of curtain');
 g.run('surfSession.x=1.1;advanceSurfing(16)');assert.equal(g.run('surfSession.phase'),'riding');
-for(const x of [1.5,3]){g.run(`surfSession.x=${x};surfSession.y=.4;advanceSurfing(1000)`);assert.equal(g.run('surfSession.phase'),'riding');assert.equal(g.run('surfBarrelState().lineMultiplier'),50);}
+g.run('surfSession.x=1.47;advanceSurfing(1)');
+assert.ok(g.run('surfLipCrown(surfRideView())<0'));assert.equal(g.run('surfSession.phase'),'riding');
+assert.equal(g.run('surfBarrelState().lineMultiplier'),50);
+g.run('surfSession.speed=.12;for(let t=0;t<1200&&surfSession.phase==="riding";t+=16)advanceSurfing(16)');
+assert.equal(g.run('surfSession.phase'),'wipeout');assert.match(g.run('surfSession.message'),/Too deep/);
+assert.equal(g.run('surfSession.wipeoutStart.inTube'),true);
+g.run('setSurfTestRide();surfSession.x=1.1');
 g.run('surfSession.y=.1;advanceSurfing(16)');assert.equal(g.run('surfSession.phase'),'wipeout');assert.match(g.run('surfSession.message'),/tube roof/);
 g.run("setSurfTestRide();surfSession.x=3;surfSession.y=.95;advanceSurfing(16)");assert.equal(g.run('surfSession.phase'),'wipeout');assert.match(g.run('surfSession.message'),/Too low/);
 }
@@ -2923,7 +2929,7 @@ assert.equal(slow.run('surfSession.phase'),'riding');assert.equal(fast.run('surf
 assert.ok(slow.run('surfRideView().breakX-surfRideView().riderX')<slow.run('startingGap'),'moderate coasting no longer outruns the curl');
 assert.ok(fast.run('surfRideView().breakX-surfRideView().riderX')>fast.run('startingGap'),'speed still lets the rider escape');
 slow.run("for(let t=0;t<12000&&surfSession.phase==='riding';t+=16)advanceSurfing(16)");
-assert.equal(slow.run('surfSession.phase'),'riding');assert.equal(slow.run('surfBarrelState().hidden'),true);
+assert.equal(slow.run('surfSession.phase'),'wipeout');assert.match(slow.run('surfSession.message'),/Too deep/);
 });
 test('surf high lines gain speed and pull ahead of the curl while low lines lose ground',()=>{
 const high=surfGame(),low=surfGame();
@@ -2963,7 +2969,7 @@ const pumped=surfGame(),coast=surfGame();
 for(const g of [pumped,coast])g.run(`setSurfTestRide();surfSession.angle=Math.PI;surfSession.y=.45`);
 pumped.run(`let pumpKey='down';for(let t=0;t<12000&&surfSession.phase==='riding';t+=40){if(surfSession.y>.66)pumpKey='up';if(surfSession.y<.22)pumpKey='down';keys.clear();if(t%240!==0)keys.add(pumpKey);advanceSurfing(40)}`);
 assert.equal(pumped.run('surfSession.phase'),'riding');assert.ok(pumped.run('surfSession.speed')>.65);
-coast.run(`for(let t=0;t<12000&&surfSession.phase==='riding';t+=40)advanceSurfing(40)`);
+coast.run(`for(let t=0;t<12000&&!surfBarrelState().hidden&&surfSession.phase==='riding';t+=40)advanceSurfing(40)`);
 assert.equal(coast.run('surfSession.phase'),'riding');assert.equal(coast.run('surfBarrelState().hidden'),true);
 const crest=surfGame();crest.run(`setSurfTestRide();surfSession.angle=Math.PI+.72;surfSession.y=.012;surfSession.speed=.5;keys.add('up');advanceSurfing(400)`);
 assert.equal(crest.run('surfSession.phase'),'wipeout');assert.match(crest.run('surfSession.message'),/tail clears the lip/);
@@ -3532,11 +3538,11 @@ const before=point(.76-1e-6),after=point(.76+1e-6);
 assert.ok(Math.hypot(after.x-before.x,after.y-before.y)<.001,'continuous wall to roof');
 assert.ok(join.x<before.x&&join.y<before.y,'wall retains its slant at the roof');
 assert.ok(Math.abs((join.x-before.x)/(join.y-before.y)-(after.x-join.x)/(after.y-join.y))<.001,'slanted wall and roof have matching tangents');
-g.run(`const roofPoints${radius}=[];ctx.moveTo=ctx.lineTo=(x,y)=>roofPoints${radius}.push({x,y});drawSurfFrothRibbon(crown-${radius},.76,1,flowView,1,1,true)`);
+g.run(`const roofPoints${radius}=[];ctx.moveTo=ctx.lineTo=(x,y)=>roofPoints${radius}.push({x,y});drawSurfRoofRibbon(crown-${radius},.76,1,flowView,1,1)`);
 assert.ok(g.run(`Math.min(...roofPoints${radius}.map(p=>p.y))`)<=top.y+1e-8,'rendering keeps the top of the curl visible');
 }
 g.run('drawSurfWaveFace();surfSession.waveSize=.48;drawSurfWaveFace()');
-g.run(`const roofRibbons=[];drawSurfFrothRibbon=(...args)=>{if(args[6])roofRibbons.push(args)};for(const clock of [0,600,1800]){surfClock=clock;drawSurfFaceFroth(flowView)}`);
+g.run(`const roofRibbons=[];drawSurfRoofRibbon=(...args)=>roofRibbons.push(args);for(const clock of [0,600,1800]){surfClock=clock;drawSurfFaceFroth(flowView)}`);
 assert.equal(g.run('roofRibbons.length'),9);
 assert.ok(g.run('roofRibbons.every(args=>args[1]>=.76&&args[2]<=1)'), 'the barrel pass emits only curved roof fragments, never upward columns');
 });
@@ -3552,8 +3558,8 @@ assert.equal(exiting.to,end);assert.ok(exiting.from>atLip.from&&exiting.from<end
 assert.ok(end-last.from<.00001,'only an invisible final sliver remains before recycling');
 assert.equal(next.to,start);assert.equal(next.from,start,'new streak enters at the trough with no visible reset');
 }
-g.run(`const driftingRibbons=[];drawSurfFrothRibbon=(...args)=>{if(!args[6])driftingRibbons.push(args)};surfClock=1500;drawSurfFaceFroth({...surfRideView(),breakX:180,scroll:250})`);
-assert.equal(g.run('driftingRibbons.length'),33,'scrolling ribbons are clipped by the water rather than deleted near the curl');
+g.run(`const driftingRibbons=[];drawSurfFoamPatch=(...args)=>driftingRibbons.push(args);surfClock=1500;drawSurfFaceFroth({...surfRideView(),breakX:180,scroll:250})`);
+assert.ok(g.run('driftingRibbons.some(([anchor])=>anchor>180)&&driftingRibbons.some(([anchor])=>anchor<0)'), 'draw patches across the curl and the offscreen shoulder for surface clipping');
 });
 
 test('crest froth thickens gradually along the shoulder into the curling lip',()=>{

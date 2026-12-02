@@ -49,8 +49,8 @@ stands up gradually toward the breaking curl. The upper open face retains a diag
 water rolls over the back; it does not turn into vertical streaks. `surfBarrelFrothFlowPoint()` continues the
 slanted rising wall through a sheared oval roof before folding forward with the lip. The separate
 barrel froth pass draws only curved roof fragments, avoiding fixed upward jets beside the curl.
-Face, roof, and post-lip streaks keep constant opacity throughout their travel.
-`surfFrothRibbonSpan()` keeps each rising ribbon alive until its tail has passed the lip; the
+On the open face, `drawSurfFoamPatch()` stretches translucent turquoise foam into tapered patches along the local current. Uneven edges, narrow openings, and intermittent pale rims reveal clear water between the strands. Each patch keeps its shape as the moving water carries it over the lip. Face, roof, and post-lip foam keep constant opacity throughout their travel.
+Each face patch and roof ribbon stays visible until its tail has passed the lip; the
 head rolls out of sight first, then the remaining tail follows. Face ribbons use surface clipping
 instead of being removed when their scrolling anchor approaches the curl. The crashing lip has a
 dense boiling foam core with porous texture and a wider impact plume; its spent whitewater extends to the right edge, tapering as
@@ -229,12 +229,13 @@ one snap. Away from the reversal, fresh Space presses retain normal air controls
 requires separate taps. The action label advertises holding to snap. Ride
 inside the barrel curtain for **Tube Ride!**: riding points start at **10×** on curtain
 contact and rise with depth to **50×**, reaching the maximum 45 wave-view units behind the falling curtain edge.
-Deeper rides keep the 50× multiplier without a depth limit. `surfBarrelState().lineMultiplier` uses distance behind the curtain
+Deeper rides keep the 50× multiplier while any of the falling lip remains in view. `surfBarrelState().lineMultiplier` uses distance behind the curtain
 edge, so fully hidden rides continue gaining value after coverage reaches 100%. Outside
 the tube the multiplier is 1×; airs and snap bonuses retain their separate proximity scoring.
 The HUD and riding message show the current multiplier. Each entry adds one completed
 Tube Ride! to the heat history.
-`surfBarrelState()` separates coverage from survival: riding has no maximum tube depth.
+A fully hidden rider wipes out when the entire lip passes the left edge of the ride view.
+`surfBarrelState()` checks the same curtain outline that `drawSurfWaveLip()` draws.
 Inside the curtain, stay below the lip (`y > 0.12`) and above the trough (`y < 0.9`);
 roof or trough contact wipes out. The 55-unit overrun check still applies to airborne
 riders caught by the curl. Covered riding sprites render at 8% opacity, with the portion

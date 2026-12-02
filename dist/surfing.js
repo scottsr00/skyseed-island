@@ -226,6 +226,7 @@ if(turned*s.turn<0)s.turn=0;
 s.turn+=turned;s.turnCooldown=Math.max(0,s.turnCooldown-ms);
 if(Math.abs(s.turn)>=Math.PI&&s.speed>.25&&s.turnCooldown===0){const bonus=Math.round(200+s.speed*300);s.score+=bonus;recordSurfTrick(s,'Cutback',bonus);s.turn=0;s.turnCooldown=800;s.message=`CUTBACK · +${bonus}`;}
 const barrel=surfBarrelState(s),base=2+s.speed*4;
+if(barrel.lipOutOfView){surfWipeout('Too deep in the tube! Keep the lip in sight.');continue;}
 s.score+=seconds*base*barrel.lineMultiplier;
 if(barrel.coverage>=.25&&!s.tubeTrickActive){recordSurfTrick(s,'Tube Ride!');s.tubeTrickActive=true;}
 if(barrel.coverage<.1)s.tubeTrickActive=false;
@@ -733,17 +734,33 @@ for(let i=0;i<=32;i++){const angle=Math.PI+i/32*Math.PI;points.push([crown+18*Ma
 for(let y=96;y<=281;y+=2)points.push([surfBreakEdge(y,wave),y]);
 return points;
 }
+function surfLipShape(wave){
+const time=surfClock*.001;
+const contour=surfLipContour(wave),lit=[],back=[],underside=[];
+for(let i=0;i<contour.length;i++){
+const [x,y]=contour[i],before=contour[Math.max(0,i-1)],after=contour[Math.min(contour.length-1,i+1)];
+const dx=after[0]-before[0],dy=after[1]-before[1],length=Math.hypot(dx,dy)||1;
+const nx=-dy/length,ny=dx/length,fall=Math.max(0,Math.min(1,(y-94)/187));
+const rough=Math.max(0,Math.min(1,(y-106)/35))*(Math.sin(y*.25-time*6)*1.4+Math.sin(y*.47-time*4)*.6);
+lit.push([x+nx*3+rough,y+ny*3]);
+back.unshift([x-nx*(9+fall*10)+rough*.5,y-ny*(9+fall*10)]);
+underside.push([x+nx*17,y+ny*17]);
+}
+return {contour,lit,back,underside};
+}
 function surfBarrelState(s=surfSession){
 const wave=surfRideView(s),crest=surfFaceCrest(wave.riderX,wave),y=crest+Math.max(0,Math.min(1,s.y))*(279-crest);
 const edge=surfBreakEdge(y,wave),mouth=edge-32;
 const coverage=s.y>.12&&s.y<.85?Math.max(0,Math.min(1,(wave.riderX+15-mouth)/30)):0;
 const distance=wave.riderX-edge,limit=55;
 const hidden=s.y>.12&&s.y<.9&&distance>=15,overrun=distance>limit;
-// Curtain contact begins 47 units ahead of the edge; rewards cap at 50x without limiting ride depth.
+// Curtain contact begins 47 units ahead of the edge; rewards cap at 50x.
 const depth=Math.max(0,Math.min(1,(distance+47)/(limit-10+47)));
 const lipContact=distance>=15&&s.y<=.12,lowContact=distance>=15&&s.y>=.9;
+// Once the break passes the left edge, the sloping curtain can still be visible.
+const lipOutOfView=hidden&&wave.breakX<0&&surfLipShape(wave).back.every(([x])=>x<=0);
 const lineMultiplier=(coverage>0||hidden)?Math.round(10+40*depth):1;
-return {coverage,half:coverage>=.25&&coverage<=.75,hidden,overrun,lipContact,lowContact,distance,limit,edge,mouth,depth,lineMultiplier};
+return {coverage,half:coverage>=.25&&coverage<=.75,hidden,overrun,lipOutOfView,lipContact,lowContact,distance,limit,edge,mouth,depth,lineMultiplier};
 }
 function surfTubeOpening(screenY,wave){
 const y=279-(279-screenY)/surfRideScale();
@@ -972,13 +989,60 @@ const shoulder=radius/(radius+140),shear=(65+180*shoulder)*2/Math.PI/185;
 const angle=Math.PI+(p-.76)/.24*Math.PI,y=94+radius*Math.sin(angle);
 return {x:crown+radius*Math.cos(angle)+shear*(y-94),y};
 }
-function drawSurfFrothRibbon(anchor,from,to,wave,alpha,width,barrel=false){
+// Keep the pattern attached to the water parcel while its head or tail crosses the crest.
+function drawSurfFoamPatch(anchor,head,length,wave,grain,index){
+const width=1.6+grain*4.8,phase=index*2.4;
+const top=surfFaceCrest(anchor,wave)+2;
+const left=[],right=[],fork=[],glint=[],flecks=[];
+const tail=head-length,start=Math.max(0,-tail/length),end=Math.min(1,(1-tail)/length);
+if(end<=start)return;
+for(let j=Math.floor(start*16);j<=Math.ceil(end*16);j++){
+const u=Math.max(start,Math.min(end,j/16)),t=tail+u*length,point=surfFaceFlowPoint(anchor,t,wave,top);
+const next=surfFaceFlowPoint(anchor,t+.001,wave,top);
+const dx=next.x-point.x,dy=next.y-point.y,distance=Math.hypot(dx,dy);
+const nx=-dy/distance,ny=dx/distance;
+const taper=Math.sin(Math.PI*u),lobe=Math.sin(phase+u*11);
+const drift=taper*width*(.32*lobe+.18*Math.sin(phase+u*19));
+const breadth=width*taper*(.66+.26*Math.sin(u*9-phase)+.1*Math.sin(u*24+phase));
+const offset=n=>[point.x+nx*(drift+n),point.y+ny*(drift+n)];
+left.push(offset(-breadth));right.push(offset(breadth));
+// Detached flecks cluster along the fraying edge and travel with the main film.
+if(j%3===index%3&&u>.24&&u<.85){
+const fleck=surfFoamNoise(index*29+j);
+const [x,y]=offset(breadth+1.3+fleck*2.8);
+flecks.push([x,y,.55+fleck*1.35,.3+fleck*.5,Math.atan2(dy,dx)]);
+}
+if(u>=3/16&&u<=12/16){
+const split=Math.sin(Math.PI*(u*16-3)/9);
+fork.push([offset(-breadth*.22),offset(breadth*(-.22+split*.97))]);
+}
+if(u>=.5&&u<=15/16)glint.push([offset(-breadth),offset(-breadth*(1-.5*Math.sin(Math.PI*(u*16-8)/7)))]);
+}
+if(left.length<2)return;
+ctx.globalAlpha=.22+grain*.17;
+ctx.fillStyle=index%3?'#91e3d9':'#54c9c8';
+const contour=points=>{
+ctx.moveTo(...points[0]);for(let k=1;k<points.length;k++)ctx.lineTo(...points[k]);ctx.closePath();
+};
+ctx.beginPath();contour(left.concat(right.reverse()));
+if(index%3&&fork.length>1)contour(fork.map(pair=>pair[0]).concat(fork.reverse().map(pair=>pair[1])));
+ctx.fill('evenodd');
+ctx.beginPath();
+for(const [x,y,rx,ry,angle] of flecks){
+ctx.moveTo(x+rx*Math.cos(angle),y+rx*Math.sin(angle));ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
+}
+ctx.fill();
+if(glint.length>1){
+ctx.globalAlpha=.26+grain*.18;
+surfWaterShape(glint.map(pair=>pair[0]).concat(glint.reverse().map(pair=>pair[1])),'#c5f6e8');
+}
+}
+function drawSurfRoofRibbon(anchor,from,to,wave,alpha,width){
 ctx.globalAlpha=alpha;ctx.lineWidth=width;ctx.beginPath();let open=false;
 for(let step=0;step<=24;step++){
-const progress=from+(to-from)*step/24;
-const point=barrel?surfBarrelFrothFlowPoint(anchor,progress,wave):surfFrothFlowPoint(anchor,progress,wave);
-const edge=barrel&&point.y<94?surfLipCrown(wave)+Math.sqrt(Math.max(0,18*18-Math.pow(point.y-94,2))):surfBreakEdge(point.y,wave);
-if(point.x>edge+3||(!barrel&&point.y<surfFaceCrest(point.x,wave)+1)){open=false;continue;}
+const progress=from+(to-from)*step/24,point=surfBarrelFrothFlowPoint(anchor,progress,wave);
+const edge=point.y<94?surfLipCrown(wave)+Math.sqrt(Math.max(0,18*18-Math.pow(point.y-94,2))):surfBreakEdge(point.y,wave);
+if(point.x>edge+3){open=false;continue;}
 if(!open){ctx.moveTo(point.x,point.y);open=true;}else ctx.lineTo(point.x,point.y);
 }
 ctx.stroke();
@@ -992,13 +1056,16 @@ return {from:Math.max(start,head-length),to:Math.min(end,head)};
 function drawSurfFaceFroth(wave){
 const time=surfClock*.001,scroll=wave.scroll,crown=surfLipCrown(wave);
 ctx.save();ctx.lineCap='round';ctx.setLineDash([]);ctx.strokeStyle='#effff5';
-// Crest anchors fan the flowing ribbons out across the flatter shoulder and trough.
-for(let i=0;i<33;i++){
-const grain=surfFoamNoise(i+4100),phase=(time*(.32+grain*.07)+surfFoamNoise(i+4200))%1;
-const anchor=((i*27.71+scroll*.86)%550+550)%550-35;
-const span=surfFrothRibbonSpan(phase,.16+grain*.12);
-drawSurfFrothRibbon(anchor,span.from,span.to,wave,.2+grain*.22,.4+grain*.45);
+// Start far enough left for foam at the shallow end of the arc to enter from offscreen.
+ctx.save();ctx.beginPath();ctx.moveTo(-4,65);ctx.lineTo(crown,65);
+for(let y=94;y<=286;y+=3)ctx.lineTo(surfBreakEdge(y,wave)+2,y);
+ctx.lineTo(-4,286);ctx.closePath();ctx.clip();
+for(let i=0;i<64;i++){
+const grain=surfFoamNoise(i+4100),phase=(time*(.26+grain*.09)+surfFoamNoise(i+4200))%1;
+const length=.12+grain*.21,anchor=((i*47.71+scroll*.86)%920+920)%920-370;
+drawSurfFoamPatch(anchor,phase*(1+length),length,wave,grain,i);
 }
+ctx.restore();
 // Only curved roof fragments use this pass. Fixed rising lanes beside the
 // lip look like vertical jets and duplicate the moving face ribbons.
 ctx.strokeStyle='#e7fff1';
@@ -1006,7 +1073,7 @@ for(let i=0;i<3;i++){
 const grain=surfFoamNoise(i+4400),phase=(time*.38+grain)%1;
 const anchor=crown-10-i*2;
 const span=surfFrothRibbonSpan(phase,.055+grain*.025,.76,1);
-drawSurfFrothRibbon(anchor,span.from,span.to,wave,.18+grain*.16,.45+grain*.35,true);
+drawSurfRoofRibbon(anchor,span.from,span.to,wave,.18+grain*.16,.45+grain*.35);
 }
 ctx.restore();
 }
@@ -1038,14 +1105,6 @@ surfWaterShape([...crest,[480,285],[0,285]],faceLight);
 // Keep face texture and barrel shading on the tapered water silhouette.
 ctx.save();ctx.beginPath();crest.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
 ctx.lineTo(480,285);ctx.lineTo(0,285);ctx.closePath();ctx.clip();
-// Faint stretched reflections curve down the face instead of sitting on a square grid.
-ctx.lineWidth=.55;
-for(let i=0;i<90;i++){
-const grain=surfFoamNoise(i+40),x=((i*53.71+scroll)%540+540)%540-30,y=103+grain*170;
-if(x>surfBreakEdge(y,wave)-38)continue;
-ctx.globalAlpha=.055+Math.abs(grain-.5)*.16;ctx.strokeStyle=i%3?'#8de2d8':'#b5f0e3';
-ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x-2,y+4,x+Math.sin(i)*4,y+9,x+2,y+12+grain*9);ctx.stroke();
-}
 // Fine specular glints slide right with the surface current.
 for(let i=0;i<165;i++){
 const grain=surfFoamNoise(i+17),x=((i*67+scroll)%540+540)%540-30,y=104+grain*168;
@@ -1195,16 +1254,7 @@ ctx.globalAlpha=alpha;
 }
 ctx.globalAlpha=1;
 // One rounded contour connects the roof directly to the falling sheet, without a folded hook.
-const contour=surfLipContour(wave),lit=[],back=[],underside=[];
-for(let i=0;i<contour.length;i++){
-const [x,y]=contour[i],before=contour[Math.max(0,i-1)],after=contour[Math.min(contour.length-1,i+1)];
-const dx=after[0]-before[0],dy=after[1]-before[1],length=Math.hypot(dx,dy)||1;
-const nx=-dy/length,ny=dx/length,fall=Math.max(0,Math.min(1,(y-94)/187));
-const rough=Math.max(0,Math.min(1,(y-106)/35))*(Math.sin(y*.25-time*6)*1.4+Math.sin(y*.47-time*4)*.6);
-lit.push([x+nx*3+rough,y+ny*3]);
-back.unshift([x-nx*(9+fall*10)+rough*.5,y-ny*(9+fall*10)]);
-underside.push([x+nx*17,y+ny*17]);
-}
+const {contour,lit,back,underside}=surfLipShape(wave);
 ctx.save();ctx.globalAlpha=.2;
 surfWaterShape([...underside,...lit.slice().reverse()],'#76d8d4');ctx.restore();
 ctx.save();ctx.globalAlpha=.73;surfWaterShape([...lit,...back],surfWaterGradient(72,281,[[0,'#8ee5df'],[.4,'#76dcd9'],[1,'#c6f8e7']],'#76dcd9'));ctx.restore();
