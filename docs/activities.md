@@ -234,10 +234,12 @@ Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer hor
 
 Comet tails use the shared `drawDragonFlame()` animation and point back along the figure eight. Shot impacts spark on surviving targets. Destroyed targets shed fragments and a fading shockwave, with a larger blast for the flagship that continues into the checkpoint.
 
+Returning from patrol or its checkpoint starts with an exterior dive. The rocket banks away from its current lane toward Earth, then the camera swings alongside and enters through the side window. The cockpit shakes more as Earth approaches. The globe projects the minimap’s island coastlines onto its visible hemisphere and turns from the main island toward Moonstone. Manual return, depleted shields, and energy exhaustion share this approach and the existing splashdown timeline.
+
 In cockpit exploration, arrows / WASD / touch arrows steer the forward-moving cockpit past the Sun, Moon,
 and planets. Flight uses the moderate three-minute energy scaling. R / Return to island animates
-a cockpit button press, Earth centering and approaching, re-entry, water landing, hatch opening,
-and the selected explorer climbing out of the capsule into normal swimming. Energy exhaustion
+a cockpit button press, Earth centering and approaching, re-entry, water landing, a look up at the circular pressure hatch as it unlatches and swings open to daylight,
+and the selected explorer pulling up on the rim, planting a knee and standing on the floating capsule before launching with the shore jump’s backflip. At splashdown the launchpad crew starts the same twelve-second reconstruction used after the explosion clears. Boarding resumes when repairs finish. The capsule bobs for five seconds, sinks over six seconds, as a moving waterline clips the hull. Foam narrows around the hatch, trapped air breaks into bubbles, and the last ripples spread after the vessel disappears. The shared water-entry animation carries the explorer into the impact splash and normal swimming. Energy exhaustion
 starts automatic return from space or a safe failed launch during ascent; recovery animations
 use no energy. Swim toward the open shoreline to climb back onto Moonstone. Rocket recovery saves safe launchpad ground. Modal dialogs
 pause flight and effects; profile, age, and reset cleanup clears transient sessions and repairs.

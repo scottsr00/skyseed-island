@@ -27,7 +27,7 @@ changes to shared state, persistence, activity dispatch, or script loading.
 
 ## Harness and coverage
 
-`game(saved, stored, renderTools)` creates a Node VM context with a minimal DOM, storage,
+`game(saved, stored, renderTools)` in `tests/game-harness.cjs` creates a Node VM context with a minimal DOM, storage,
 Canvas substitute, and captured event listeners. It evaluates `yacht.js`, `rocket.js`, then `surfing.js`, before `app.js`,
 matching the HTML script order. It returns `run()` for evaluating game expressions, `node()`
 for accessing stub UI nodes, and `snapshot()` for reload tests. Interactive workbench rendering
@@ -46,6 +46,8 @@ pointer capture, visual quality, or animation feel. For UI/rendering/input chang
 app and exercise the affected flow with keyboard and touch/narrow layouts as applicable.
 Check activity entry/exit, dialogs versus nonmodal panels, camera/layering, and safe recovery.
 For persistence changes, also verify reload and another profile/age with disposable test progress.
+
+The [scene preview skill](../.agents/skills/preview-game-scene/SKILL.md) captures matched boat-turn and surf-carve frames. The [input replay skill](../.agents/skills/replay-game-input/SKILL.md) traces reverse steering and the tube visibility boundary through the VM harness.
 
 ## Hosting
 

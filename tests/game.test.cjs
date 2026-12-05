@@ -5786,7 +5786,7 @@ const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(4000);keys.clear()
 g.run('player.x=ROCKET_SAFE.x;player.y=ROCKET_SAFE.y;useRocket()');assert.equal(g.run('rocketSession'),null);g.run('advanceRocket(22000);useRocket()');assert.equal(g.run('rocketSession.phase'),'boarding');assert.equal(g.run('currentProfile().rocketFuel'),1);
 });
 test('rocket exhausted recovery animates return, reentry and splashdown into water',()=>{
-const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(10000);state.power=.1;advancePower(1000)');assert.equal(g.run('rocketSession.phase'),'return');g.run('advanceRocket(7000)');assert.equal(g.run('rocketSession.phase'),'reentry');g.run('advanceRocket(4500)');assert.equal(g.run('rocketSession.phase'),'splash');g.run('advanceRocket(3200)');assert.equal(g.run('rocketSession.phase'),'egress');g.run('advanceRocket(1800)');assert.equal(g.run('rocketSession'),null);assert.equal(g.run('swimming'),true);assert.equal(g.run('boating'),false);assert.equal(g.run('islandPolys.some(p=>inside(player.x,player.y,p))'),false);assert.ok(g.run('waterEntrySplash'));
+const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(10000);state.power=.1;advancePower(1000)');assert.equal(g.run('rocketSession.phase'),'return');g.run('advanceRocket(7000)');assert.equal(g.run('rocketSession.phase'),'reentry');g.run('advanceRocket(4500)');assert.equal(g.run('rocketSession.phase'),'splash');g.run('advanceRocket(3200)');assert.equal(g.run('rocketSession.phase'),'egress');g.run('advanceRocket(1100)');assert.equal(g.run('rocketSession'),null);assert.equal(g.run('diveAnimation.style'),'backflip');assert.equal(g.run('waterEntrySplash'),null);g.run('advanceSwimming(433)');assert.equal(g.run('waterEntrySplash'),null);g.run('advanceSwimming(1)');assert.equal(g.run('waterEntrySplash.x'),g.run('diveAnimation.to.x'));g.run('advanceSwimming(266)');assert.equal(g.run('diveAnimation'),null);assert.equal(g.run('swimming'),true);assert.equal(g.run('boating'),false);assert.equal(g.run('islandPolys.some(p=>inside(player.x,player.y,p))'),false);assert.ok(g.run('waterEntrySplash'));
 });
 test('rocket keyboard thrust with button focus, dialog pause, cleanup and safe cancellation',()=>{
 const g=rocketGame();g.run('currentProfile().rocketPass=true;currentProfile().rocketFuel=2;useRocket();advanceRocket(2200);window.listeners.keydown.find(l=>!l.capture).handler({key:" ",target:{tagName:"BUTTON"},preventDefault(){}});advanceRocket(16)');assert.equal(g.run('rocketSession.phase'),'launch');
@@ -5809,8 +5809,10 @@ loaded.run('player.x=SPACE_MUSEUM.x;player.y=SPACE_MUSEUM.y+15;openSpaceMuseum()
 assert.equal(loaded.node('#spaceMuseum').open,true);
 });
 
-test('rocket splashdown swimmer can climb Moonstone shore and saves safe land after capsule fades',()=>{
-const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(10000);returnRocket();advanceRocket(7000);advanceRocket(4500);advanceRocket(3200);advanceRocket(1800);advanceRocket(13000);save()');
+test('rocket return rebuilds the pad and keeps safe shore recovery after the capsule sinks',()=>{
+const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(10000);returnRocket();advanceRocket(7000);advanceRocket(4500);advanceRocket(3200);advanceRocket(1100);advanceSwimming(700);advanceRocket(6200)');
+assert.equal(g.run('rocketRepair.blast'),null);assert.equal(g.run('rocketRepair.elapsed'),18000);assert.equal(g.run('rocketSplash.elapsed'),8000);
+g.run('advanceRocket(5000);save()');assert.equal(g.run('rocketRepair'),null);
 assert.equal(g.run('rocketSplash'),null);assert.equal(g.run('rocketRecovery'),true);assert.equal(g.run('state.x'),g.run('ROCKET_SAFE.x'));
 g.run('player.x=3010;player.y=240;moveExplorer(-4,0)');assert.ok(g.run('shoreClimb'));g.run('advanceSwimming(650)');assert.equal(g.run('swimming'),false);assert.equal(g.run('canWalk(player.x,player.y)'),true);
 });

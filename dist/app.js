@@ -256,6 +256,7 @@ if(volleyball)return 'volleyball';
 if(wakeboardRide)return 'watersports';
 if(dragonFlight)return 'riding';
 if(fishingActive)return 'fishing';
+if(rocketRecovery&&diveAnimation)return null; // The automatic hatch jump is part of recovery.
 if(swimming)return sharkRide?'riding':'swimming';
 return null; // Walking, idle land time, and boat travel remain free.
 }
@@ -3301,13 +3302,15 @@ if(openSea(x,y))return {x,y};
 }
 return null;
 }
+function beginWaterEntry(to,style){
+faceMovement(to.x-player.x,to.y-player.y);
+waterEntrySplash=null;swimming=true;diveAnimation={elapsed:0,from:{x:player.x,y:player.y},to,style};keys.clear();sharkFins=[];nextSharkFin=800+Math.random()*1400;
+}
 function startDive(to){
 if(wakeboardRide||volleyball||frisbeeGame)return;
 if(!hasSwimPower()){toast('Out of energy! Solve a problem to play again.');return;}
 state.boatIsland=null;
-faceMovement(to.x-player.x,to.y-player.y);
-const style=['roll','backflip','dive'][Math.floor(Math.random()*3)];
-waterEntrySplash=null;swimming=true;diveAnimation={elapsed:0,from:{x:player.x,y:player.y},to,style};keys.clear();sharkFins=[];nextSharkFin=800+Math.random()*1400;
+beginWaterEntry(to,['roll','backflip','dive'][Math.floor(Math.random()*3)]);
 toast(sponsored()?'Splash! Swim with arrows or WASD. Swim to shore, or press E beside your boat to climb back in.':'Splash! Swim with arrows or WASD. Swim onto shore to walk again.');
 save();updateFishing();canvas.focus({preventScroll:true});
 }
