@@ -29,10 +29,10 @@ The upward drifting spray
 starts beside the mouth's top edge, where the lip meets the curl, with three lines fanning left.
 Crumbling foam follows island coastlines; offshore waves clip to water beneath land. Renting adds
 crests in the local break. Coastal wave height increases with distance from shore: the outer break
-at 280 world units retains the original full-size wave, while every nearer wave is smaller.
-Every sixth incoming crest (about every 25 seconds) is 45% taller in the outermost
-of the three breaks. It follows the usual path and tapers to regular size before
+at 560 world units retains the original full-size wave, while every nearer wave is smaller.
+Every sixth incoming crest (about every 25 seconds) starts growing above regular size at 476 units and reaches its full 45% boost at 560 units. It follows the usual path and tapers to regular size before
 reaching the middle break.
+The rented beach waves and shorebreak keep moving while the explorer rides the windsurfer, even at rest.
 Catching a coastal lip fixes that wave size for the takeoff and ride.
 
 ## Riding artwork
@@ -61,10 +61,13 @@ curved wake left along the actual board path. The board and planted feet follow 
 heading through cutbacks, while articulated knees absorb the turn and the shaded torso stays upright.
 Rail pressure compresses the stance, banks the board, and extends the counterbalancing arms;
 `surfBoardPerspective()` projects the deck from the travel heading and rail lean at the
-current face height. Climbing straight up the face and flatter top turns expose more deck;
-a committed bottom turn closes the deck toward an edge-on rail. This changes board width
-without distorting the nose direction or planted feet;
-the rider looks along the direction of travel. The crest and falling lip render before crest
+current face height. Between turns the surfer trims on the right rail, with a slight weight shift
+over that edge. A right turn adds pressure and a left turn rolls through level onto the other rail.
+Climbing straight up the face and flatter top turns expose more deck;
+a committed bottom turn closes the deck toward an edge-on rail. The shaded rail shows
+the board’s thickness. Banking toward the face near the trough lifts the rockered nose
+and exposes its underside ahead of the front foot.
+The rider looks along the direction of travel. The crest and falling lip render before crest
 poses. While riding inside the curl, `drawSurfTubeOccupant()` clips the rider and wake behind
 the falling curtain, including complete visual occlusion; the curtain never paints through
 the parts of the rider still outside it. The pop-up switches to an opaque standing pose
@@ -84,13 +87,20 @@ At the shack, the command list offers **Go surfing** (E or tap) without opening 
 It rents a board for 20 crystals when needed and starts paddling immediately; existing rentals
 are reused without another charge. Insufficient crystals or energy leave the player ashore.
 A **Return surfboard** command is available at the shack while a board is rented.
-Entering a heat starts the overhead beach paddle-out. Use arrows / WASD (or touch directions)
+Entering a heat starts the overhead paddle-out about ten feet offshore. Paddling inside
+55 world units of the local shoreline puts the rider in the water and leaves the board
+floating just offshore. After this or a manual jump-off, swim within 32 units and press
+E or tap **Remount surfboard** to resume the same heat facing out to sea. The heat clock
+waits while the rider is off the board. The floating board lasts until a new heat, rental
+return, reload, or profile/age reset. Water covers the board’s tail and the
+paddler’s feet, thinning toward the hips so the nose stays clear. Each kick throws a fan of spray
+behind the tail that grows with paddling effort. Use arrows / WASD (or touch directions)
 to reach the shore break, then press Space/Enter or Catch wave within 30 world units of a
 curling lip with the board pointing back toward the beach (Down / S). The actual
 `paddleHeading` must be within 45 degrees of shoreward, including diagonal approaches;
 pointing offshore or sideways rejects the catch with a turn-toward-beach prompt. This
 uses the visible board heading as momentum turns, and applies to keyboard and touch alike.
-The shore-break distance limits (65–280 units) and minimum 400 ms of paddling still
+The shore-break distance limits (65–580 units) and minimum 400 ms of paddling still
 apply. Catch eligibility follows the moving, repeating curl and surface height used by
 `drawBeachWaves()`; distant whitewater and the unbroken crest cannot start a takeoff.
 A successful beach catch switches to the face-on wave view, with the surfer prone at the crest
@@ -104,8 +114,8 @@ freeze this approach. Only the successful catch starts the downward pitch,
 blending into the push-up and drop over the first 0.44 seconds of the pop-up. Tap Space/Enter or the touch Paddle
 button repeatedly (roughly three taps a second) to alternate arm strokes and build catch momentum.
 Holding a key does not generate strokes. `surfTakeoffDemand()` scales catch effort with the
-selected wave size: small waves fill momentum faster, while the largest waves need about
-2.3 times the work and a higher minimum stroke count (6–12 across the size range).
+selected wave size. Small waves build momentum fastest and require at least four strokes.
+A full-size wave requires at least 12, and a 145% outer-break crest requires at least 18.
 At the same tapping cadence, bigger waves take more strokes and longer to drop in. Players have about 3.5 seconds to make the first
 stroke, including a two-second learning grace period. Power decays between taps; after the first
 stroke, a pause of about 1.5 seconds
@@ -122,8 +132,9 @@ It uses 55% of the tow hull's size, further scaled to the caught wave size, and 
 samples through the scrolling wave camera. `drawSurfHullWake()` clips the shared wake to the
 wave face; `s.hullWake` is independent of the boat and wakeboarder accumulators. During a carve, the hips settle over the tail and the rear knee turns toward the nose.
 The leading hand drops while the trailing elbow opens. As the shoulders unwind, weight moves
-forward over the planted feet. Rail pressure and speed set the size of the spray fan.
-Each sample leaves the tail tangent to the board and spreads toward the outside of that turn.
+forward over the planted feet. The board’s turning rate and speed set the density and reach of its spray fan.
+Water peels off the outside rail near the tail. On a reversal, fresh spray switches sides while
+the previous fan continues along its original arc.
 Short water sheets break into droplets that arc back down. Landing spray spreads to both sides. Pauses/dialogs freeze trails, airs stop emission while existing
 foam fades, and each new wave resets the samples. `surfWipeout()` captures the starting screen position, board heading, and whether the fall began
 in the air. `surfWipeoutPose()` / `drawSurfWipeout()` tumble the detached rider down to the trough
@@ -181,7 +192,8 @@ so descending to the trough no longer gives an automatic speed advantage.
 Holding any direction progressively tightens the turn: rail pressure builds after 0.28 seconds and
 reaches full strength after another 0.65 seconds. Up/Down continue around their climbing/descending
 arc instead of stopping at a fixed diagonal; Left/Right rotate in opposite directions with the same
-pressure ramp. Releasing or changing direction resets pressure. An engaged turn retains momentum: negative
+pressure ramp. Holding Space or the touch action while steering increases the rotation rate and
+vertical steering response by 65%. Releasing the action restores normal steering immediately. Releasing or changing direction resets pressure. An engaged turn retains momentum: negative
 speed changes from drag and climbing are reduced by 80%, with no extra steering penalty.
 Pumping still adds speed; coasting takes full drag adjusted for line height. `advanceSurfTurn()` owns this
 riding-only response; airborne spin controls remain separate. From near the top, hold Down or Left;
@@ -218,7 +230,9 @@ a brief 220 ms reversal window allows the hold to register without requiring key
 `startSurfSnap()` runs a 0.62-second nose-engaged pivot back down the face, releases the tail,
 throws a stronger lip burst, and awards points on completion based on snap quality: 150 for
 Hack, 300 for Slash, and 500 for Layback Snap. `surfSnapTrick()` labels
-small snaps **Hack**, medium snaps **Slash**, and the best snaps **Layback Snap**. `surfSnapPose()` /
+small snaps **Hack**, medium snaps **Slash**, and the best snaps **Layback Snap**. Completing a Layback Snap
+gives the board a burst of speed as the nose points downhill. A fast entry can carry up to
+120% of normal riding speed. Excess speed fades more quickly when the rider turns uphill. `surfSnapPose()` /
 `surfBoardFrame()` rigidly pivot the board around its fixed nose, exposing the flat deck
 without shearing or stretching its outline. The rider shifts their hips and shoulders back
 over the tail, with extended arms for counterbalance. Snap quality is set by crest proximity

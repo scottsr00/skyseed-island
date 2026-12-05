@@ -2,7 +2,9 @@
 // Original canvas art and physics; control inspiration: Atari's California Games Lynx manual.
 // https://atariage.com/manual_html_page.php?SoftwareID=2413
 const SURF_RENTAL_COST=20,SURF_SHACK={x:1120,y:1762},SURF_HEAT_TIME=90000,SURF_WIPEOUT_TIME=3600,SURF_TUBE_WIPEOUT_TIME=5800,SURF_CURL_SPEED=.34,SURF_PADDLE_SPEED=.105;
-let surfSession=null,surfClock=0;
+// About a board and a half from the beach, measured along the paddle-out lane.
+const SURF_SHALLOWS=55;
+let surfSession=null,surfClock=0,floatingSurfboard=null;
 function nearSurfShack(){return !frisbeeGame&&!volleyball&&!boating&&!swimming&&!dragonFlight&&!wakeboardRide&&!beachTransfer&&!surfSession&&onMainlandBeach()&&Math.hypot(player.x-SURF_SHACK.x,player.y-SURF_SHACK.y)<72;}
 function surfCommandLabel(){return state.surfRental?'Go surfing':`Go surfing · ${SURF_RENTAL_COST} ◆`;}
 function openSurfShack(){
@@ -21,22 +23,27 @@ function startSurfing(){
 if(!requireActivityPower())return;
 if(!nearSurfShack()||!state.surfRental)return;
 stopFishing();closeMapPanel();keys.clear();
+floatingSurfboard=null;
 surfSession={safe:{x:player.x,y:player.y},remaining:SURF_HEAT_TIME,score:0,wipeouts:0,paused:false,tricks:[],lastTrick:null};
 prepareSurfPaddleOut();updateSurfUI();save();canvas.focus({preventScroll:true});
 }
-function surfWaveSize(distance){return .32+.68*Math.max(0,Math.min(1,distance/280));}
+const SURF_OUTER_BREAK=560;
+const SURF_SWELL_START=SURF_OUTER_BREAK+55;
+const SURF_SWELL_TRAVEL=SURF_SWELL_START-11;
+function surfWaveSize(distance){return .32+.68*Math.max(0,Math.min(1,distance/SURF_OUTER_BREAK));}
 function surfRideScale(s=surfSession){return s?.waveSize??1;}
 function surfTakeoffDemand(s=surfSession){
-const size=Math.max(0,Math.min(1,(surfRideScale(s)-.32)/.68));
-return {effort:.65+size*.85,strokes:Math.round(6+size*6)};
+const size=Math.max(0,Math.min(1.45,surfRideScale(s))-.32);
+return {effort:.45+size*1.55,strokes:Math.round(4+size*12)};
 }
-function coastalWavePhase(index,time){return time*.026+index*108;}
-function surfWaveDistance(index,time=surfClock){return 335-coastalWavePhase(index,time)%324;}
+const SURF_SWELL_PERIOD=324/.026;
+function coastalWavePhase(index,time){return time/SURF_SWELL_PERIOD+index/3;}
+function surfWaveDistance(index,time=surfClock){return SURF_SWELL_START-(coastalWavePhase(index,time)%1)*SURF_SWELL_TRAVEL;}
 function coastalWaveSize(index,distance,time=surfClock){
 const phase=coastalWavePhase(index,time);
 // Every sixth incoming crest grows in the outer break, then eases back to normal before the middle break.
-const bigSet=index===2&&Math.floor(phase/324)%2===1;
-const offshore=Math.max(0,Math.min(1,(surfWaveDistance(index,time)-227)/33));
+const bigSet=index===2&&Math.floor(phase)%2===1;
+const offshore=Math.max(0,Math.min(1,(Math.min(distance,surfWaveDistance(index,time))-SURF_OUTER_BREAK*.85)/(SURF_OUTER_BREAK*.15)));
 return surfWaveSize(distance)*(1+(bigSet?.45*offshore:0));
 }
 function surfWaveY(x,index,time=surfClock){return beachShoreY(x)-surfWaveDistance(index,time)+Math.sin(x*.018+time*.0014)*3;}
@@ -47,12 +54,12 @@ paddleTime:retry?500:0,paddleSpeed:0,paddleEffort:0,paddlePhase:0,paddleHeading:
 scroll:0,wake:[],hullWake:{wake:[],bowWake:[]},wakePoint:null,wakeClock:0,lipSpray:[],lipSprayClock:0,crestApproach:1,carveLean:0,carveStrength:0,armTurn:0,landingSpray:0,airHeight:0,airV:0,airGrab:0,airSpin:0,airTurns:0,airSpinPeak:0,airLipMultiplier:1,tubeTrickActive:false,
 pumpDirection:0,pumpDistance:0,airRequest:0,turn:0,turnCooldown:0,turnInput:0,turnHold:0,wipeoutStart:null,spaceHold:0,snapCandidate:0,snap:null,snapUsed:false,
 message:'Paddle out with arrows / WASD. Turn toward the beach near a curling lip, then press Space to catch the wave.'});
-player.x=SURF_SHACK.x;player.y=beachShoreY(player.x)-(retry?105:12);keys.clear();
+player.x=SURF_SHACK.x;player.y=beachShoreY(player.x)-(retry?105:SURF_SHALLOWS+4);keys.clear();
 }
 function catchSurfWave(){
 const s=surfSession;if(!s||s.phase!=='paddling'||s.paused||document.querySelector('dialog[open]'))return false;
 const distance=beachShoreY(player.x)-player.y;
-if(distance<65||distance>280||s.paddleTime<400){s.message='Paddle farther out: reach the rolling crests beyond the shore break.';updateSurfUI();return false;}
+if(distance<65||distance>SURF_OUTER_BREAK+20||s.paddleTime<400){s.message='Paddle farther out: reach the rolling crests beyond the shore break.';updateSurfUI();return false;}
 const caught=[0,1,2].find(i=>{
 const front=beachWaveProfile(player.x,i,surfClock,true).front;
 const lipX=front+Math.round((player.x-front)/600)*600;
@@ -97,11 +104,22 @@ updateSurfUI();if(persist){save();canvas.focus({preventScroll:true});}
 function exitSurfing(){
 if(surfSession?.phase!=='paddling'){stopSurfing();return;}
 const position={x:player.x,y:player.y},heading=surfSession.paddleHeading;
+floatingSurfboard={...position,session:surfSession};
 stopSurfing(false,false);player.x=position.x;player.y=position.y;swimming=true;resetSwimMotion();
 swimMotion.heading=swimMotion.targetHeading=heading;save();updateWaterControls();canvas.focus({preventScroll:true});
 }
-function resetSurfing(){stopSurfing(false,false);}
-function returnSurfboard(){if(!nearSurfShack())return;state.surfRental=false;updateSurfUI();save();toast('Surfboard returned. The surf settles back down.');}
+function nearFloatingSurfboard(){
+return !!floatingSurfboard&&state.surfRental&&swimming&&!sharkRide&&!diveAnimation&&!shoreClimb&&!windsurfSession&&!wakeboardCrash&&Math.hypot(player.x-floatingSurfboard.x,player.y-floatingSurfboard.y)<=32;
+}
+function remountSurfboard(){
+if(!nearFloatingSurfboard()||!requireActivityPower())return;
+const board=floatingSurfboard;floatingSurfboard=null;surfSession=board.session;
+player.x=board.x;player.y=board.y;swimming=false;resetSwimMotion();keys.clear();
+Object.assign(surfSession,{vx:0,vy:0,paddleSpeed:0,paddleEffort:0,paddleHeading:-Math.PI/2});
+updateWaterControls();updateSurfUI();save();canvas.focus({preventScroll:true});
+}
+function resetSurfing(){floatingSurfboard=null;stopSurfing(false,false);}
+function returnSurfboard(){if(!nearSurfShack())return;floatingSurfboard=null;state.surfRental=false;updateSurfUI();save();toast('Surfboard returned. The surf settles back down.');}
 function advanceSurfing(dt){
 if(dt<=0||document.querySelector('dialog[open]')||surfSession?.paused)return;
 if(state.surfRental)surfClock+=dt;
@@ -116,7 +134,14 @@ const dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has(
 const length=Math.hypot(dx,dy)||1,blend=1-Math.exp(-ms/130);
 s.vx+=(dx/length*SURF_PADDLE_SPEED-s.vx)*blend;s.vy+=(dy/length*SURF_PADDLE_SPEED-s.vy)*blend;
 const x=Math.max(SURF_SHACK.x-250,Math.min(SURF_SHACK.x+250,player.x+s.vx*ms));
-const y=Math.max(beachShoreY(x)-300,Math.min(beachShoreY(x)-10,player.y+s.vy*ms));
+const shore=beachShoreY(x),y=Math.max(shore-SURF_OUTER_BREAK-20,player.y+s.vy*ms);
+if(y>shore-SURF_SHALLOWS&&sharkWater(x,y)){
+player.x=x;player.y=shore-SURF_SHALLOWS;
+const held=[...keys];exitSurfing();for(const key of held)keys.add(key);
+floatingSurfboard.y-=8;
+toast('Shallow water! Swim beside your board and press E to get back on.');
+return;
+}
 const fromX=player.x,fromY=player.y;
 if(sharkWater(x,y)){player.x=x;player.y=y;}
 s.paddleSpeed=Math.hypot(player.x-fromX,player.y-fromY)/ms;
@@ -167,7 +192,13 @@ const rotation=steer*6.5*seconds;
 if(s.phase==='riding'){
 if(s.snap){
 s.snap.age+=ms;const t=Math.min(1,s.snap.age/620),ease=t*t*(3-2*t);s.angle=s.snap.startAngle+s.snap.delta*ease;
-if(t===1){const trick=surfSnapTrick(s.snap.quality),bonus=Math.round(surfSnapBonus(s.snap.quality)*(s.snap.lipMultiplier??1));s.snap=null;s.landingSpray=300;s.speed=Math.min(.85,s.speed+.06);s.score+=bonus;recordSurfTrick(s,trick,bonus);s.message=`${trick} · +${bonus} · NOSE ENGAGED`;}
+if(t===1){
+const {quality,lipMultiplier}=s.snap,trick=surfSnapTrick(quality),bonus=Math.round(surfSnapBonus(quality)*(lipMultiplier??1));
+const bigSnap=quality>=.8;
+s.speed=bigSnap?Math.min(1.02,s.speed+.06+.16*quality):Math.min(.85,s.speed+.06);
+s.snap=null;s.landingSpray=300;s.score+=bonus;recordSurfTrick(s,trick,bonus);
+s.message=bigSnap?`${trick} · +${bonus} · SPEED BOOST DOWN THE FACE`:`${trick} · +${bonus} · NOSE ENGAGED`;
+}
 }else advanceSurfTurn(s,seconds,steer,vertical,sharp);
 const rate=Math.atan2(Math.sin(s.angle-previousAngle),Math.cos(s.angle-previousAngle))/seconds;
 if(keys.has(' ')&&surfTurningDown(s.angle,rate)&&surfNoseOverLip(s))s.snapCandidate=220;
@@ -211,10 +242,12 @@ const lineDrive=(.5-Math.max(0,Math.min(1,s.y)))*.16;
 const balance=-.045+lineDrive;
 const drag=Math.min(0,balance)*(carving?.2:1);
 const drive=Math.max(0,balance)+(pumping?.17:0);
-s.speed=Math.max(.12,Math.min(.85,s.speed+(drag+drive)*seconds));
+// Carry excess snap speed down the face, shedding it faster when turning back uphill.
+const speedLimit=Math.max(.85,s.speed-(heading>0?.14:.32)*seconds);
+s.speed=Math.max(.12,Math.min(speedLimit,s.speed+(drag+drive)*seconds));
 if(direction){
 if(direction!==s.pumpDirection){
-if(s.pumpDirection&&s.pumpDistance>=.12&&pumping){s.speed=Math.min(.85,s.speed+.075);s.score+=50;recordSurfTrick(s,'Linked Carve',50);s.message='LINKED CARVE · SPEED BOOST +50';}
+if(s.pumpDirection&&s.pumpDistance>=.12&&pumping){s.speed=Math.min(speedLimit,s.speed+.075);s.score+=50;recordSurfTrick(s,'Linked Carve',50);s.message='LINKED CARVE · SPEED BOOST +50';}
 s.pumpDirection=direction;s.pumpDistance=0;
 }
 s.pumpDistance=(s.pumpDistance||0)+Math.abs(moved);
@@ -290,11 +323,12 @@ s.turnHold=input?(s.turnHold||0)+seconds:0;
 if(!input)return;
 const pressure=Math.min(1,Math.max(0,(s.turnHold-.28)/.65));
 const rate=(sharp?5.4:4.6)*(.65+Math.min(1,s.speed/.65)*.35);
-if(steer)s.angle+=steer*(1.7+(rate-1.7)*pressure)*seconds;
+const turnStep=seconds*(keys.has(' ')?1.65:1);
+if(steer)s.angle+=steer*(1.7+(rate-1.7)*pressure)*turnStep;
 else{
 const target=Math.PI-vertical*.72;
 const delta=Math.atan2(Math.sin(target-s.angle),Math.cos(target-s.angle));
-s.angle+=delta*(1-Math.exp(-seconds*5.5))*(1-pressure)-vertical*rate*pressure*seconds;
+s.angle+=delta*(1-Math.exp(-turnStep*5.5))*(1-pressure)-vertical*rate*pressure*turnStep;
 }
 }
 function surfBoardRotation(s=surfSession){return s.phase==='airborne'?s.airSpin:s.angle-Math.PI;}
@@ -411,7 +445,7 @@ return beachShoreY(x)-shoreDistance+Math.sin(x*.018+time*.0014)*3*(1-collapse);
 function beachWaveWhitewaterProfile(x,index,time){
 const distance=surfWaveDistance(index,time),collapse=Math.max(0,1-distance/45);
 const height=43.2*coastalWaveSize(index,distance,time)*(1-collapse*.92),scale=height/50;
-if(height<5||collapse>.8||distance>325)return null;
+if(height<5||collapse>.8||distance>SURF_SWELL_START-10)return null;
 const front=beachWaveProfile(1100,index,time,state.surfRental).front;
 const section=Math.floor((x-front)/600),lipX=front+section*600,offset=x-lipX;
 // The unbroken face ahead of the mouth never covers a water occupant.
@@ -423,7 +457,7 @@ const y=beachWaveSurfaceY(lipX,index,time)+beachShoreY(x)-beachShoreY(lipX);
 return {lipX,section,height,y,top:-14*scale*taper,bottom:(16*(1-progress)+5*progress+radius*.85)*scale};
 }
 function beachWaveSubmersion(x,y,time=state.surfRental?surfClock:frame*16.667,resurfaceExtension=0){
-if(y<beachShoreY(x)-370||y>beachShoreY(x)-15)return null;
+if(y<beachShoreY(x)-SURF_SWELL_START-35||y>beachShoreY(x)-15)return null;
 for(let i=0;i<3;i++){
 const foam=beachWaveWhitewaterProfile(x,i,time);if(!foam)continue;
 // Only the breaking crest and its dense foam hide a paddler. The long,
@@ -442,7 +476,7 @@ return {stage:'emerging',edge:24-48*resurfacing};
 return null;
 }
 function drawBeachWaveOccupantFoam(x,y){
-if(y<beachShoreY(x)-370||y>beachShoreY(x)-15)return;
+if(y<beachShoreY(x)-SURF_SWELL_START-35||y>beachShoreY(x)-15)return;
 const time=state.surfRental?surfClock:frame*16.667;
 ctx.save();ctx.beginPath();ctx.rect(x-36,y-30,72,60);ctx.clip();clipBeachWaveWater();
 for(let i=0;i<3;i++){
@@ -450,7 +484,7 @@ const foam=beachWaveWhitewaterProfile(x,i,time);if(!foam)continue;
 const offset=y-foam.y;
 if(offset<foam.top-24||offset>foam.bottom+24)continue;
 const distance=surfWaveDistance(i,time),collapse=Math.max(0,1-distance/45),shallows=Math.max(0,1-distance/110);
-ctx.globalAlpha=Math.min(1,(335-distance)/30)*(.7+shallows*.2)*(1-collapse*.65);
+ctx.globalAlpha=Math.min(1,(SURF_SWELL_START-distance)/30)*(.7+shallows*.2)*(1-collapse*.65);
 drawBeachWaveWhitewater(foam.lipX,beachWaveSurfaceY(foam.lipX,i,time),foam.height,time,i+foam.section*3);
 }
 ctx.restore();
@@ -616,10 +650,10 @@ rect(x-(dy+leftOffset)*scale,y+dx*scale,1,grain>.7?2:1,'#eafff1');
 function drawBeachWaves(){
 const rental=state.surfRental,time=rental?surfClock:frame*16.667;
 ctx.save();clipBeachWaveWater();
-if(camera.y+WORLD.viewHeight>=1280){
+if(camera.y+WORLD.viewHeight>=1615-SURF_SWELL_START){
 const start=Math.max(WORLD.left,Math.floor(camera.x/3)*3),end=Math.min(WORLD.right,camera.x+WORLD.viewWidth+3);
 for(let i=0;i<3;i++){
-const distance=surfWaveDistance(i,time),fade=Math.min(1,(335-distance)/30);
+const distance=surfWaveDistance(i,time),fade=Math.min(1,(SURF_SWELL_START-distance)/30);
 if(fade<=0)continue;
 const waveSize=coastalWaveSize(i,distance,time);
 const shallows=Math.max(0,1-distance/110),collapse=Math.max(0,1-distance/45);
@@ -665,7 +699,7 @@ ctx.restore();
 }
 function beachWaveWashProfile(distance){
 // Continue the spent crest through its offshore wrap so the wash can recede.
-const progress=distance<=60?(60-distance)/49:distance>=300?1+(335-distance)/35:null;
+const progress=distance<=60?(60-distance)/49:distance>=SURF_SWELL_START-35?1+(SURF_SWELL_START-distance)/35:null;
 if(progress===null)return null;
 const retreat=Math.max(0,progress-1);
 const edge=progress<=1?-60+78*Math.sin(progress*Math.PI/2):18-24*(1-Math.cos(retreat*Math.PI/2));
@@ -827,7 +861,7 @@ s.wakeClock=(s.wakeClock||0)+ms;
 while(s.wakeClock>=32){
 s.wakeClock-=32;
 const {riderX}=surfRideView(s),crest=surfRideCrest(riderX),y=crest+s.y*(279-crest);
-s.wake.push({x:riderX-(s.scroll||0),y,speed:s.speed,rail:s.carveLean,deck:surfBoardPerspective(s).deck,angle:s.angle,age:s.wakeClock,seed:Math.floor((s.scroll||0)*7),landing:(s.landingSpray||0)/400});
+s.wake.push({x:riderX-(s.scroll||0),y,speed:s.speed,turnRate:rate,deck:surfBoardPerspective(s).deck,angle:s.angle,age:s.wakeClock,seed:Math.floor((s.scroll||0)*7),landing:(s.landingSpray||0)/400});
 }
 }
 function emitSurfLipSpray(s,power,kind){
@@ -884,23 +918,32 @@ const marks=s.wake||[];
 ctx.save();
 for(const mark of marks){
 if(mark.age>=700)continue;
-const t=mark.age/700,load=Math.abs(mark.rail),impact=mark.landing||0;
-const power=Math.min(1,load*mark.speed/.85+impact*.6);
+const t=mark.age/700,impact=mark.landing||0;
+// Lean saturates on ordinary turns. The actual heading change distinguishes a hard carve
+// from a snap, and gives new water the correct side immediately on a reversal.
+const speed=mark.speed/.85,load=Math.min(1,Math.abs(mark.turnRate)/9);
+const carvePower=Math.sqrt(load)*(.35+.65*speed);
+const carveCount=Math.ceil(carvePower*(10+load*30)),impactCount=Math.ceil(impact*12);
 const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle);
-const count=Math.ceil(power*14);
-for(let i=0;i<count;i++){
+for(let i=0;i<carveCount+impactCount;i++){
 const grain=surfFoamNoise(mark.seed+i*17),fan=surfFoamNoise(mark.seed+i*31+91);
-// Landing water splits to both sides. A carving rail sheds a sheet outside the turn.
-const side=impact>load?(i%2?1:-1):Math.sign(mark.rail);
-const nx=dy*side,ny=-dx*side,tail=10+grain*7;
-const x=mark.x+(s.scroll||0)-dx*tail+nx*3.5*mark.deck;
-const y=mark.y-dy*tail+ny*3.5*mark.deck;
-const spread=(9+power*43)*(.35+fan*.85),trail=(7+mark.speed*18)*(1.2-fan*.6);
-const vx=nx*spread-dx*trail,vy=ny*spread*.65-dy*trail-(11+power*40)*(.45+grain*.75);
+const landing=i>=carveCount,power=landing?impact*.65:carvePower;
+const side=landing?(i%2?1:-1):Math.sign(mark.turnRate);
+const nx=dy*side,ny=-dx*side,tail=8+grain*9;
+const railWidth=(6.4-tail*.12)*mark.deck;
+const x=mark.x+(s.scroll||0)-dx*tail+nx*railWidth;
+const y=mark.y-dy*tail+ny*railWidth;
+const spread=(10+power*94)*(.4+fan*.85),trail=(9+speed*30)*(1.2-fan*.6);
+const lift=(8+power*46)*(.45+grain*.75);
+const vx=nx*spread-dx*trail,vy=ny*spread*.85-dy*trail-lift;
 const px=x+vx*t,py=y+vy*t+35*t*t;
-if(i===0&&t<.4&&power>.25){
-ctx.globalAlpha=(1-t/.4)*power*.36;
-surfWaterShape([[x+dx*4,y+dy*4],[px+dx*3,py+dy*3],[px,py-1],[x-dx*2,y-dy*2]],'#dafaf3');
+if(i%9===0&&t<.48&&power>.25){
+const width=(2+power*4)*(1-t/.48);
+ctx.globalAlpha=(1-t/.48)*power*.42;
+ctx.fillStyle='#dafaf3';ctx.beginPath();ctx.moveTo(x+dx*width,y+dy*width);
+ctx.quadraticCurveTo(x+vx*t*.45+dx*width,y+vy*t*.45+dy*width,px,py);
+ctx.quadraticCurveTo(x+vx*t*.5-dx*width,y+vy*t*.5-dy*width,x-dx*width,y-dy*width);
+ctx.closePath();ctx.fill();
 }
 ctx.globalAlpha=(1-t)*(1-t)*(.35+power*.6);
 ctx.beginPath();ctx.strokeStyle=grain>.4?'#f0fff1':'#b5e7db';ctx.lineWidth=.55+grain*.65;ctx.lineCap='round';
@@ -913,10 +956,17 @@ function surfBoardPerspective(s=surfSession){
 // Show the deck along the steep face; rolling onto the rail closes that view.
 const heading=s?.angle??Math.PI,alongFace=Math.abs(Math.sin(heading));
 const lowerFace=Math.max(0,Math.min(1,((s?.y??.5)-.2)/.65));
-const bank=Math.min(1,Math.abs(s?.carveLean||0))*(.28+lowerFace*1.12);
+const lean=Math.max(-1,Math.min(1,s?.carveLean||0));
+// Positive bank presses the rider’s right rail. A left carve rolls through level
+// before engaging the opposite edge, and a committed turn takes the full load.
+const trim=s?.phase==='riding'?.62*(1-Math.abs(lean)):0;
+const bank=trim+lean*(.78+lowerFace*.62);
 const baseDeck=s?.phase==='airborne' ? .65 : (.68+alongFace*.3)*Math.cos(bank);
-const deck=baseDeck+(1-baseDeck)*surfSnapPose(s).weight;
-return {deck:Math.max(.16,deck),bank};
+const snap=surfSnapPose(s).weight,deck=baseDeck+(1-baseDeck)*snap;
+// Near the trough, a faceward bank rolls the rockered nose into view first.
+const faceward=-Math.cos(heading)*(lean+trim*.35);
+const noseReveal=s?.phase==='riding'?Math.max(0,faceward)*lowerFace*lowerFace*(1-snap):0;
+return {deck:Math.max(.16,deck),bank,trim,noseReveal};
 }
 function surfRiderPose(s=surfSession){
 const strength=Math.max(s?.carveStrength||0,surfSnapPose(s).weight),lean=s?.carveLean||0,speed=(s?.speed||0)/.85;
@@ -925,15 +975,18 @@ const grab=air?Math.max(0,Math.min(1,s?.airGrab||0)):0;
 const armLead=air||fall?0:(s?.armTurn||0)*.8;
 const heading=s?.angle??Math.PI,armHeading=air||fall?0:Math.PI-heading-armLead;
 // Lean along the inside normal of the board's actual turn, projected into the camera.
-const bank=s?.phase==='riding'?Math.max(-1,Math.min(1,lean))*(1-surfSnapPose(s).weight):0;
+const perspective=surfBoardPerspective(s);
+// The ankles carry most of the steady rail pressure. The torso follows a carve.
+const ridingWeight=s?.phase==='riding'?1-surfSnapPose(s).weight:0;
+const bank=(lean+perspective.trim*.24)*ridingWeight;
 const intoFace=Math.max(0,-Math.cos(heading)*bank),sideLean=Math.sin(heading)*bank*7;
 const faceLeanOffset=intoFace*6;
 const torsoHeight=8*(1-intoFace*.65)*(1-grab*.35),armDepth=.55*(1-intoFace*.35);
 // Settle over the tail under rail pressure, then drive forward as the shoulders unwind.
 const railLoad=Math.abs(bank)*(.45+.55*speed);
-const release=Math.max(0,Math.abs(bank)-Math.abs(armLead/.8));
+const release=Math.max(0,Math.abs(lean)*ridingWeight-Math.abs(armLead/.8));
 const tailWeight=railLoad*3.4-release*5;
-return {railLoad,tailWeight,grab,grabRail:surfBoardPerspective(s).deck*6.4,intoFace,faceLeanOffset,torsoHeight,armDepth,armLead,armHeading,lean:sideLean,crouch:fall?6:air?5+grab*7:1+strength*5+speed*1.3+impact*4,reach:fall?13:air?8:4+strength*6,speed,strength};
+return {railLoad,tailWeight,grab,grabRail:perspective.deck*6.4,intoFace,faceLeanOffset,torsoHeight,armDepth,armLead,armHeading,lean:sideLean,crouch:fall?6:air?5+grab*7:1+strength*5+speed*1.3+impact*4,reach:fall?13:air?8:4+strength*6,speed,strength};
 }
 function surfRiderArms(pose,shoulderX,shoulderY){
 // Project the shoulder turn and bank together; the arms remain attached as the chest foreshortens.
@@ -1318,19 +1371,45 @@ surfWaterDrop(impact-12+age*(31+grain*53),280+grain*8,1.5+grain*4.5,.4+grain*.6,
 }
 ctx.restore();
 }
-function drawSurfShortboard(paddling,deck=.48,shadow=true){
-ctx.save();ctx.scale(1,paddling?1:deck);
-if(shadow)ellipse(-1,4,19,6,'#3c7e8055');
-// Pulled-in rails run from a squared squash tail to a sharp, rockered nose.
-ctx.beginPath();ctx.moveTo(21,0);ctx.bezierCurveTo(12,-7,-3,-8,-17,-4);
-ctx.lineTo(-18,-2.5);ctx.lineTo(-18,2.5);ctx.lineTo(-17,4);
-ctx.bezierCurveTo(-3,8,12,7,21,0);ctx.closePath();
-ctx.fillStyle='#f5f8df';ctx.fill();ctx.strokeStyle='#216376';ctx.lineWidth=.9;ctx.stroke();
+function drawSurfShortboard(paddling,deck=.48,shadow=true,noseReveal=0,board=null){
+const width=paddling?1:deck;
+// Screen-down in the board's local frame keeps the rail below the deck through cutbacks.
+const downX=board?.sin??0,downY=board?.cos??1;
+const lift=4.8*noseReveal,tipX=21-downX*lift,tipY=-downY*lift;
+// The lifted forebody presents more of its curved bottom than the immersed tail.
+const belly=4.5*noseReveal*downY;
+function outline(){
+ctx.beginPath();ctx.moveTo(tipX,tipY);
+ctx.bezierCurveTo(12-downX*lift*.2,-7*width-downY*lift*.2+Math.min(0,belly),-3,-8*width,-17,-4*width);
+ctx.lineTo(-18,-2.5*width);ctx.lineTo(-18,2.5*width);ctx.lineTo(-17,4*width);
+ctx.bezierCurveTo(-3,8*width,12-downX*lift*.2,7*width-downY*lift*.2+Math.max(0,belly),tipX,tipY);ctx.closePath();
+}
+ctx.save();
+if(shadow)ellipse(-1,4*width,19,6*width,'#3c7e8055');
+const thickness=.55+1.5*(1-width);
+ctx.save();ctx.translate(downX*thickness,downY*thickness);outline();
+ctx.fillStyle='#75a7a8';ctx.fill();ctx.strokeStyle='#285e6b';ctx.lineWidth=.8;ctx.stroke();ctx.restore();
+outline();ctx.fillStyle='#f5f8df';ctx.fill();ctx.strokeStyle='#216376';ctx.lineWidth=.8;ctx.stroke();
+ctx.clip();
+ctx.save();ctx.scale(1,width);
 polygon([[-16,-3.5],[-5,-5.5],[15,-1],[-3,-1]],'#22c4c5');
 polygon([[-13,4],[-3,.5],[13,1],[-3,5.5]],'#fa694e');
 polygon([[0,-4],[7,-1],[2,0],[10,3],[-2,0],[3,-1]],'#f5d34f');
 polygon([[-16,-2.6],[-9,-3.5],[-8,3],[-16,2.6]],'#304e5b');
 ctx.strokeStyle='#b1c6bd';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(-7,0);ctx.lineTo(18,0);ctx.stroke();
+ctx.restore();
+if(noseReveal>0){
+// The bottom wraps into view from the tip. The water still hides it under the stance.
+const start=21-18*noseReveal,side=Math.sign(downY);
+const startY=side*3.8*width*noseReveal,controlX=(start+tipX)*.5,controlY=tipY*.65;
+ctx.beginPath();ctx.moveTo(start,startY);
+ctx.quadraticCurveTo(controlX,controlY,tipX,tipY);
+ctx.lineTo(tipX+4,tipY+side*6);ctx.lineTo(start,side*8);ctx.closePath();
+ctx.fillStyle='#acd8cf';ctx.fill();
+ctx.strokeStyle='#579799';ctx.lineWidth=.65;
+ctx.beginPath();ctx.moveTo(start,startY);
+ctx.quadraticCurveTo(controlX,controlY,tipX,tipY);ctx.stroke();
+}
 ctx.restore();
 }
 function surfTakeoffPose(s=surfSession){
@@ -1384,10 +1463,20 @@ function drawSurfRider(x,y,rotation,paddling=false,withoutBoard=false){
 const colors=characterColors(),s=surfSession;
 ctx.save();ctx.translate(x,y);if(paddling)ctx.rotate(rotation);else ctx.scale(-1,1);
 if(paddling)clipBeachWaveOccupant(x,y);
-if(!paddling&&!withoutBoard){const perspective=surfBoardPerspective(s),board=surfBoardFrame(rotation,s);ctx.save();ctx.transform(board.cos,board.sin,-board.sin,board.cos,board.x,board.y);drawSurfShortboard(false,perspective.deck);ctx.restore();}
+if(!paddling&&!withoutBoard){const perspective=surfBoardPerspective(s),board=surfBoardFrame(rotation,s);ctx.save();ctx.transform(board.cos,board.sin,-board.sin,board.cos,board.x,board.y);drawSurfShortboard(false,perspective.deck,true,perspective.noseReveal,board);ctx.restore();}
 else if(paddling)drawSurfShortboard(true);
 if(paddling){
 drawSwimmingCharacter(0,-.5,{phase:s?.paddlePhase||0,effort:s?.paddleEffort||0,time:surfClock,heading:0},true);
+// Let the beach water cover the tail pad and feet, thinning toward the hips.
+ctx.save();ctx.translate(-18,0);ctx.scale(14,11);
+const wash=ctx.createRadialGradient(0,0,.24,0,0,1);
+if(wash?.addColorStop){
+wash.addColorStop(0,'rgba(111,184,189,.87)');
+wash.addColorStop(.55,'rgba(117,188,191,.64)');
+wash.addColorStop(1,'rgba(121,191,193,0)');
+ctx.fillStyle=wash;ctx.fillRect(-1,-1,2,2);
+}
+ctx.restore();
 }else{
 // An air rotates the entire stance around the board, including the upper body.
 // Draw the feet in that shared frame so the board rotation is not applied twice.
@@ -1631,6 +1720,13 @@ for(let i=0;i<16;i++){const grain=surfFoamNoise(i+981);surfWaterDrop(p.x+(i%2?1:
 ctx.restore();
 }
 
+function drawFloatingSurfboard(){
+if(!floatingSurfboard)return;
+const {x,y,session}=floatingSurfboard;
+ctx.save();ctx.translate(x,y);ctx.rotate(session.paddleHeading);
+clipBeachWaveOccupant(x,y);drawSurfShortboard(true);ctx.restore();
+drawBeachWaveOccupantFoam(x,y);
+}
 function drawSurfingWorld(){
 if(surfSession?.phase!=='paddling')return;
 const s=surfSession,heading=s.paddleHeading??-Math.PI/2;

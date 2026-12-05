@@ -230,13 +230,16 @@ explorer, reuses `createBoatBlast()` / `drawBoatExplosions()` artwork, and start
 crew rebuild. Its independent clock does not register or damage a boat. The pad blocks boarding
 until rebuilding completes; the ticket remains owned, and the failed launch uses its fuel.
 
-In space, arrows / WASD / touch arrows steer the forward-moving cockpit past the Sun, Moon,
+Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship with a telegraphed beam. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use.
+
+Comet tails use the shared `drawDragonFlame()` animation and point back along the figure eight. Shot impacts spark on surviving targets. Destroyed targets shed fragments and a fading shockwave, with a larger blast for the flagship that continues into the checkpoint.
+
+In cockpit exploration, arrows / WASD / touch arrows steer the forward-moving cockpit past the Sun, Moon,
 and planets. Flight uses the moderate three-minute energy scaling. R / Return to island animates
 a cockpit button press, Earth centering and approaching, re-entry, water landing, hatch opening,
 and the selected explorer climbing out of the capsule into normal swimming. Energy exhaustion
 starts automatic return from space or a safe failed launch during ascent; recovery animations
-use no energy. `rocketRecovery` allows that swimmer to climb back onto Moonstone only, preserving
-normal boat-only access elsewhere. Rocket recovery saves safe launchpad ground. Modal dialogs
+use no energy. Swim toward the open shoreline to climb back onto Moonstone. Rocket recovery saves safe launchpad ground. Modal dialogs
 pause flight and effects; profile, age, and reset cleanup clears transient sessions and repairs.
 
 Checks: `node --test --test-name-pattern=rocket tests/game.test.cjs`, plus directly affected energy,
@@ -247,13 +250,14 @@ back ashore.
 ## Carnival Yacht and waterslides
 
 Whispering Island’s south pier sells an explorer-wide Carnival Yacht pass for 500 crystals.
+Dragon fire closes the yacht for three minutes while a seven-person crew rebuilds it. Existing passes remain valid.
 Press E to buy it and board, or to reboard with an existing pass. The captain cruises a
 sheltered loop automatically. W selects Waterslides and X returns to the dock. The same
 actions have onscreen buttons. Twin waterjets leave a turbulent trail that follows the turn. Cruising costs no energy.
 
-The ten-second flume shows the explorer’s legs in first person as the floor climbs a flared launch ramp. At takeoff the camera cuts behind the explorer and holds the horizon steady while each queued spin or flip completes. Press Space as the lip appears, then chain
+The ten-second flume shows the explorer’s legs in first person with toes pointing forward and heels resting in the stream. The rider slides up the outside wall in bends and crosses back through the center as the turn reverses. Water parts around each ankle and sprays higher on the outside of a bend as the rider approaches the flared launch ramp. At takeoff the camera cuts behind the explorer and holds the horizon steady through a higher arc with about three seconds of airtime. A timed Space jump reaches the highest point. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
 up to three arrow presses in the air. Left and right spin, up and down flip. Consecutive
-identical inputs count once. Judges give two landing points, two for jumping, one per trick,
+identical inputs count once. An early, late, or missed press sends the rider flailing into a bellyflop with a wider splash and locks out tricks for that run. Judges give two landing points, two for jumping, one per trick,
 and one per distinct trick, up to ten. Each point earns two crystals. X on the scorecard
 starts an ordinary swim back to Whispering Island. Waterslides use watersports effort and
 exhaustion returns the rider to the pier. See `dist/yacht.js` for activity input, route,

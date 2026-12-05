@@ -17,7 +17,8 @@ for finer silhouettes and continuous joints. Explorer arm swing, knee flexion, b
 hair sway follow the existing distance-driven `walkingStep()`; rendering does not advance the gait.
 The explorer renderer supplies mounted riders and court play; `drawSeatedBoatRider()` supplies
 boat occupants with bent legs and forward arms. Driver shoulders, elbows, vest panels, and
-hands use the hull projection continuously through turns. Hidden vest faces are culled,
+hands use the hull projection continuously through turns. The fishing boat, speedboat, ferry,
+and tow boat clip the seat and legs to the projected inner deck so the gunwale hides the feet during a bank. Hidden vest faces are culled,
 and the hands grip the corresponding sides of the wheel using that vessel’s steering state.
 `drawBoatDriverFace()` moves facial features around a round, banked head continuously with
 heading. Ears draw behind the scalp; only the near ear comes forward as the face turns toward

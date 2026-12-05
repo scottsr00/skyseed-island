@@ -11,7 +11,7 @@ const POWER_ENABLED=true,POWER_MAX=100,POWER_PER_ANSWER=50,ENERGY_BASE_SECONDS=1
 // Register new activities here, in currentEnergyActivity(), and in finishExhaustedActivity().
 // Full-meter durations: light 4 minutes, moderate 3, strenuous 2.
 const ENERGY_ACTIVITY_EFFORT=Object.freeze({frisbee:.75,fishing:1,riding:1,swimming:1.5,volleyball:1.5,surfing:1.5,watersports:1.5,windsurfing:1.5,rocket:1});
-const defaults={spaceQuestionIndex:0,surfRental:false,surfBest:0,beachPass:false,speedboat:false,jetski:false,windsurfer:false,wakeboard:false,waterskis:false,power:POWER_MAX,boatIsland:null,boatIslandsVisited:[],parkedBoat:null,crystals:0,earnedCrystals:0,solved:[],upgrades:[],x:230,y:176,sound:false,ferryTicket:false,ferryRemaining:0,ferryAboard:false,travelRules:2,bait:0,fishingLure:false,sponsorshipAnnounced:false,catches:{},tradingTickets:0,squishyInventory:null,squishyClaims:0};
+const defaults={patrolBest:0,spaceQuestionIndex:0,surfRental:false,surfBest:0,beachPass:false,speedboat:false,jetski:false,windsurfer:false,wakeboard:false,waterskis:false,power:POWER_MAX,boatIsland:null,boatIslandsVisited:[],parkedBoat:null,crystals:0,earnedCrystals:0,solved:[],upgrades:[],x:230,y:176,sound:false,ferryTicket:false,ferryRemaining:0,ferryAboard:false,travelRules:2,bait:0,fishingLure:false,sponsorshipAnnounced:false,catches:{},tradingTickets:0,squishyInventory:null,squishyClaims:0};
 const FERRY_PRICE=25,FERRY_RIDE_DURATION=5*60*1000,FUEL_TANK_DURATION=5*60*1000;
 const FISH_IDS=['bass','salmon','catfish','snook','redfish','trout','tarpon','wahoo','kingfish','tuna','octopus','shark'];
 const normalizeCounts=counts=>Object.fromEntries(Object.entries(counts||{}).filter(([id,n])=>[...FISH_IDS,'barracuda','stingray','marlin'].includes(id)&&Number.isFinite(n)&&n>0).map(([id,n])=>[id,Math.floor(n)]));
@@ -162,6 +162,7 @@ function loadProgress(){
 let loaded={...defaults,solved:[],upgrades:[]};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.solved)&&Array.isArray(s.upgrades))loaded={...defaults,...s,travelRules:s.travelRules===2?2:1,solved:[...new Set(s.solved.filter(n=>Number.isInteger(n)&&n>=0&&n<QUESTION_COUNT))],upgrades:[...new Set(s.upgrades.filter(n=>['cottage','garden','bridge'].includes(n)))],crystals:Math.max(0,Number(s.crystals)||0)};}catch{storageOK=false;}
 loaded.surfRental=loaded.surfRental===true;loaded.surfBest=Number.isFinite(loaded.surfBest)?Math.max(0,Math.floor(loaded.surfBest)):0;
+loaded.patrolBest=Number.isSafeInteger(loaded.patrolBest)?Math.max(0,loaded.patrolBest):0;
 loaded.spaceQuestionIndex=Number.isInteger(loaded.spaceQuestionIndex)?Math.max(0,loaded.spaceQuestionIndex)%20:0;
 currentProfile().rocketFuel=Number.isSafeInteger(currentProfile().rocketFuel)?Math.max(0,Math.min(999,currentProfile().rocketFuel)):0;
 loaded.wakeboard=loaded.wakeboard===true;
@@ -213,8 +214,8 @@ openQuestion(location?location.ids.find(id=>!state.solved.includes(id)):0);
 function updatePowerMeter(){
 $('#powerMeter').hidden=!POWER_ENABLED;if(!POWER_ENABLED)return;
 if(adminMode){
-$('#powerValue').textContent='∞ Unlimited';$('#powerBar').style.width='100%';
-$('#powerGauge').setAttribute('aria-valuenow','100');$('#powerGauge').setAttribute('aria-valuetext','Unlimited energy while admin mode is active.');
+$('#powerValue').textContent='100%';$('#powerBar').style.width='100%';
+$('#powerGauge').setAttribute('aria-valuenow','100');$('#powerGauge').setAttribute('aria-valuetext','100% energy while admin mode is active.');
 $('#powerMeter').setAttribute('data-level','ready');$('#powerHelp').textContent='Admin mode · unlimited energy';return;
 }
 const value=Math.max(0,Math.min(POWER_MAX,state.power)),shown=Math.ceil(value);
@@ -247,7 +248,7 @@ toast('Out of energy! You are safely back on land. Solve a problem to play again
 }
 function currentEnergyActivity(){
 if(yachtSession)return ['slide','air'].includes(yachtSession.phase)?'watersports':null;
-if(rocketSession)return ['launch','space'].includes(rocketSession.phase)?'rocket':null;
+if(rocketSession)return ['launch','patrol','space'].includes(rocketSession.phase)?'rocket':null;
 if(windsurfSession)return 'windsurfing';
 if(surfSession)return surfSession.paused||surfSession.phase==='results'?null:'surfing';
 if(frisbeeGame)return 'frisbee';
@@ -260,7 +261,7 @@ return null; // Walking, idle land time, and boat travel remain free.
 }
 function finishExhaustedActivity(){
 if(yachtSession){leaveYacht(false);toast("Out of energy! Back at the Carnival Yacht dock.");return;}
-if(rocketSession){if(rocketSession.phase==='launch')rocketPhase('fall');else if(rocketSession.phase==='space')returnRocket();toast('Out of energy! Emergency recovery engaged.');return;}
+if(rocketSession){if(rocketSession.phase==='launch')rocketPhase('fall');else if(['space','patrol'].includes(rocketSession.phase))returnRocket();toast('Out of energy! Emergency recovery engaged.');return;}
 if(windsurfSession)finishWindsurfing();
 else if(frisbeeGame)leaveFrisbee();
 else if(volleyball)leaveVolleyball();
@@ -1235,7 +1236,7 @@ function windsurferJumpWave(m=windsurfSession,x=player.x,y=player.y){
 if(!m||m.crash||m.flip||m.air||m.velocity<60)return null;
 const distance=beachShoreY(x)-y,slope=(beachShoreY(x+2)-beachShoreY(x-2))/4;
 const offshore=(Math.cos(m.heading)*slope-Math.sin(m.heading))/Math.hypot(slope,1);
-if(distance<25||distance>350||offshore<.35||!windsurferClear(x,y,m.heading))return null;
+if(distance<25||distance>SURF_SWELL_START+15||offshore<.35||!windsurferClear(x,y,m.heading))return null;
 const time=state.surfRental?surfClock:frame*16.667;
 let strength=0;
 for(let i=0;i<3;i++){
@@ -2148,13 +2149,13 @@ const roll=running&&!burning?(motion?.roll||0):0;
 if(running&&motion&&!burning)drawBoatBowWake(x,y,heading,'tow',motion);
 beginBoatHull(x,y,heading,'tow',roll);
 polygon([[-23,-10],[5,-11],[24,0],[5,11],[-23,10]],boatBuildColor(rebuilding,'#356e79'));
-polygon([[-20,-7],[5,-8],[19,0],[5,8],[-20,7]],boatBuildColor(rebuilding,'#f4db9b'));const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){rect(-12,-7,4,14,deckStep===1?'#c7a16b':'#c68353');rect(3,-5,4,10,deckStep===1?'#c7a16b':'#78b5b7');}
+polygon(BOAT_INNER_DECKS.tow,boatBuildColor(rebuilding,'#f4db9b'));const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){rect(-12,-7,4,14,deckStep===1?'#c7a16b':'#c68353');rect(3,-5,4,10,deckStep===1?'#c7a16b':'#78b5b7');}
 drawOutboardMotors('tow',running&&!!motion,motion||{trimStep:0},rebuilding);
 const towerStep=boatBuildPart(rebuilding,'tower');if(towerStep){ctx.globalAlpha=towerStep===1?.45:1;ctx.strokeStyle='#e6e0bd';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-5,-9);ctx.lineTo(-7,-16);ctx.lineTo(3,-16);ctx.lineTo(5,9);ctx.stroke();
 ctx.globalAlpha=1;}
 ctx.restore();
 const captainX=x+Math.cos(heading),captainY=y+Math.sin(heading)-2;
-if(!rebuilding)drawSeatedBoatRider(captainX,captainY,heading,roll,motion||{steering:0});
+if(!rebuilding)drawSeatedBoatRider(captainX,captainY,heading,roll,motion||{steering:0},'tow',projectedBoatDeck('tow',x,y,heading,roll));
 else drawBoatSteeringWheel(captainX,captainY,heading,0,boatBuildPart(rebuilding,'wheel'));
 const tow=wakeboardTowPoint({x,y},heading);ellipse(tow.x,tow.y-3,2,1.2,'#e9e4bc');
 }
@@ -2802,10 +2803,18 @@ ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
 }ctx.restore();
 }
 }
-function drawSeaFishBody(x,y,heading,phase=0,opacity=1,kind='shark'){
+function drawSeaFishBody(x,y,heading,phase=0,opacity=1,kind='shark',ridden=false){
 const marlin=kind==='marlin',back=marlin?'#387eaa':'#658794',fin=marlin?'#2c5e84':'#416674';
 const point=(u,v,z=0)=>{const p=seaFishPoint(x,y,heading,u,v+seaFishBend(u,phase),z);return [p.x,p.y];};
 const shape=(points,color)=>polygon(points.map(([u,v,z])=>point(u,v,z||0)),color);
+const tailFade=color=>{
+if(!ridden)return color;
+const tail=seaFishPoint(x,y,heading,-36,0),middle=seaFishPoint(x,y,heading,-3,0);
+const gradient=ctx.createLinearGradient(tail.x,tail.y,middle.x,middle.y);
+if(!gradient?.addColorStop)return color;
+gradient.addColorStop(0,color+'38');gradient.addColorStop(.45,color+'77');gradient.addColorStop(1,color);
+return gradient;
+};
 ctx.save();
 // A soft submerged silhouette follows the fish; the light offset never rotates.
 ctx.globalAlpha=opacity*.10;
@@ -2820,14 +2829,14 @@ ctx.globalAlpha=opacity*.48;
 shape([[7,-3],[-9,-15],[-5,-5],[-13,-3]],fin);
 shape([[7,3],[-9,15],[-5,5],[-13,3]],fin);
 // A delayed traveling wave grows toward the tail; the head remains steady.
-shape([[-22,0],[-37,-(marlin?12:10)],[-33,-2],[-29,0],[-33,2],[-37,marlin?12:8]],fin);
+shape([[-22,0],[-37,-(marlin?12:10)],[-33,-2],[-29,0],[-33,2],[-37,marlin?12:8]],tailFade(fin));
 const outline=[];
 for(let i=0;i<=24;i++){const u=25-i*2,t=i/24;outline.push(point(u,-(.65+Math.sin(Math.PI*t)*6.3)));}
 for(let i=24;i>=0;i--){const u=25-i*2,t=i/24;outline.push(point(u,.65+Math.sin(Math.PI*t)*6.3));}
-ctx.globalAlpha=opacity*.72;polygon(outline,back);
+ctx.globalAlpha=opacity*.72;polygon(outline,tailFade(back));
 // Screen-space illumination keeps the same side bright through every heading.
 ctx.save();ctx.beginPath();outline.forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py));ctx.closePath();ctx.clip();
-ctx.globalAlpha=opacity*.24;ctx.strokeStyle='#d4e8e7';ctx.lineWidth=3;ctx.beginPath();
+ctx.globalAlpha=opacity*.24;ctx.strokeStyle=tailFade('#d4e8e7');ctx.lineWidth=3;ctx.beginPath();
 for(let i=0;i<=20;i++){const [px,py]=point(23-i*2.3,0);if(i===0)ctx.moveTo(px-1.5,py-2);else ctx.lineTo(px-1.5,py-2);}ctx.stroke();ctx.restore();
 if(marlin){ctx.globalAlpha=opacity*.8;shape([[19,-1],[42,0],[19,1]],'#578da8');}
 ctx.globalAlpha=opacity*.45;ctx.strokeStyle=marlin?'#91c6d9':'#355963';ctx.lineWidth=.65;
@@ -2850,7 +2859,6 @@ ctx.globalAlpha=opacity*.3;ctx.strokeStyle='#d4eee6';ctx.lineWidth=.65;
 for(const side of [-1,1]){const a=point(15,side*4),b=point(6,side*8),c=point(-3,side*8);ctx.beginPath();ctx.moveTo(...a);ctx.quadraticCurveTo(...b,...c);ctx.stroke();}
 ctx.restore();
 }
-function drawBlueMarlinBody(x,y,heading,phase,opacity=1){drawSeaFishBody(x,y,heading,phase,opacity,'marlin');}
 function drawWildSeaFish(fish,kind){
 const marlin=kind==='marlin',rise=marlin?2400:2000,fall=marlin?3200:2600;
 const t=Math.max(0,Math.min(1,fish.age/rise,(fish.duration-fish.age)/fall));
@@ -3007,7 +3015,6 @@ const position=Math.max(0,Math.min(1,(localX+40)/68)),along=resurfacing?1-positi
 const visible=Math.max(0,Math.min(1,(1.25-1.5*depth-along)/.25));
 return visible*visible*(3-2*visible);
 }
-function drawSharkBody(phase,opacity,x=0,y=0,heading=0){drawSeaFishBody(x,y,heading,phase,opacity);}
 function drawSeaFishTransitionWake(x,y,heading,depth,resurfacing,bodyEnd){
 if(depth<=0||depth>=1)return;
 const strength=Math.sin(Math.PI*depth);
@@ -3048,8 +3055,7 @@ function drawSharkRide(){
 // Every sea mount uses the same dive, wake, rider, and landing animation.
 const drawBody=(phase,opacity)=>{
 if(sharkRide.kind==='dragon')drawLochDragonBody(sharkRide.x,sharkRide.y,sharkRide.heading,phase*.5,opacity,true);
-else if(sharkRide.kind==='marlin')drawBlueMarlinBody(sharkRide.x,sharkRide.y,sharkRide.heading,phase,opacity);
-else drawSharkBody(phase,opacity,sharkRide.x,sharkRide.y,sharkRide.heading);
+else drawSeaFishBody(sharkRide.x,sharkRide.y,sharkRide.heading,phase,opacity,sharkRide.kind,true);
 };
 const bodyEnd=sharkRide.kind==='dragon'||sharkRide.kind==='marlin'?44:29;
 const submerge=sharkDiveDepth(),landing=sharkRide.landing,depth=Math.max(submerge,landing?Math.min(1,landing.elapsed/Math.min(400,landing.duration)):0);
@@ -3231,7 +3237,7 @@ const roll=activeVessel==='speedboat'&&!burning?(boatMotion.roll||0):0;
 beginBoatHull(x,y,heading,'speedboat',roll);
 polygon([[-28,-12],[4,-13],[24,-7],[33,0],[24,7],[4,13],[-28,12]],boatBuildColor(rebuilding,'#244655'));
 polygon([[-26,-10],[4,-11],[23,-6],[30,0],[23,6],[4,11],[-26,10]],boatBuildColor(rebuilding,'#edf5e9'));
-polygon([[-24,-8],[6,-9],[24,-3],[28,0],[24,3],[6,9],[-24,8]],boatBuildColor(rebuilding,'#3595ac'));
+polygon(BOAT_INNER_DECKS.speedboat,boatBuildColor(rebuilding,'#3595ac'));
 polygon([[1,-8],[24,-3],[28,0],[24,3],[1,8],[9,0]],boatBuildColor(rebuilding,'#d8f0e7'));
 polygon([[7,-6],[24,-2],[27,0],[24,2],[7,6],[13,0]],boatBuildColor(rebuilding,'#df7049'));
 const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){ctx.save();ctx.globalAlpha=deckStep===1?.45:1;rect(-21,-7,16,14,'#284d60');for(const side of [-4,4]){rect(-18,side-2,8,4,'#faf1d3');rect(-18,side-2,2,4,'#c6d9ca');}
@@ -3245,7 +3251,7 @@ if(active&&boatMotion.power>.1){ctx.globalAlpha=boatMotion.power*.6;for(const si
 ctx.restore();
 if(active&&!fishingActive){
 const riderX=x-Math.cos(heading)*11,riderY=y-Math.sin(heading)*11-2;
-drawSeatedBoatRider(riderX,riderY,heading,roll);
+drawSeatedBoatRider(riderX,riderY,heading,roll,boatMotion,'speedboat',projectedBoatDeck('speedboat',x,y,heading,roll));
 }else drawBoatSteeringWheel(x-Math.cos(heading)*11,y-Math.sin(heading)*11-2,heading,0,boatBuildPart(rebuilding,'wheel'));
 ctx.restore();
 }
@@ -3322,10 +3328,11 @@ for(let distance=1;distance<=12;distance++){
 const edge={x:player.x+normal.x*distance,y:player.y+normal.y*distance};
 const island=islandPolys.findIndex(poly=>inside(edge.x,edge.y,poly));
 if(island<0)continue;
-if(swimmingTimberAt(edge.x,edge.y)||!canWalk(edge.x,edge.y))return null;
+const moonstoneLanding=allIslands[island].id==='moonstone';
+if(swimmingTimberAt(edge.x,edge.y)||!canWalk(edge.x,edge.y,false,moonstoneLanding))return null;
 for(let inset=8;inset>=4;inset-=2){
 const to={x:edge.x+normal.x*inset,y:edge.y+normal.y*inset};
-if(!swimmingTimberAt(to.x,to.y)&&inside(to.x,to.y,islandPolys[island])&&canWalk(to.x,to.y))return {edge,to,normal};
+if(!swimmingTimberAt(to.x,to.y)&&inside(to.x,to.y,islandPolys[island])&&canWalk(to.x,to.y,false,moonstoneLanding))return {edge,to,normal,islandId:allIslands[island].id};
 }
 return null;
 }
@@ -3357,7 +3364,9 @@ if(vessel!=='jetski'&&state.jetski&&!boatIsExploding('jetski'))boats.push(boatHu
 if(vessel!=='speedboat'&&speedboatUnlocked()&&!boatIsExploding('speedboat'))boats.push(boatHull(...vesselPose('speedboat'),'speedboat'));
 const tow=wakeboardRide||wakeboardBoatTrip;
 if(vessel!=='tow'&&!boatIsExploding('tow'))boats.push(boatHull(tow?.boat.x??WATERSPORTS_DOCK.x+40,tow?.boat.y??WATERSPORTS_DOCK.y+18,tow?.heading??wakeboardDockHeading,'tow'));
-boats.push(yachtObstacle());
+if(!boatIsExploding('yacht'))boats.push(yachtObstacle(boatExplosions.get('yacht')));
+const repair=boatRepairs.get('yacht');
+if(repair)boats.push(yachtWorkboatHull(repair));
 return boats;
 }
 function boatPoseClear(x,y,heading,vessel=activeVessel,airborne=false){
@@ -3779,8 +3788,8 @@ if(yachtSwim&&!swimming&&!shoreClimb)yachtSwim=false;
 if(yachtSession){advanceYacht(dt);return;}
 if(rocketSession){updateWaterControls();return;}
 if(wakeboardCrash){advanceWakeboardCrash(dt);updateWaterControls();return;}
-if(windsurfSession){advanceWindsurfing(dt);updateWaterControls();return;}
 advanceSurfing(dt);if(surfSession)return;
+if(windsurfSession){advanceWindsurfing(dt);updateWaterControls();return;}
 if(frisbeeGame){advanceFrisbee(dt);updateWaterControls();return;}
 if(volleyball){advanceVolleyball(dt);updateWaterControls();return;}
 advanceBeachTransfer(dt);
@@ -3799,7 +3808,12 @@ advanceSwimMotion(dt);
 if(shoreClimb){
 shoreClimb.elapsed+=dt;const t=Math.min(1,shoreClimb.elapsed/650),pull=Math.max(0,(t-.25)/.75),ease=pull*pull*(3-2*pull);
 player.x=shoreClimb.from.x+(shoreClimb.to.x-shoreClimb.from.x)*ease;player.y=shoreClimb.from.y+(shoreClimb.to.y-shoreClimb.from.y)*ease;
-if(t===1){const water=shoreClimb.from;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;swimming=false;startGoggleToss(water);keys.clear();save();toast('Back on dry land. Keep exploring!');}
+if(t===1){
+if(shoreClimb.islandId==='moonstone'){
+state.boatIsland='moonstone';
+if(!state.boatIslandsVisited.includes('moonstone'))state.boatIslandsVisited.push('moonstone');
+}
+const water=shoreClimb.from;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;swimming=false;startGoggleToss(water);keys.clear();save();toast('Back on dry land. Keep exploring!');}
 }
 else if(sharkRide&&swimming)advanceSharkRide(dt);
 else if(diveAnimation){
@@ -3870,7 +3884,9 @@ $('#mapDragonMount').hidden=!canMountPetDragon();$('#mapDragonLand').hidden=!dra
 if(!swimming){sharkFins=[];clearSharkRide();resetSwimMotion();}
 $('#mapSharkExit').hidden=!sharkRide||!!sharkRide.landing;
 setSuggestionContent($('#mapSharkExit'),sharkRide?.kind==='marlin'?'Hop off marlin · X ↗':sharkRide?.kind==='dragon'?'Hop off monster · X ↗':'Hop off shark · X ↗');
-$('#mapDive').hidden=(!walkableTimberAt(player.x,player.y)&&!canFishAtDock())||!shoreDiveTarget();$('#mapBoatExit').hidden=!boating||!!boatAnchor?.retrieving;$('#mapBoatExit').disabled=boatAnchorBusy();setSuggestionContent($('#mapBoatExit'),boatAnchorCasting()?'Throwing anchor · X ↗':activeVessel==='ferry'?'Exit ferry · X ↗':'Exit boat · X ↗');$('#mapBoatBoard').hidden=(!swimming&&!canBoardIslandBoat())||!canUseCurrentVessel()||!!diveAnimation||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>(swimming?44:DOCK_BOARD_REACH);
+const outerDock=boating&&nearbyBoatDock()?.islandId;
+const landingIsland=outerDock&&boatIslands.find(island=>island.id===outerDock);
+$('#mapDive').hidden=(!walkableTimberAt(player.x,player.y)&&!canFishAtDock())||!shoreDiveTarget();$('#mapBoatExit').hidden=!boating||!!boatAnchor?.retrieving;$('#mapBoatExit').disabled=boatAnchorBusy();setSuggestionContent($('#mapBoatExit'),boatAnchorCasting()?'Throwing anchor · X ↗':landingIsland?'Step onto '+landingIsland.name+' · X ↗':activeVessel==='ferry'?'Exit ferry · X ↗':'Exit boat · X ↗');$('#mapBoatBoard').hidden=(!swimming&&!canBoardIslandBoat())||!canUseCurrentVessel()||!!diveAnimation||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>(swimming?44:DOCK_BOARD_REACH);
 const hint=wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS':'WAKEBOARD')+' · Arrows / WASD steer the rider · The boat follows its programmed course · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
 if(windsurfSession){$('#mapBoatBoard').hidden=true;$('#mapDive').hidden=true;}
 const sailingHint=windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
@@ -4214,14 +4230,16 @@ const islandTreeLayouts=[
 const BOAT_IGNITION_DURATION=1800,BOAT_EXPLOSION_DURATION=11800;
 const boatExplosions=new Map();
 // Session-only repair clocks, in active simulation milliseconds.
-const BOAT_REPAIR_TIMING=Object.freeze({arrival:3000,departure:7000,jump:800,jetski:15000,fishing:20000,tow:30000,speedboat:40000,ferry:60000});
+const BOAT_REPAIR_TIMING=Object.freeze({arrival:3000,departure:7000,crewSpacing:900,jump:800,jetski:15000,fishing:20000,tow:30000,speedboat:40000,ferry:60000,yacht:180000-BOAT_EXPLOSION_DURATION-3000});
 const boatRepairs=new Map();
 function boatUnavailable(vessel){return boatExplosions.has(vessel)||!!boatRepairs.get(vessel)&&!boatRepairs.get(vessel).complete;}
 function boatUnderConstruction(vessel){return boatIsExploding(vessel)||!!boatRepairs.get(vessel)&&!boatRepairs.get(vessel).complete;}
 function boatRepairHome(vessel){
+if(vessel==='yacht')return {dock:YACHT_DOCK,berth:yachtPose(0)};
 return vessel==='jetski'?{dock:JETSKI_DOCK,berth:JETSKI_MOORING}:vessel==='ferry'?{dock,berth:ferryBerth(dock)}:vessel==='speedboat'?{dock:SPEEDBOAT_DOCK,berth:SPEEDBOAT_MOORING}:vessel==='tow'?{dock:WATERSPORTS_DOCK,berth:{x:WATERSPORTS_DOCK.x+40,y:WATERSPORTS_DOCK.y+18}}:{dock:fishingDock,berth:BOAT_MOORING};
 }
 function restoreRebuiltBoat(vessel){
+if(vessel==='yacht')return; // Its cruise always starts at the home berth.
 const {berth}=boatRepairHome(vessel);
 if(vessel==='tow'){wakeboardDockHeading=0;wakeboardDockWake=null;return;}
 if(vessel==='ferry'){ferryPosition={...berth};ferryHeading=Math.PI/2;state.ferryAboard=false;delete state.ferryPose;}
@@ -4236,10 +4254,10 @@ if(beachTransfer){beachTransfer=null;swimming=!canWalk(player.x,player.y);}
 }
 }
 function advanceBoatRepair(repair,dt){
-const before=[0,1].map(i=>boatRepairCrewPose(repair,i));
+const before=repair.crewWakes?.map((_,i)=>boatRepairCrewPose(repair,i))||[];
 repair.elapsed+=dt;
-for(let i=0;i<2;i++){
-const motion=repair.crewWakes?.[i];if(!motion)continue;
+for(let i=0;i<before.length;i++){
+const motion=repair.crewWakes[i];
 ageBoatWake(motion,dt);
 const crew=boatRepairCrewPose(repair,i);
 if(crew.mode==='windsurf'&&before[i].board){
@@ -4254,10 +4272,11 @@ repair.complete=true;
 restoreRebuiltBoat(repair.vessel);save();updateWaterControls();
 toast('Repair complete! Your '+(repair.vessel==='tow'?'tow boat':repair.vessel==='fishing'?'fishing boat':repair.vessel)+' is ready at its home dock.');
 }
-if(repair.elapsed>=finish+BOAT_REPAIR_TIMING.departure)boatRepairs.delete(repair.vessel);
+if(repair.elapsed>=finish+BOAT_REPAIR_TIMING.departure+(boatRepairCrewSize(repair.vessel)-1)*BOAT_REPAIR_TIMING.crewSpacing)boatRepairs.delete(repair.vessel);
 }
 function advanceBoatRepairs(dt){for(const repair of boatRepairs.values())advanceBoatRepair(repair,dt);}
 function boatBuildPlan(vessel){
+if(vessel==='yacht')return ['hull','paint','deck','bridge','flume','funnel'];
 const features=['hull','paint','deck'];
 if(vessel==='ferry')features.push('cabin','roof','windows','chimney','pole','flag');
 if(vessel==='speedboat')features.push('windscreen');
@@ -4282,7 +4301,7 @@ return {phase:buildTime<0?'arriving':buildTime<duration?'building':'departing',p
 }
 function boatRepairWindsurfRoute(vessel,index){
 const {dock:home,berth}=boatRepairHome(vessel),side=berth.x<home.x?1:-1;
-const from={x:home.x+side*(17+index*13),y:home.y+34+index*3};
+const from=vessel==='yacht'?{x:yachtWorkStation(index).x,y:berth.y+70}:{x:home.x+side*(17+index*13),y:home.y+34+index*3};
 const obstacles=boatObstacles('crew');
 const clear=(x,y)=>openSea(x,y)&&!obstacles.some(poly=>inside(x,y,poly));
 let best={from,heading:Math.PI/2,distance:0};
@@ -4299,17 +4318,22 @@ if(distance===240)break;
 }
 return best;
 }
-function createBoatRepair(vessel){return {vessel,elapsed:0,complete:false,crewWakes:[0,1].map(()=>({wake:[],bowWake:[],distance:0})),crewRoutes:[0,1].map(i=>boatRepairWindsurfRoute(vessel,i))};}
+function boatRepairCrewSize(vessel){return vessel==='yacht'?7:2;}
+function createBoatRepair(vessel){
+const crewRoutes=Array.from({length:boatRepairCrewSize(vessel)},(_,i)=>boatRepairWindsurfRoute(vessel,i));
+return {vessel,elapsed:0,complete:false,crewRoutes,crewWakes:crewRoutes.map(()=>({wake:[],bowWake:[],distance:0}))};
+}
 function boatRepairCrewPose(repair,index){
 const clamp=t=>Math.max(0,Math.min(1,t)),{dock:home,berth}=boatRepairHome(repair.vessel),side=berth.x<home.x?-1:1;
-const ground={x:home.x+side*(index?-3:3),y:home.y+12-index*16};
+const ground=repair.vessel==='yacht'?yachtWorkStation(index):{x:home.x+side*(index?-3:3),y:home.y+12-index*16};
 const buildEnd=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[repair.vessel];
 if(repair.elapsed<BOAT_REPAIR_TIMING.arrival){
 const t=clamp((repair.elapsed-index*180)/(BOAT_REPAIR_TIMING.arrival-600-index*180));
 return {mode:'parachute',x:ground.x+Math.sin(repair.elapsed*.004+index)*9*(1-t),y:ground.y-120*(1-t)*(1-t),ground,canopy:1-clamp((repair.elapsed-BOAT_REPAIR_TIMING.arrival+600)/600),height:120*(1-t)*(1-t),heading:0,alpha:1};
 }
-if(repair.elapsed<buildEnd)return {mode:'work',...ground,ground,height:0,alpha:1};
-const elapsed=repair.elapsed-buildEnd,route=repair.crewRoutes?.[index]||boatRepairWindsurfRoute(repair.vessel,index);
+const elapsed=repair.elapsed-buildEnd-index*BOAT_REPAIR_TIMING.crewSpacing;
+if(elapsed<0)return {mode:'work',...ground,ground,height:0,alpha:1};
+const route=repair.crewRoutes?.[index]||boatRepairWindsurfRoute(repair.vessel,index);
 const jump=clamp(elapsed/BOAT_REPAIR_TIMING.jump),sail=clamp((elapsed-BOAT_REPAIR_TIMING.jump)/(BOAT_REPAIR_TIMING.departure-BOAT_REPAIR_TIMING.jump));
 const distance=route.distance*sail*sail;
 const board={x:route.from.x+Math.cos(route.heading)*distance,y:route.from.y+Math.sin(route.heading)*distance};
@@ -4421,7 +4445,7 @@ const mode=pose.workerPose||'work';
 drawLifeguardSprite(x,y,index?'#c9916c':'#e9bc8f',workFacing,0,false,false,{shirt:'#ed9f35',trousers:'#304a60',hat:'#f7ce43',pose:mode,rig:pose.rig,clock,work:mode==='work'?clock+index*200:null});
 }
 function drawBoatRepairCrew(repair,pose,direction){
-for(let i=1;i>=0;i--){
+for(let i=boatRepairCrewSize(repair.vessel)-1;i>=0;i--){
 const crew=boatRepairCrewPose(repair,i);
 ctx.save();ctx.globalAlpha=crew.alpha;
 if(crew.mode==='parachute'){ellipse(crew.ground.x,crew.ground.y+2,5,1.5,'#284b4555');drawRepairParachute(crew,i);}
@@ -4435,7 +4459,10 @@ ctx.restore();
 function drawBoatRepairs(){
 for(const repair of boatRepairs.values()){
 const {vessel}=repair,{dock:home,berth}=boatRepairHome(vessel),pose=boatRepairFrame(repair),{progress,phase,travel,build}=pose;
-if(phase==='building'){
+if(vessel==='yacht'){
+if(phase==='building')drawYachtHull(berth,build);
+drawYachtWorkboat(repair);
+}else if(phase==='building'){
 const [back,front,width]=vessel==='jetski'?[16,19,7]:vessel==='ferry'?[40,40,17]:vessel==='speedboat'?[28,33,12]:vessel==='tow'?[23,24,10]:[25,25,10];
 for(const dx of [-18,18]){rect(berth.x+dx-2,berth.y-16,4,35,'#72573c');rect(berth.x+dx-6,berth.y+16,12,3,'#b59663');}
 if(boatBuildPart(build,'hull')===1){
@@ -4462,16 +4489,17 @@ ctx.save();ctx.font='6px monospace';ctx.textAlign='center';ctx.fillStyle='#fff2b
 function boatBlastRandom(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function createBoatBlast(boat){
 const random=boatBlastRandom((boat.x*7919+boat.y*104729)>>>0),c=Math.cos(boat.heading),s=Math.sin(boat.heading);
-const debris=Array.from({length:64},(_,i)=>{
-const angle=random()*Math.PI*2,speed=40+random()*115,along=(random()-.5)*(boat.vessel==='ferry'?65:43),side=(random()-.5)*18;
-const p={kind:i%8,x:boat.x+c*along-s*side,y:boat.y+s*along+c*side,z:5+random()*9,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed*.8,vz:65+random()*105,angle:random()*Math.PI*2,spin:(random()-.5)*17,size:.65+random()*.9};
+const scale=boat.vessel==='yacht'?2.4:1;
+const debris=Array.from({length:Math.round(64*scale)},(_,i)=>{
+const angle=random()*Math.PI*2,speed=(40+random()*115)*scale,along=(random()-.5)*(boat.vessel==='ferry'?65:43)*scale,side=(random()-.5)*18*scale;
+const p={kind:i%8,x:boat.x+c*along-s*side,y:boat.y+s*along+c*side,z:5+random()*9,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed*.8,vz:65+random()*105,angle:random()*Math.PI*2,spin:(random()-.5)*17,size:(.65+random()*.9)*Math.sqrt(scale)};
 p.flight=(p.vz+Math.sqrt(p.vz*p.vz+320*p.z))/160;
 const travel=(1-Math.exp(-.25*p.flight))/.25;
 p.landX=p.x+p.vx*travel;p.landY=p.y+p.vy*travel;
 p.land=islandPolys.some(poly=>inside(p.landX,p.landY,poly));
 return p;
 });
-return {...boat,elapsed:0,debris,cloud:Array.from({length:72},()=>({angle:random()*Math.PI*2,r:random(),size:5+random()*14,drift:random()-.35,delay:random()*.22})),sparks:Array.from({length:100},()=>({angle:random()*Math.PI*2,speed:45+random()*190,life:.35+random()*1.3}))};
+return {...boat,scale,elapsed:0,debris,cloud:Array.from({length:72},()=>({angle:random()*Math.PI*2,r:random(),size:5+random()*14,drift:random()-.35,delay:random()*.22})),sparks:Array.from({length:100},()=>({angle:random()*Math.PI*2,speed:45+random()*190,life:.35+random()*1.3}))};
 }
 function boatDebrisPose(p,time){
 const airborne=time<p.flight,t=Math.min(time,p.flight),travel=(1-Math.exp(-.25*t))/.25;
@@ -4491,7 +4519,7 @@ function dragonFireTouchesBoat(boat){
 const length=58*petDragonFireEnvelope();if(length<3)return false;
 const flight=dragonFlight,heading=flight?.heading||0,upright=Math.cos(heading)<0?-1:1;
 const origin=flight?player:petDragonPosition,c=Math.cos(heading),sn=Math.sin(heading),time=petDragonFire.elapsed/1000;
-const hull=boatHull(boat.x,boat.y,boat.heading,boat.vessel);
+const hull=boat.vessel==='yacht'?yachtObstacle(boat):boatHull(boat.x,boat.y,boat.heading,boat.vessel);
 for(let d=0;d<=Math.ceil(length);d++){
 const distance=Math.min(d,length),s=distance/length;
 const curl=Math.sin(s*13-time*16)*s*2.5+Math.sin(s*29-time*24)*s*s*1.7;
@@ -4511,7 +4539,7 @@ const ferry=activeVessel==='ferry'?boatPosition:ferryPosition;
 const fishing=activeVessel==='fishing'?boatPosition:fishingBoatPosition;
 const speed=activeVessel==='speedboat'?boatPosition:speedboatPosition;
 const tow=wakeboardRide||wakeboardBoatTrip;
-const boats=[{...ferry,heading:activeVessel==='ferry'?boatMotion.heading:ferryHeading,vessel:'ferry'},
+const boats=[{...yachtPose(yachtSession?.clock||0),vessel:'yacht'},{...ferry,heading:activeVessel==='ferry'?boatMotion.heading:ferryHeading,vessel:'ferry'},
 ...(sponsored()?[{...fishing,heading:activeVessel==='fishing'?boatMotion.heading:fishingBoatHeading,vessel:'fishing'}]:[]),
 ...(state.jetski?[{x:vesselPose('jetski')[0],y:vesselPose('jetski')[1],heading:vesselPose('jetski')[2],vessel:'jetski'}]:[]),
 ...(speedboatUnlocked()?[{...speed,heading:activeVessel==='speedboat'?boatMotion.heading:speedboatHeading,vessel:'speedboat'}]:[]),
@@ -4526,6 +4554,7 @@ if(boatUnavailable(boat.vessel))return;
 const blast=createBoatBlast(boat);
 if(landed)blast.elapsed=BOAT_IGNITION_DURATION;
 boatExplosions.set(boat.vessel,blast);
+if(boat.vessel==='yacht'&&yachtSession)leaveYacht(false);
 if(boat.vessel===activeVessel&&boating){
 stopFishing();boating=false;swimming=true;diveAnimation=null;resetBoatMotion();keys.clear();
 }
@@ -4582,7 +4611,8 @@ ctx.restore();
 function drawBoatExplosions(blasts=boatExplosions.values()){
 for(const blast of blasts){
 const age=blast.elapsed/1000,t=(blast.elapsed-BOAT_IGNITION_DURATION)/1000,x=blast.x,y=blast.y;
-ctx.save();
+const scaleBlast=()=>{if(blast.scale>1){ctx.translate(x,y);ctx.scale(blast.scale,blast.scale);ctx.translate(-x,-y);}};
+ctx.save();scaleBlast();
 if(t<0){
 const heat=age/(BOAT_IGNITION_DURATION/1000),c=Math.cos(blast.heading),sn=Math.sin(blast.heading);
 // Hot reflections, spreading flame tongues, and soot build before detonation.
@@ -4627,8 +4657,10 @@ const distance=p.speed*t,px=x+Math.cos(p.angle)*distance,py=y-8+Math.sin(p.angle
 ctx.globalAlpha=Math.pow(1-t/p.life,1.5);ctx.strokeStyle=t<.25?'#fff2b6':'#e88c44';ctx.lineWidth=t<.3?1:.55;
 ctx.beginPath();ctx.moveTo(px-Math.cos(p.angle)*5,py-Math.sin(p.angle)*3);ctx.lineTo(px,py);ctx.stroke();
 }
+ctx.restore();
 // Discrete boat pieces follow gravity, with independent land/water impacts.
 for(const p of [...blast.debris].sort((a,b)=>boatDebrisPose(a,t).y-boatDebrisPose(b,t).y))drawBoatDebris(p,t);
+ctx.save();scaleBlast();
 // Soot rolls upward and drifts, with lit lower edges giving way to dark smoke.
 for(const [i,p] of blast.cloud.entries()){
 const a=t-p.delay-.1;if(a<0||a>5.5)continue;
@@ -4805,7 +4837,7 @@ polygon([point(10,5),point(14,9),point(10,13),point(7,9)],'#f6e5ab');
 function boatWaveContact(x,y,heading,vessel,index,time,along=BOAT_WAKE_HULLS[vessel].edge[0][0]){
 const bx=x+Math.cos(heading)*along,by=y+Math.sin(heading)*along;
 const distance=beachShoreY(bx)-by;
-if(distance<18||distance>365)return null;
+if(distance<18||distance>SURF_SWELL_START+30)return null;
 const local=820+((bx-820)%600+600)%600,profile=beachWaveProfile(local,index,time,state.surfRental);
 const collapse=Math.max(0,1-surfWaveDistance(index,time)/45);
 return {x:bx,y:by,offset:by-beachWaveSurfaceY(bx,index,time),
@@ -5191,19 +5223,38 @@ polygon(top.map(p=>point(...p)),boatBuildColor(rebuilding,'#e98249'));
 characterLimb([point(4,-5,5),point(11,-3.5,4),point(18,0,1)],'#ffd48a',.8);
 polygon([[6,-1.2,5.1],[12,-.8,3.8],[15,0,2.4],[12,.8,3.8],[6,1.2,5.1]].map(p=>point(...p)),'#f3be50');
 }
-function drawSeatedBoatRider(x,y,heading,roll,motion=boatMotion,vessel='boat'){
+const BOAT_INNER_DECKS={
+fishing:[[-20,-7],[6,-8],[16,-4],[21,0],[16,4],[6,8],[-20,7]],
+speedboat:[[-24,-8],[6,-9],[24,-3],[28,0],[24,3],[6,9],[-24,8]],
+ferry:[[-34,-10],[10,-13],[28,-6],[35,0],[28,6],[10,13],[-34,10]],
+tow:[[-20,-7],[5,-8],[19,0],[5,8],[-20,7]],
+};
+function projectedBoatDeck(vessel,x,y,heading,roll){
+const project=boatHullProjection(heading,roll);
+return BOAT_INNER_DECKS[vessel].map(([along,across])=>{
+const [dx,dy]=project(along,across);
+return [x+dx,y+dy];
+});
+}
+function drawSeatedBoatRider(x,y,heading,roll,motion=boatMotion,vessel='boat',deck=null){
 const jetski=vessel==='jetski';
 y-=boatHullLift(roll)*.85;
 const colors=characterColors(),girl=currentProfile().character==='girl';
 const project=boatHullProjection(heading,roll),lift=boatHullLift(roll)*.85;
 // Every joint and garment vertex uses the hull's longitudinal, lateral, and vertical axes.
 const point=(along,across,height=0)=>{const p=project(along,across,height/.85);return [x+p[0],y+p[1]+lift];};
+if(deck){
+ctx.save();ctx.beginPath();ctx.moveTo(...deck[0]);
+for(const corner of deck.slice(1))ctx.lineTo(...corner);
+ctx.closePath();ctx.clip();
+}
 characterLimb([point(-2,-4,-1),point(-2,4,-1)],'#344f58',3.5);
 for(const leg of [-1,1]){
 const knee=jetski?6.7:2,foot=jetski?8.2:2;
 characterLimb([point(0,leg*2),point(4,leg*knee,-1),point(5,leg*foot,-4)],leg<0?'#354d52':'#49656a',2.6);
 characterLimb([point(5,leg*foot,-4),point(7,leg*foot,-4)],'#293e43',2.8);
 }
+if(deck)ctx.restore();
 const backView=Math.sin(heading)<0;
 const drawControl=()=>jetski?drawJetskiHandlebars(x,y,heading,roll,motion.steering||0):drawBoatSteeringWheel(x,y,heading,motion.steering||0,2,roll);
 const rearWheel=backView?drawControl():null;
@@ -5406,7 +5457,7 @@ beginBoatWavePose(x,y,heading,'ferry');
 const roll=activeVessel==='ferry'&&!burning?(boatMotion.roll||0):0;
 beginBoatHull(x,y,heading,'ferry',roll);
 polygon([[-37,-13],[10,-16],[29,-8],[39,0],[29,8],[10,16],[-37,13]],boatBuildColor(rebuilding,'#315d66'));
-polygon([[-34,-10],[10,-13],[28,-6],[35,0],[28,6],[10,13],[-34,10]],boatBuildColor(rebuilding,'#e7b965'));
+polygon(BOAT_INNER_DECKS.ferry,boatBuildColor(rebuilding,'#e7b965'));
 polygon([[-30,-7],[8,-10],[25,-4],[29,0],[25,4],[8,10],[-30,7]],boatBuildColor(rebuilding,'#f4d790'));
 const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep)rect(-31,-9,5,18,deckStep===1?'#c7a16b':'#fff0c6');
 drawOutboardMotors('ferry',active,boatMotion,rebuilding);
@@ -5419,7 +5470,7 @@ for(let i=0;i<3;i++)ellipse(-42-i*4,side+Math.sin(boatMotion.phase*1.7+i+side)*3
 ctx.restore();
 const drawDriver=()=>{
 if(active&&!fishingActive){
-const angler=fishingAngler();drawSeatedBoatRider(angler.x,angler.y-2,heading,roll);
+const angler=fishingAngler();drawSeatedBoatRider(angler.x,angler.y-2,heading,roll,boatMotion,'ferry',projectedBoatDeck('ferry',x,y,heading,roll));
 }else drawBoatSteeringWheel(x-Math.cos(heading)*19,y-Math.sin(heading)*19-2,heading,0,boatBuildPart(rebuilding,'wheel'));
 };
 // The driver sits aft of the cabin. Draw the nearer one last so solid cabin
@@ -5593,7 +5644,7 @@ const roll=activeVessel==='fishing'&&!burning?(boatMotion.roll||0):0;
 beginBoatHull(x,y,heading,'fishing',roll);
 // Pointed bow leads; twin outboards sit on the stern brackets.
 polygon([[-23,-9],[6,-11],[17,-6],[25,0],[17,6],[6,11],[-23,9]],boatBuildColor(rebuilding,'#436b67'));
-polygon([[-20,-7],[6,-8],[16,-4],[21,0],[16,4],[6,8],[-20,7]],boatBuildColor(rebuilding,'#f1c67a'));
+polygon(BOAT_INNER_DECKS.fishing,boatBuildColor(rebuilding,'#f1c67a'));
 polygon([[-17,-4],[5,-6],[15,0],[5,6],[-17,4]],boatBuildColor(rebuilding,'#d7a769'));
 const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){rect(-10,-7,4,14,deckStep===1?'#c7a16b':'#fff1cf');rect(5,-5,3,10,deckStep===1?'#c7a16b':'#fff1cf');}
 drawOutboardMotors('fishing',active,boatMotion,rebuilding);
@@ -5603,7 +5654,7 @@ ctx.globalAlpha=boatMotion.power*.55;for(const side of [-6,6])ellipse(-26,side+M
 ctx.restore();
 if(active&&!fishingActive){
 const riderX=x-Math.cos(heading)*3,riderY=y-Math.sin(heading)*3-2;
-drawSeatedBoatRider(riderX,riderY,heading,roll);
+drawSeatedBoatRider(riderX,riderY,heading,roll,boatMotion,'fishing',projectedBoatDeck('fishing',x,y,heading,roll));
 }else drawBoatSteeringWheel(x-Math.cos(heading)*3,y-Math.sin(heading)*3-2,heading,0,boatBuildPart(rebuilding,'wheel'));
 ctx.restore();
 }
@@ -5693,8 +5744,13 @@ const age=cycle/(Math.PI*1.35);if(age>=1)return;
 const power=Math.min(1,(effort-.08)/.7),fade=(1-age)*(1-age)*power;
 const x=onBoard?Math.min(-20,foot-2):foot-2,y=spread;
 ctx.save();ctx.globalAlpha=fade*.7;ctx.strokeStyle='#e4f7e8';ctx.lineWidth=.85;ctx.lineCap='round';
+if(onBoard){
+const size=1.5+.6*power;
+ctx.translate(x,y);ctx.scale(size,size);ctx.translate(-x,-y);
+}
 ctx.beginPath();ctx.ellipse(x-age*5,y+side*age*2,2+age*6,1+age*2.5,0,0,Math.PI*2);ctx.stroke();
-for(let i=0;i<4;i++){
+const drops=onBoard?6:4;
+for(let i=0;i<drops;i++){
 const travel=age*(4+i*2)*(.5+power*.5),lift=Math.sin(age*Math.PI)*(2+i*.7);
 const dx=x-travel-i*.7,dy=y+side*(1+travel*(.3+i*.12))-lift;
 ctx.globalAlpha=fade*(.9-i*.1);
@@ -6859,7 +6915,7 @@ if(state.upgrades.includes('bridge'))drawTimberShadow(woodlandBridge);
 islandPolys.forEach((poly,i)=>{if(allIslands[i].mainland||!islandInView(allIslands[i]))return;polygon(poly,'#4d9d9e',11);polygon(poly,'#e0ce95',5);polygon(poly,'#e7d7a2');const l=allIslands[i];polygon(poly.map(([x,y])=>[x+(x<l.x?7:-7),y+(y<l.y?7:-7)]),(l.boatOnly?l.color:null)||['#9bb96b','#93bda0','#adc77e','#7ca276','#9ba995'][i%5]);});
 // Water occupants and their splashes pass beneath timber decks and boat hulls.
 const airborneDive=swimming&&diveAnimation&&diveAnimation.elapsed<434;
-drawLochDragon();drawBlueMarlins();drawSharkFins();if(swimming&&!airborneDive&&!windsurfSession)swimmerArt();
+drawLochDragon();drawBlueMarlins();drawSharkFins();drawFloatingSurfboard();if(swimming&&!airborneDive&&!windsurfSession)swimmerArt();
 if(waterEntrySplash&&swimming&&waterEntrySplash.owner===profileId&&waterEntrySplash.level===ageLevel)drawWaterSplash(waterEntrySplash.x,waterEntrySplash.y,waterEntrySplash.elapsed/1500,waterEntrySplash.scale);
 if(dragonFlight?.stage==='swimming')drawPetDragon();
 crossings.forEach(b=>drawRaisedTimber(b));
@@ -6900,7 +6956,7 @@ if(boating){const [bx,by]=point(boatPosition.x,boatPosition.y);rect(bx-2,by-1,4,
 const [px,py]=point(player.x,player.y);ellipse(px,py,2.5,2.5,'#153f3b');ellipse(px,py,1.6,1.6,'#fff8da');
 }
 
-function canWalk(x,y,overLowObstacle=false){
+function canWalk(x,y,overLowObstacle=false,swimLanding=false){
 if(swimming&&!hasSwimPower()&&!islandPolys.some(p=>inside(x,y,p)))return false;
 if(boating)return boatPoseClear(x,y,boatMotion.heading);
 if(x<WORLD.left||y<0||x>=WORLD.right||y>=WORLD.height)return false;
@@ -6909,7 +6965,7 @@ if(allIslands[island]?.mainland&&!state.beachPass)return false;
 if(swimming&&island<0)return true;
 const crossing=crossings.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)||(state.upgrades.includes('bridge')&&x>=woodlandBridge.x&&x<=woodlandBridge.x+woodlandBridge.w&&y>=woodlandBridge.y&&y<=woodlandBridge.y+woodlandBridge.h);
 const pier=activePiers().some(p=>(!p.dock.islandId||state.boatIsland===p.dock.islandId)&&x>=p.x&&x<=p.x+p.w&&y>=p.y&&y<=p.y+p.h);
-if(allIslands[island]?.boatOnly&&((swimming&&!(rocketRecovery&&allIslands[island].id==='moonstone'&&state.boatIsland==='moonstone'))||state.boatIsland!==allIslands[island].id))return false;
+if(allIslands[island]?.boatOnly&&!swimLanding&&(swimming||state.boatIsland!==allIslands[island].id))return false;
 
 if(island<0&&!crossing&&!pier)return false;
 if(BEACH_DISCOVERIES.some(b=>x>b.x-43&&x<b.x+43&&y>b.y-36&&y<b.y))return false;
@@ -6920,9 +6976,9 @@ if(fixedWalkingObstacleAt(x,y))return false;
 if(!overLowObstacle&&lowWalkingObstacleAt(x,y))return false;
 return true;
 }
-function nearby(){if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(Math.hypot(player.x-dock.x,player.y-dock.y)<35||Math.hypot(player.x-farDock.x,player.y-farDock.y)<35)return 5;const outer=boatIslands.findIndex(l=>state.boatIsland===l.id&&inside(player.x,player.y,islandPolys[locations.length+boatIslands.indexOf(l)])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
-function interact(){if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
-let last=0;function tick(t){const dt=Math.min(40,t-last||16);last=t;if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();$('#interaction').innerHTML=near>=0&&near!==6&&near!==101?`<button id="interactBtn">${suggestionMarkup(near===109?(currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';if(near>=0&&near!==6&&near!==101)$('#interactBtn').onclick=interact;$('#region').textContent=rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
+function nearby(){if(nearFloatingSurfboard())return 110;if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(Math.hypot(player.x-dock.x,player.y-dock.y)<35||Math.hypot(player.x-farDock.x,player.y-farDock.y)<35)return 5;const outer=boatIslands.findIndex(l=>state.boatIsland===l.id&&inside(player.x,player.y,islandPolys[locations.length+boatIslands.indexOf(l)])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
+function interact(){if(near===110){remountSurfboard();return;}if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
+let last=0;function tick(t){const dt=Math.min(40,t-last||16);last=t;if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();$('#interaction').innerHTML=near>=0&&near!==6&&near!==101?`<button id="interactBtn">${suggestionMarkup(near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';if(near>=0&&near!==6&&near!==101)$('#interactBtn').onclick=interact;$('#region').textContent=rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
 window.addEventListener('keydown',e=>{if(yachtKey(e)||rocketKey(e))return;if(document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase();if(activeMapPanel==='ferry'&&(k==='enter'||k==='e')){e.preventDefault();if(!e.repeat)confirmFerryBoarding();return;}if(activeMapPanel==='ferry'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))closeMapPanel();if(k==='escape'&&(activeMapPanel||activeSubmenu)){e.preventDefault();closeMapPanel();keys.clear();canvas.focus({preventScroll:true});return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName)||e.target?.isContentEditable)return;
 if(windsurfSession&&['x','escape','e','f','q','t',' '].includes(k)){e.preventDefault();if(!e.repeat){if(k===' ')jumpWindsurfer();else if(k==='t')trimWindsurfer();else if(k==='e')remountWindsurfer();else if(['x','escape'].includes(k))finishWindsurfing();}return;}
 if(k==='e'&&canCallWatersportsBoat()){e.preventDefault();if(!e.repeat)callWatersportsBoat();return;}

@@ -116,6 +116,12 @@ free repairs use its home dock with 15 seconds of construction.
 
 ## Automatic boat repairs
 
+The Carnival Yacht reopens at Whispering Island exactly three minutes of active play after
+dragon fire ignites it. This includes ignition, debris, and crew arrival. Its blast and
+debris spread scale to the larger hull. Seven workers parachute onto a crane-equipped
+workboat moored alongside and rebuild the hull, paint, deck, bridge, flume, and funnel.
+They leave on windsurfers 900 ms apart. The workboat casts off after the last jump.
+
 Dragon fire can destroy the sponsored fishing boat, speedboat, ferry, and watersports tow boat.
 After the existing 11.8-second ignition/explosion/debris sequence, two repair workers parachute onto
 that vessel's home dock over 3 seconds and rebuild it for free. Construction gives every feature two distinct steps: frame then hull, primer then paint,
@@ -130,7 +136,7 @@ onto a waiting windsurfer and sails away through a clear sea lane, leaving an in
 using the same surfboard, northwest wind-oriented rig, and articulated upwind rider
 as player sailing. `BOAT_REPAIR_TIMING` keeps all
 durations together: fishing 20 seconds, tow 30 seconds, speedboat 40 seconds, ferry 60 seconds,
-measured from crew arrival. Departure takes 7 seconds, including an 800 ms jump onto the boards; the vessel is usable
+measured from crew arrival. The second worker jumps 900 ms after the first. Each departure takes 7 seconds, including an 800 ms jump. The vessel is usable
 as soon as construction finishes, subject to ordinary sponsorship, ownership, energy, and ticket rules.
 
 `boatUnavailable()` guards launching, ferry confirmation, reboarding, beach returns, and tow

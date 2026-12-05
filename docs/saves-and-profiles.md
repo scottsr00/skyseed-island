@@ -87,8 +87,7 @@ again requires the password.
 
 The password-protected Settings admin override refills and saves the explorer’s normal energy to
 100, and also enables session-only unlimited energy for the selected explorer and age level. The
-saved refill survives a page refresh. The meter displays “∞ Unlimited,” water activities do not
-drain saved energy, and Exit admin mode restores normal limits. Changing player or age, resetting
+saved refill survives a page refresh. The meter stays at 100% during all activities. Exit admin mode restores normal energy drain. Changing player or age, resetting
 the adventure, or reloading ends admin mode. Crystal grants are available only while admin mode is active.
 
 The password is a client-side convenience control in this browser-local game. Admin grants do
@@ -102,9 +101,9 @@ current-adventure reset, and full profile reset according to the ownership table
 
 Rocket access (`currentProfile().rocketPass`) and launch fuel (`rocketFuel`, 0–999) belong to the
 explorer, persist across ages/adventure resets, and clear on full profile reset/deletion. Missing
-fields initialize to no ticket and zero fuel. The per-age `spaceQuestionIndex` cycles 20 museum
+fields initialize to no ticket and zero fuel. Star Patrol saves the personal best (`patrolBest`) per explorer and age as points are earned. Old saves start at zero. Waves, shields, and the active score are session-only. The per-age `spaceQuestionIndex` cycles 20 museum
 exhibits. Ignition consumes one fuel immediately and saves; abandoning a launch does not refund
-it. Flight, capsule, recovery swimming permission, and repair crews are transient. Saves during
+it. Flight, capsule, rocket recovery, and repair crews are transient. Saves during
 flight/recovery point to safe Moonstone launchpad ground with the island ID retained.
 
 The Carnival Yacht pass (`currentProfile().yachtPass`) survives reloads, age changes, and

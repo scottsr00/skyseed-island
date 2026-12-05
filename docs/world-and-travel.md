@@ -24,9 +24,7 @@ pier, with the ferry berthed in open water on its west side. Swim to Whispering 
 the woodland bridge connects Sunseed Island to Crystal Cavern; ferry tickets pay for rides and do
 not gate island access. Twelve outer islands have individual biomes, boat docks, and practice
 markers: Palm Cove, Coral Key, Turtle Lagoon, Sunset Atoll, Mango Isle, Starfish Bay, Moonstone
-Island, Bamboo Retreat, Ember Island, Aurora Cay, Pearl Haven, and Driftwood Isle. They require
-arrival by your sponsored fishing boat, speedboat, or the ferry; journal entries, swimming, and
-creature rides do not grant access. Use X near an outer dock to step ashore and E or Climb into boat
+Island, Bamboo Retreat, Ember Island, Aurora Cay, Pearl Haven, and Driftwood Isle. Swim toward any open stretch of Moonstone shoreline to climb ashore automatically and record your visit. The other outer islands require a boat arrival. Approach the pier on the island’s south side. When the exit button changes to “Step onto” followed by the island name, tap it or press X to land. Use E or Climb into boat
 to reboard. Island visits and the parked boat persist across reloads.
 
 Walk off any island shoreline to dive into the sea with the same animation as a boat dive. Bridges
@@ -91,7 +89,8 @@ returns to swimming, with a brief cooldown before another latch. Approaching an 
 makes the shark dive offshore while the rider rolls onto walkable beach. Shark rides clear when
 returning to shore, boarding a boat, or changing profiles/age levels.
 
-All sea animal rides (shark, blue marlin, and Loch Ness monster) share steering and shoreline
+When riding a shark or blue marlin at the surface, the rear body fades into the water toward
+the tail fin. All sea animal rides (shark, blue marlin, and Loch Ness monster) share steering and shoreline
 avoidance, a ten-second dive cycle, head-first submerging beneath bridges, snorkel and foam wakes,
 and the same quick shore tumble, prone pause, head shake, and recovery.
 

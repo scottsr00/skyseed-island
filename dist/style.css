@@ -436,3 +436,8 @@ button{border-radius:var(--action-button-radius)!important}
 @media(max-width:649px) {
  #yachtControls[data-phase="slide"] { top:max(8px,env(safe-area-inset-top)); bottom:auto; }
 }
+.map-stage[data-rocket-view="flight"] canvas { touch-action:none; }
+.rocket-controls.in-patrol { bottom:4px; width:max-content; max-width:96vw; padding:4px 10px; }
+.rocket-controls.in-patrol p { margin:0 0 2px; font-size:12px; }
+.rocket-controls.in-patrol button { padding:4px 9px; }
+body:has(.map-stage[data-patrol-view="active"]) .touch-controls { display:none; }

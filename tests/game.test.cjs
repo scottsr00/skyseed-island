@@ -1,4 +1,4 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
+const {test}=require('node:test');const assert=require('node:assert/strict');const {game}=require('./game-harness.cjs');const fs=require('node:fs');
 test('discovery results lead with the headline and answer, then reward and keyboard actions',()=>{
 const g=game();g.run('openQuestion(0)');
 g.node('#answer').value=g.run('String(questions[0].answer)');g.run('checkAnswer()');
@@ -25,7 +25,6 @@ assert.match(g.node('#challengeBody').innerHTML,/Practice complete!/);
 assert.doesNotMatch(g.node('#challengeBody').innerHTML,/reward-gain/);
 g.node('#backIsland').onclick();assert.equal(g.node('#challenge').open,false);
 });
-function game(saved,stored,renderTools=false){const nodes=new Map(),storage=new Map(stored?Object.entries(stored):saved?[["skyseed-v1",JSON.stringify(saved)]]:[]);const element=()=>({value:'',innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){}},setAttribute(){},addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},getContext(){return new Proxy({},{get:(target,key)=>target[key]??(()=>{})});}});const node=s=>{if(!nodes.has(s))nodes.set(s,element());return nodes.get(s);};const c=vm.createContext({document:{querySelector:s=>s==='dialog[open]'?([...nodes.entries()].find(([key,n])=>['#challenge','#journal','#welcome','#ferry','#stash','#sponsorship','#flash','#resetConfirm','#profileActionConfirm','#timesTables','#spaceMuseum'].includes(key)&&n.open)?.[1]||null):node(s),querySelectorAll:()=>[],addEventListener(){}},window:{listeners:{},addEventListener(type,handler,options){(this.listeners[type]??=[]).push({handler,capture:!!options?.capture});}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},requestAnimationFrame(){},setTimeout(){},clearTimeout(){},console,confirm:()=>true});vm.runInContext(fs.readFileSync('dist/yacht.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/rocket.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/surfing.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),c);if(!renderTools)vm.runInContext('renderTool=()=>{}',c);return {run:s=>vm.runInContext(s,c),node,snapshot:()=>Object.fromEntries(storage)};}
 test('all 200 challenges award once; upgrades cost 60; companion hatches',()=>{const g=game();for(let i=0;i<200;i++){g.run(`openQuestion(${i})`);g.node('#answer').value=g.run(`Array.isArray(questions[${i}].answer)?questions[${i}].answer.join(','):String(questions[${i}].answer)`);g.run('checkAnswer()');}assert.equal(g.run('state.solved.length'),200);assert.equal(g.run('state.crystals'),1000);assert.equal(g.node('#petTitle').textContent,'Meet Sprout!');g.run('openQuestion(0)');g.node('#answer').value='252';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),1005);g.run("buy('cottage');buy('garden');buy('bridge')");assert.equal(g.run('state.crystals'),945);assert.equal(g.run('state.upgrades.length'),3);g.run("buy('bridge')");assert.equal(g.run('state.crystals'),945);});
 test('wrong answers, equivalent fractions, percentages, ordered pairs',()=>{const g=game();g.run('openQuestion(4)');g.node('#answer').value='3/4';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),0);g.node('#answer').value='14/16';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),5);assert.equal(g.run("parseNumber('62%')"),.62);assert.equal(g.run("parseNumber('−4')"),-4);assert.ok(Number.isNaN(g.run("parseNumber('1/0')")));g.run('openQuestion(17)');g.node('#answer').value='30,54';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),1);g.node('#answer').value='54,30';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),2);});
 test('a 25-crystal ferry ticket starts one timed ride and allows reboarding while time remains',()=>{
@@ -1137,7 +1136,7 @@ const restored=game(null,g.snapshot());assert.equal(restored.run('state.power'),
 g.node('#profileName').value='Power Explorer';g.run('createProfile()');assert.equal(g.run('state.power'),100);g.run('state.power=12;save();switchProfile("legacy")');assert.equal(g.run('state.power'),0);g.run('switchProfile("p1")');assert.equal(g.run('state.power'),12);
 });
 
-test('outer islands cannot be visited by journal teleport, swimming, or creature landings',()=>{
+test('outer island interiors require arrival and swimmers pass underneath their piers',()=>{
 const g=game();assert.equal(g.run('boatIslands.length'),12);assert.equal(g.run('WORLD.width*WORLD.height'),960*600*20);
 const start=g.run('JSON.stringify([player.x,player.y])');g.run('visit(5);visitBoatIsland(0)');assert.equal(g.run('JSON.stringify([player.x,player.y])'),start);
 for(let i=0;i<12;i++){
@@ -1556,7 +1555,7 @@ for(const [time,index,section,dx,dy,expected] of [[1000,1,0,0,0,true],[1000,1,-1
 const g=surfGame();g.run(`surfClock=${time};surfSession.paddleTime=500;surfSession.paddleHeading=Math.PI/2;const lip=beachWaveProfile(player.x,${index},surfClock,true).front+${section}*600;player.x=lip+${dx};player.y=beachWaveSurfaceY(lip,${index},surfClock)+${dy}`);
 assert.equal(g.run('catchSurfWave()'),expected);assert.equal(g.run('surfSession.phase'),expected?'takeoff':'paddling');
 }
-for(const [distance,paddleTime] of [[12,1000],[300,1000],[170,0]]){const g=surfGame();g.run(`player.y=beachShoreY(player.x)-${distance};surfSession.paddleTime=${paddleTime}`);assert.equal(g.run('catchSurfWave()'),false);}
+for(const [distance,paddleTime] of [[12,1000],[581,1000],[170,0]]){const g=surfGame();g.run(`player.y=beachShoreY(player.x)-${distance};surfSession.paddleTime=${paddleTime}`);assert.equal(g.run('catchSurfWave()'),false);}
 });
 test('surf beach catches require the board to face shoreward for keyboard and touch',()=>{
 for(const [heading,expected] of [[Math.PI/2,true],[Math.PI/4,true],[Math.PI*3/4,true],[Math.PI*2.5,true],[0,false],[Math.PI,false],[-Math.PI/2,false],[Math.PI/4-.01,false],[Math.PI*3/4+.01,false]]){
@@ -1568,9 +1567,19 @@ touch.node('#surfAction').onpointerdown({preventDefault(){},pointerId:1});assert
 touch.run('surfSession.paddleHeading=Math.PI/2');touch.node('#surfAction').onpointerdown({preventDefault(){},pointerId:2});assert.equal(touch.run('surfSession.phase'),'takeoff');
 });
 
+test('large surf sets grow only in the farthest part of the paddle out',()=>{
+const g=surfGame();
+for(const distance of [280,476,518,560,580]){
+const size=g.run(`coastalWaveSize(2,${distance},(1/3+(SURF_SWELL_START-${distance})/SURF_SWELL_TRAVEL)*SURF_SWELL_PERIOD)`);
+const base=g.run(`surfWaveSize(${distance})`);
+const boost=distance<=476?0:distance===518?.225:.45;
+assert.ok(Math.abs(size-base*(1+boost))<1e-9);
+}
+});
+
 test('surf beach catches preserve selected wave size through takeoff, pop-up, and riding',()=>{
-for(const distance of [65,110,170,230,280]){
-const g=surfGame();g.run(`surfClock=(335-${distance})/.026;player.x=beachWaveProfile(player.x,0,surfClock,true).front;player.y=beachShoreY(player.x)-${distance};surfSession.paddleTime=500;surfSession.paddleHeading=Math.PI/2`);
+for(const distance of [65,110,170,280,420,560,580]){
+const g=surfGame();g.run(`surfClock=(SURF_SWELL_START-${distance})/SURF_SWELL_TRAVEL*SURF_SWELL_PERIOD;player.x=beachWaveProfile(player.x,0,surfClock,true).front;player.y=beachShoreY(player.x)-${distance};surfSession.paddleTime=500;surfSession.paddleHeading=Math.PI/2`);
 assert.equal(g.run('catchSurfWave()'),true);const size=g.run('surfSession.waveSize');assert.equal(size,g.run(`surfWaveSize(${distance})`));
 g.run('for(let i=0;i<24&&surfSession.phase==="takeoff";i++){paddleSurfStroke();advanceSurfing(280)};advanceSurfing(1200);draw()');assert.equal(g.run('surfSession.phase'),'riding');assert.equal(g.run('surfSession.waveSize'),size);
 }
@@ -1633,7 +1642,7 @@ g.run('advanceSurfing(900)');assert.equal(g.run('surfSession.phase'),'riding');
 });
 test('surf larger waves need more paddle strokes and time to drop in at the same cadence',()=>{
 let previousStrokes=0,previousTime=0;
-for(const size of [.32,.48,.7,1]){
+for(const size of [.32,.48,.7,1,1.45]){
 const g=surfTakeoffGame();g.run(`prepareSurfTakeoff(${size});for(let i=0;i<30&&surfSession.phase==='takeoff';i++){paddleSurfStroke();advanceSurfing(280)}`);
 assert.equal(g.run('surfSession.phase'),'popup',String(size));
 const strokes=g.run('surfSession.paddleStrokes'),time=g.run('surfSession.paddleTime');
@@ -1909,7 +1918,7 @@ const named=game(null,g.snapshot());assert.equal(named.run('profileId'),'p1');as
 
 test('authenticated admin mode refills saved power and does not consume it',()=>{
 const g=game({power:0,solved:[],upgrades:[]});g.node('#adminPassword').value='wrong';g.run('applyAdminOverride()');assert.equal(g.run('adminMode'),false);assert.equal(g.run('hasSwimPower()'),false);
-g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');assert.equal(g.run('adminMode'),true);assert.equal(g.run('hasSwimPower()'),true);assert.match(g.node('#powerValue').textContent,/Unlimited/);assert.equal(g.node('#powerBar').style.width,'100%');assert.equal(g.node('#exitAdminMode').hidden,false);
+g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');assert.equal(g.run('adminMode'),true);assert.equal(g.run('hasSwimPower()'),true);assert.equal(g.node('#powerValue').textContent,'100%');assert.equal(g.node('#powerBar').style.width,'100%');assert.equal(g.node('#exitAdminMode').hidden,false);
 g.run('startDive({x:600,y:350});advanceSwimming(700);advancePower(180000)');assert.equal(g.run('swimming'),true);assert.equal(g.run('state.power'),100);assert.equal(g.run('currentProfile().power'),100);
 g.run('returnBoat();state.catches={barracuda:5};launchBoat()');assert.equal(g.run('boating'),true);
 });
@@ -1922,7 +1931,7 @@ const unchanged=()=>{
 assert.equal(g.run('adminMode'),true);
 assert.equal(g.run('state.power'),100);
 assert.equal(g.run('currentProfile().power'),100);
-assert.equal(g.node('#powerValue').textContent,'∞ Unlimited');
+assert.equal(g.node('#powerValue').textContent,'100%');
 };
 g.run('keys.add("up");for(let i=0;i<1500;i++)advanceSwimming(40);keys.clear()');unchanged();
 for(const phase of ['takeoff','popup','riding','airborne','wipeout']){
@@ -2609,6 +2618,25 @@ g.run('resetPetDragon()');assert.equal(g.run('boatExplosions.size'),0);assert.eq
 }
 });
 
+test('dragon fire destroys the yacht and seven workers rebuild it alongside in three minutes',()=>{
+const g=game();
+g.run(`const berth=yachtPose(0);petDragonPosition={x:berth.x-121,y:berth.y};petDragonFire={elapsed:350,duration:850};
+checkBoatDragonFireHits();const blast=boatExplosions.get('yacht');petDragonFire=null;nextPetDragonFire=1e9;
+player.x=YACHT_DOCK.x;player.y=YACHT_DOCK.y;state.crystals=500;boardYacht();`);
+assert.ok(g.run("blast.scale>1 && blast.debris.length>createBoatBlast({...berth,vessel:'ferry'}).debris.length"));
+assert.equal(g.run('yachtSession'),null);assert.equal(g.run('state.crystals'),500);
+g.run("advancePetDragonFire(BOAT_EXPLOSION_DURATION+3000);const repair=boatRepairs.get('yacht');drawBoatRepairs()");
+assert.equal(g.run('repair.crewWakes.length'),7);
+assert.ok(g.run("repair.crewRoutes.every((route,i)=>{const p=boatRepairCrewPose(repair,i);return route.distance>90&&p.mode==='work'&&inside(p.x,p.y,yachtWorkboatHull(repair));})"));
+g.run("advancePetDragonFire(180000-BOAT_EXPLOSION_DURATION-3000-1);boardYacht()");
+assert.equal(g.run('yachtSession'),null);
+g.run('advancePetDragonFire(1);boardYacht()');assert.equal(g.run('yachtSession.phase'),'cruise');
+g.run('advancePetDragonFire(BOAT_REPAIR_TIMING.crewSpacing*6)');
+assert.equal(g.run("boatRepairCrewPose(repair,6).mode"),'jump');
+assert.equal(g.run("boatRepairCrewPose(repair,5).mode"),'windsurf');
+g.run('advancePetDragonFire(BOAT_REPAIR_TIMING.departure)');assert.equal(g.run("boatRepairs.has('yacht')"),false);
+});
+
 test('boat ignition preserves the hull before detonation and debris lands on both shore and sea',()=>{
 const g=game();g.run(`const blast=createBoatBlast({x:dock.x+20,y:dock.y+10,heading:0,vessel:'ferry'});boatExplosions.set('ferry',blast);
 let hullShapes=0;const savedPolygon=polygon;polygon=(...a)=>{hullShapes++;savedPolygon(...a)};ferryArt(blast.x,blast.y)`);
@@ -2851,9 +2879,9 @@ assert.equal(g.run('beachWaveWashProfile(150)'),null);
 assert.equal(g.run('beachWaveWashProfile(60).alpha'),0);
 assert.ok(g.run('beachWaveWashProfile(30).edge')>0,'the spent wave crosses onto sand');
 assert.equal(g.run('beachWaveWashProfile(11).edge'),18);
-assert.equal(g.run('JSON.stringify(beachWaveWashProfile(11))'),g.run('JSON.stringify(beachWaveWashProfile(335))'),'the wave wrap preserves the wash');
-assert.ok(g.run('beachWaveWashProfile(315).edge')<18,'backwash retreats');
-assert.equal(g.run('beachWaveWashProfile(300).alpha'),0);
+assert.equal(g.run('JSON.stringify(beachWaveWashProfile(11))'),g.run('JSON.stringify(beachWaveWashProfile(SURF_SWELL_START))'),'the wave wrap preserves the wash');
+assert.ok(g.run('beachWaveWashProfile(SURF_SWELL_START-20).edge')<18,'backwash retreats');
+assert.equal(g.run('beachWaveWashProfile(SURF_SWELL_START-35).alpha'),0);
 g.run(`camera.x=820;camera.y=1500;const washOrder=[];
 polygon=()=>washOrder.push('sand');drawBeachShoreWash=()=>washOrder.push('wash');
 drawSunbatherTowel=()=>washOrder.push('towel');drawMainlandBeach()`);
@@ -3088,7 +3116,7 @@ assert.equal(g.run('surfSession.score'),0);
 
 test('map swells shrink toward shore and each riding size keeps its barrel collision aligned',()=>{
 const g=surfGame();
-const heights=[70,150,280].map(distance=>g.run(`beachWaveProfile(beachWaveProfile(1100,0,(335-${distance})/.026,true).front,0,(335-${distance})/.026,true).height`));
+const heights=[70,150,280].map(distance=>g.run(`beachWaveProfile(beachWaveProfile(1100,0,(SURF_SWELL_START-${distance})/SURF_SWELL_TRAVEL*SURF_SWELL_PERIOD,true).front,0,(SURF_SWELL_START-${distance})/SURF_SWELL_TRAVEL*SURF_SWELL_PERIOD,true).height`));
 assert.ok(heights[0]<heights[1]);assert.ok(heights[1]<heights[2]);
 for(const size of [.48,.7,1]){
 g.run(`setSurfTestRide();surfSession.waveSize=${size};surfSession.x=.80;surfSession.y=.4;draw()`);
@@ -3206,7 +3234,7 @@ assert.ok(fast.run('surfRiderPose().crouch')>slow.run('surfRiderPose().crouch'))
 assert.ok(Math.abs(fast.run('surfRiderPose().lean'))>Math.abs(slow.run('surfRiderPose().lean')));
 for(const g of [slow,fast])g.run(`let sprayCount=0;const wakeStroke=ctx.stroke;ctx.stroke=function(){if(this.strokeStyle==='#f0fff1'||this.strokeStyle==='#b5e7db')sprayCount++;wakeStroke.call(this)};drawSurfBoardWake()`);
 assert.ok(fast.run('sprayCount')>slow.run('sprayCount'));
-assert.ok(fast.run('surfSession.wake.some(mark=>Math.abs(mark.rail)>.4)'));
+assert.ok(fast.run('surfSession.wake.some(mark=>Math.abs(mark.turnRate)>1.2)'));
 assert.ok(fast.run('surfSession.wake.at(-1).y!==surfSession.wake[0].y'));
 });
 
@@ -3223,6 +3251,24 @@ const tap=surfGame();tap.run(`setSurfTestRide();surfSession.y=.025;surfSession.a
 const lower=surfGame();lower.run(`setSurfTestRide();keys.add(' ');keys.add('down');advanceSurfing(400)`);assert.equal(lower.run('surfSession.snap'),null);
 const touch=surfGame();touch.run(`setSurfTestRide();surfSession.y=.025;surfSession.angle=Math.PI+.4;keys.add('down')`);touch.node('#surfAction').onpointerdown({preventDefault(){},pointerId:1});touch.run('advanceSurfing(160)');assert.ok(touch.run('surfSession.snap'));touch.node('#surfAction').onpointerup();assert.equal(touch.run(`keys.has(' ')`),false);
 touch.run('prepareSurfTakeoff()');assert.equal(touch.run('surfSession.snap'),null);assert.equal(touch.run('surfSession.spaceHold'),0);
+});
+test('surf layback snaps carry extra speed down the face even from full speed',()=>{
+for(const entry of [.65,.85]){
+const finishes=[];
+for(const crestApproach of [.02,-.02]){
+const g=surfGame();g.run(`setSurfTestRide();Object.assign(surfSession,{x:.2,y:.025,angle:Math.PI+.25,speed:${entry},crestApproach:${crestApproach}});startSurfSnap(surfSession,-1);advanceSurfing(620)`);
+assert.equal(g.run('surfSession.lastTrick.name'),crestApproach<0?'Layback Snap':'Slash');
+const exit=g.run('surfSession.speed');
+g.run('advanceSurfing(320)');
+assert.equal(g.run('surfSession.phase'),'riding');
+finishes.push({exit,speed:g.run('surfSession.speed'),depth:g.run('surfSession.y')});
+}
+const [slash,layback]=finishes;
+assert.ok(layback.exit>slash.exit+.1);
+assert.ok(layback.speed>slash.speed+.08);
+assert.ok(layback.depth>slash.depth+.025);
+if(entry===.85)assert.ok(layback.exit<=1.02&&layback.speed<layback.exit);
+}
 });
 test('surf snap rendering keeps the deck rigid and flat while pivoting about its nose and leaning back',()=>{
 const g=surfGame();g.run(`setSurfTestRide();surfSession.angle=2.6;surfSession.snap={age:0,startAngle:2.6,delta:-.3};var shirtPoints=[],boardMatrix;const snapPolygon=polygon;polygon=(points,color,...rest)=>{if(color===characterColors().shirt)shirtPoints=points;return snapPolygon(points,color,...rest)};ctx.transform=(...matrix)=>{boardMatrix=matrix};drawSurfRider(224,140,surfBoardRotation());var flatShoulder=(shirtPoints[2][0]+shirtPoints[3][0])/2;surfSession.snap.age=310;drawSurfRider(224,140,surfBoardRotation());var backShoulder=(shirtPoints[2][0]+shirtPoints[3][0])/2;var snapRotation=surfBoardRotation()`);
@@ -3432,7 +3478,11 @@ test('surf board exposes the deck up the face and at the top, narrowing onto the
 const g=surfGame();g.run(`setSurfTestRide();surfSession.angle=Math.PI;surfSession.carveLean=0;const traverseDeck=surfBoardPerspective().deck;surfSession.angle=Math.PI*1.5;const climbingDeck=surfBoardPerspective().deck;surfSession.angle=Math.PI+.4;surfSession.carveLean=.95;surfSession.y=.15;const topDeck=surfBoardPerspective().deck;surfSession.y=.85;const bottomDeck=surfBoardPerspective().deck`);
 assert.ok(g.run('climbingDeck>traverseDeck*1.3'));
 assert.ok(g.run('bottomDeck<topDeck*.5'));
-g.run(`surfSession.carveLean=-.95`);assert.equal(g.run('surfBoardPerspective().deck'),g.run('bottomDeck'));
+g.run('surfSession.carveLean=0');const trim=g.run('surfBoardPerspective()');
+g.run('surfSession.carveLean=.3');assert.ok(g.run('surfBoardPerspective().deck')<trim.deck);
+g.run('surfSession.carveLean=-.3');assert.ok(g.run('surfBoardPerspective().deck')>trim.deck);
+g.run('surfSession.carveLean=-1');assert.ok(g.run('surfBoardPerspective().bank')<0);
+assert.ok(g.run('surfBoardPerspective().deck')<trim.deck);
 // Exercise the real rider/board drawing at each heading and both profiles, without advancing physics.
 for(const character of ['boy','girl'])for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5])for(const y of [.15,.85]){
 g.run(`currentProfile().character='${character}';surfSession.angle=${angle};surfSession.y=${y};var beforeBoardRender=JSON.stringify(surfSession)`);
@@ -3460,6 +3510,18 @@ const g=surfGame();g.run(`setSurfTestRide();surfSession.waveSize=.7;surfSession.
 assert.equal(g.run('surfSession.phase'),'riding',key);
 assert.ok(g.run('Math.abs(surfSession.angle-Math.PI)>=Math.PI'),key+' completes turn');
 assert.ok(g.run('minimumTurnSpeed>=.65*.95'),key+' keeps at least 95% of entry speed');
+}
+});
+test('surf holding Space tightens turns in all four directions mid-face',()=>{
+for(const key of ['left','right','up','down']){
+const angles=[false,true].map(held=>{
+const g=surfGame();g.run(`setSurfTestRide();surfSession.angle=Math.PI;keys.add('${key}')`);
+if(held)g.run("handleSurfKey(' ',{repeat:false,preventDefault(){}})");
+g.run('advanceSurfing(160)');
+assert.equal(g.run('surfSession.phase'),'riding');
+return g.run('surfSession.angle-Math.PI');
+});
+assert.ok(angles[1]/angles[0]>1.2,key);
 }
 });
 test('surf rail pressure builds with a hold, resets on direction changes, and freezes with pause',()=>{
@@ -4494,7 +4556,7 @@ g.run('advancePetDragonFire(1)');assert.equal(g.run('boatUnavailable(vessel)'),f
 assert.equal(g.run('state.crystals'),123);assert.equal(g.run('JSON.stringify(currentProfile().fuel)'),'{"fishing":17,"speedboat":23}');assert.equal(g.run('currentProfile().reserveGas'),11);
 assert.equal(g.run('state.ferryTicket'),true);assert.equal(g.run('state.ferryRemaining'),90000);assert.equal(g.run('state.wakeboard&&state.waterskis&&sponsored()&&speedboatUnlocked()'),true);
 if(vessel!=='tow')assert.equal(g.run('JSON.stringify(vesselPose(vessel).slice(0,2))'),g.run('JSON.stringify([target.x,target.y])'));
-g.run('advancePetDragonFire(BOAT_REPAIR_TIMING.departure-1)');assert.equal(g.run('boatRepairs.has(vessel)'),true);
+g.run('advancePetDragonFire(BOAT_REPAIR_TIMING.departure+BOAT_REPAIR_TIMING.crewSpacing-1)');assert.equal(g.run('boatRepairs.has(vessel)'),true);
 g.run('advancePetDragonFire(1)');assert.equal(g.run('boatRepairs.has(vessel)'),false);
 }
 const g=game();assert.equal(g.run('BOAT_REPAIR_TIMING.fishing'),20000);assert.equal(g.run('BOAT_REPAIR_TIMING.fishing<BOAT_REPAIR_TIMING.tow&&BOAT_REPAIR_TIMING.tow<BOAT_REPAIR_TIMING.speedboat&&BOAT_REPAIR_TIMING.speedboat<BOAT_REPAIR_TIMING.ferry'),true);
@@ -4592,16 +4654,23 @@ assert.equal(g.run(`boatRepairCrewPose(repair,${index}).mode`),elapsed<3000?'par
 g.run('repair.elapsed=0');const initial=g.run(`boatRepairCrewPose(repair,${index}).height`);
 g.run('repair.elapsed=1200');assert.ok(g.run(`boatRepairCrewPose(repair,${index}).height`)<initial);
 g.run('repair.elapsed=2999');assert.equal(g.run(`boatRepairCrewPose(repair,${index}).height`),0);assert.ok(g.run(`boatRepairCrewPose(repair,${index}).canopy`)<.01);
-g.run('repair.elapsed=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[vessel]');assert.equal(g.run(`boatRepairCrewPose(repair,${index}).mode`),'jump');
+g.run('repair.elapsed=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[vessel]');
+if(index===1){
+g.run('repair.elapsed+=BOAT_REPAIR_TIMING.crewSpacing-1');
+assert.equal(g.run('boatRepairCrewPose(repair,0).mode'),'windsurf');
+assert.equal(g.run('boatRepairCrewPose(repair,1).mode'),'work');
+g.run('repair.elapsed+=1');
+}
+assert.equal(g.run(`boatRepairCrewPose(repair,${index}).mode`),'jump');
 g.run('repair.elapsed+=BOAT_REPAIR_TIMING.jump/2');assert.ok(g.run(`boatRepairCrewPose(repair,${index}).height`)>20);g.run('draw()');
 g.run('repair.elapsed+=BOAT_REPAIR_TIMING.jump/2');assert.equal(g.run(`boatRepairCrewPose(repair,${index}).mode`),'windsurf');assert.equal(g.run(`boatRepairCrewPose(repair,${index}).height`),0);
 assert.equal(g.run(`(()=>{const route=repair.crewRoutes[${index}];for(let d=0;d<=route.distance;d+=3)if(!openSea(route.from.x+Math.cos(route.heading)*d,route.from.y+Math.sin(route.heading)*d))return false;return true;})()`),true);
-g.run('repair.elapsed=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[vessel]+BOAT_REPAIR_TIMING.departure-1;draw()');assert.ok(g.run(`boatRepairCrewPose(repair,${index}).alpha`)<.01);
+g.run(`repair.elapsed=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[vessel]+BOAT_REPAIR_TIMING.departure+${index}*BOAT_REPAIR_TIMING.crewSpacing-1;draw()`);assert.ok(g.run(`boatRepairCrewPose(repair,${index}).alpha`)<.01);
 }
 // Simulation, not drawing, owns departure cleanup and all pause behavior.
 g.run('repair.elapsed=1000;const before=JSON.stringify(repair);draw();draw()');assert.equal(g.run('JSON.stringify(repair)'),g.run('before'));
 g.node('#challenge').open=true;g.run('advancePetDragonFire(1000)');assert.equal(g.run('JSON.stringify(repair)'),g.run('before'));g.node('#challenge').open=false;
-g.run('repair.elapsed=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[vessel]+BOAT_REPAIR_TIMING.departure-1;advancePetDragonFire(1)');assert.equal(g.run('boatRepairs.has(vessel)'),false);
+g.run('repair.elapsed=BOAT_REPAIR_TIMING.arrival+BOAT_REPAIR_TIMING[vessel]+BOAT_REPAIR_TIMING.departure+BOAT_REPAIR_TIMING.crewSpacing-1;advancePetDragonFire(1)');assert.equal(g.run('boatRepairs.has(vessel)'),false);
 }
 });
 
@@ -4609,7 +4678,7 @@ test('repair workers retain the shared character renderer with suspended, workin
 const g=game();g.run(`let calls=[];const sharedSprite=drawLifeguardSprite;drawLifeguardSprite=(...args)=>{calls.push(args);sharedSprite(...args);};const repair=createBoatRepair('ferry');`);
 for(const elapsed of [1000,3000,63400,65000])g.run(`repair.elapsed=${elapsed};drawBoatRepairCrew(repair,boatRepairFrame(repair),-1);`);
 const calls=JSON.parse(g.run('JSON.stringify(calls)'));
-assert.deepEqual(calls.map(c=>c[7].pose),['parachute','parachute','work','work','jump','jump','windsurf','windsurf']);
+assert.deepEqual(calls.map(c=>c[7].pose),['parachute','parachute','work','work','work','jump','windsurf','windsurf']);
 assert.ok(calls.every(c=>c[4]===0));assert.equal(calls[2][7].work,3200);assert.equal(calls[6][7].work,null);
 });
 
@@ -5266,6 +5335,19 @@ g.run('advanceSwimming(16);draw()');assert.equal(g.run('swimming'),true);
 }
 });
 
+test('shallow water dismount leaves a nearby board and remount resumes the heat offshore',()=>{
+const g=surfGame();
+assert.ok(g.run('beachShoreY(player.x)-player.y>=SURF_SHALLOWS'));
+g.run('surfSession.score=87;keys.add("down");advanceSurfing(500);draw()');
+assert.equal(g.run('swimming&&surfSession===null&&nearby()===110'),true);
+assert.ok(g.run('beachShoreY(floatingSurfboard.x)-floatingSurfboard.y>=SURF_SHALLOWS'));
+g.run('player.x+=60;remountSurfboard()');assert.equal(g.run('surfSession'),null);
+g.run('player.x-=60;near=nearby();interact();advanceSurfing(100)');
+assert.equal(g.run('!swimming&&surfSession.phase==="paddling"&&floatingSurfboard===null'),true);
+assert.equal(g.run('surfSession.score'),87);assert.equal(g.run('state.crystals'),0);
+g.run('exitSurfing();resetSurfing()');assert.equal(g.run('floatingSurfboard'),null);
+});
+
 test('surf paddle-out resurfacing reveals gradually after the whitewater passes',()=>{
 const g=surfGame();
 g.run(`surfClock=1000;const lip=beachWaveProfile(1100,1,surfClock,true).front;
@@ -5303,7 +5385,7 @@ assert.ok(accelerating>0&&accelerating<100);
 g.run('advanceSurfing(700)');assert.equal(g.node('#surfSpeed').textContent,'100%');
 g.run('keys.clear();advanceSurfing(80)');const coasting=parseInt(g.node('#surfSpeed').textContent);assert.ok(coasting>0&&coasting<100);
 g.run('advanceSurfing(900)');assert.equal(g.node('#surfSpeed').textContent,'0%');
-g.run('player.y=beachShoreY(player.x)-300;keys.add("up");advanceSurfing(700)');assert.equal(g.node('#surfSpeed').textContent,'0%');
+g.run('player.y=beachShoreY(player.x)-580;keys.add("up");advanceSurfing(700)');assert.equal(g.node('#surfSpeed').textContent,'0%');
 g.run('keys.clear();player.y=beachShoreY(player.x)-100;keys.add("right");keys.add("up");advanceSurfing(800)');assert.equal(g.node('#surfSpeed').textContent,'100%');
 g.run('prepareSurfTakeoff();surfSession.speed=.425;updateSurfUI()');assert.equal(g.node('#surfSpeed').textContent,'50%');
 });
@@ -5386,6 +5468,14 @@ assert.equal(g.run('windsurfSession.bowWake.every(w=>w.scale===.42)'),true);
 const heading=g.run('windsurfSession.heading');g.run("keys.add('d');advanceSwimming(40)");assert.ok(g.run('windsurfSession.heading')>heading);
 g.run("keys.clear();keys.add('s');for(let i=0;i<60;i++)advanceSwimming(16)");assert.equal(g.run('windsurfSession.velocity'),0);
 g.run('ageBoatWake(windsurfSession,4000)');assert.equal(g.run('windsurfSession.bowWake.length'),0);
+});
+test('windsurfing keeps rented beach waves moving while the board is idle',()=>{
+const g=game();
+g.run('state.windsurfer=true;state.surfRental=true;player.x=440;player.y=212;startWindsurfing();const initialWave=surfWaveDistance(0),initialClock=surfClock');
+assert.ok(g.run('windsurfSession'));
+g.run('advanceSwimming(40)');
+assert.equal(g.run('surfClock-initialClock'),40);
+assert.ok(g.run('surfWaveDistance(0)<initialWave'));
 });
 test('windsurfing pauses, exits safely at exhaustion and clears on age changes',()=>{
 const g=game();g.run('state.windsurfer=true;player.x=440;player.y=212;startWindsurfing()');
@@ -5685,7 +5775,9 @@ assert.equal(g.run('currentProfile().rocketFuel'),20);assert.equal(g.run('museum
 g.run("$('#spaceMuseum').close();save()");const h=game(null,g.snapshot());assert.equal(h.run('currentProfile().rocketFuel'),20);}
 });
 test('rocket ten-second held launch, arrow exploration and moderate energy',()=>{
-const g=rocketGame();launchTestRocket(g);assert.equal(g.run('currentProfile().rocketFuel'),1);g.run('advanceRocket(9999)');assert.equal(g.run('rocketSession.phase'),'launch');g.run('advanceRocket(1)');assert.equal(g.run('rocketSession.phase'),'space');
+const g=rocketGame();launchTestRocket(g);assert.equal(g.run('currentProfile().rocketFuel'),1);g.run('advanceRocket(9999)');assert.equal(g.run('rocketSession.phase'),'launch');g.run('advanceRocket(1)');assert.equal(g.run('rocketSession.phase'),'patrol');
+g.run('keys.add("arrowright");advanceRocket(40)');assert.ok(g.run('rocketSession.patrol.x')>240);assert.equal(g.run('rocketSession.patrol.shots.length'),1);
+g.run("rocketSession.patrol.wave=4;loadPatrolWave(rocketSession.patrol);rocketSession.patrol.enemies=[];advanceRocket(16);choosePatrolRoute(true)");assert.equal(g.run('rocketSession.phase'),'space');
 g.run('keys.add("arrowright");keys.add("arrowup");advanceRocket(1000)');assert.ok(g.run('rocketSession.yaw')>0);assert.ok(g.run('rocketSession.pitch')<0);assert.ok(g.run('rocketSession.distance')>0);
 const x=g.run('player.x');g.run('moveExplorer(50,50)');assert.equal(g.run('player.x'),x);g.run('advancePower(1000)');assert.ok(Math.abs(g.run('state.power')-(100-100/180))<1e-8);
 });
@@ -5706,6 +5798,17 @@ const g=rocketGame();g.run('ctx.createLinearGradient=ctx.createRadialGradient=()
 for(const phase of ['ready','launch','fall','space','return','reentry','splash'])g.run(`rocketSession.phase='${phase}';rocketSession.elapsed=900;rocketSession.launch=.6;draw()`);
 g.run('crashRocket();drawRocketWorld();advanceRocket(14000);drawRocketWorld();resetRocket();drawRocketSplash()');assert.equal(g.run('boatExplosions.size'),0);
 });
+test('a first-time swimmer can climb onto Moonstone and visit the space museum after reload',()=>{
+const g=game();g.run('swimming=true;player.x=3010;player.y=240;moveExplorer(-4,0)');
+assert.equal(g.run("shoreClimb?.islandId"),'moonstone');assert.equal(g.run('state.boatIsland'),null);
+g.run('advanceSwimming(650)');
+assert.equal(g.run('swimming'),false);assert.equal(g.run('state.boatIsland'),'moonstone');
+assert.ok(g.run("state.boatIslandsVisited.includes('moonstone')"));
+const loaded=game(null,g.snapshot());assert.ok(loaded.run('canWalk(player.x,player.y)&&Math.abs(player.x-3000)<20'));
+loaded.run('player.x=SPACE_MUSEUM.x;player.y=SPACE_MUSEUM.y+15;openSpaceMuseum()');
+assert.equal(loaded.node('#spaceMuseum').open,true);
+});
+
 test('rocket splashdown swimmer can climb Moonstone shore and saves safe land after capsule fades',()=>{
 const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(10000);returnRocket();advanceRocket(7000);advanceRocket(4500);advanceRocket(3200);advanceRocket(1800);advanceRocket(13000);save()');
 assert.equal(g.run('rocketSplash'),null);assert.equal(g.run('rocketRecovery'),true);assert.equal(g.run('state.x'),g.run('ROCKET_SAFE.x'));
@@ -6152,9 +6255,9 @@ test('Carnival Yacht permanent fare, dock recovery and explorer ownership',()=>{
 
 test('waterslide jump window, varied tricks, single payout, swim and exhaustion',()=>{
  const g=game();
- g.run("Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');yachtAction(' ');advanceYacht(9000)");
+ g.run("Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');advanceYacht(9750)");
  assert.equal(g.run('yachtSession.jumped'),false);
- g.run("yachtAction(' ');advanceYacht(1000);for(const key of ['arrowup','arrowup','arrowleft','arrowright'])yachtAction(key);advanceYacht(2000);advanceYacht(2000)");
+ g.run("yachtAction(' ');advanceYacht(250);for(const key of ['arrowup','arrowup','arrowleft','arrowright'])yachtAction(key);advanceYacht(AIR_TIME);advanceYacht(YACHT_SPLASH_TIME)");
  assert.equal(g.run('yachtSession.score'),10);
  assert.equal(g.run('state.crystals'),20);
  g.run("yachtAction('x')");
@@ -6169,11 +6272,45 @@ test('waterslide chase view renders queued rotations through a late landing',()=
  const g=game();
  g.run(`ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}});
  Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();advanceYacht(3500);draw();
- yachtAction('w');advanceYacht(9400);draw();yachtAction(' ');advanceYacht(600);draw();
- advanceYacht(1600);yachtAction('arrowup');yachtAction('arrowleft');advanceYacht(230);draw();`);
+ yachtAction('w');advanceYacht(9750);draw();yachtAction(' ');advanceYacht(250);draw();
+ advanceYacht(AIR_TIME-300);yachtAction('arrowup');yachtAction('arrowleft');advanceYacht(230);draw();`);
  assert.equal(g.run('yachtSession.rotations[0].end===yachtSession.rotations[1].start'),true);
  g.run('advanceYacht(460);draw()');
  assert.equal(g.run('yachtSession.phase'),'air');
  g.run('advanceYacht(231);draw()');
+ assert.equal(g.run('yachtSession.phase'),'splash');
+ g.run('advanceYacht(YACHT_SPLASH_TIME/2);draw()');
+ assert.equal(g.run('yachtSession.phase'),'splash');
+ g.run('advanceYacht(YACHT_SPLASH_TIME/2);draw()');
+ assert.equal(g.run('yachtSession.phase'),'score');
  assert.equal(g.run('yachtSession.score'),8);
+});
+
+
+test('waterslide early, late, and missed takeoffs lock out all tricks through bellyflop',()=>{
+ for(const attempt of ['early','late','none']){
+  const g=game();
+  g.run("Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');advanceYacht(SLIDE_TIME-JUMP_WINDOW-1)");
+  if(attempt==='early')g.run("yachtAction(' ');advanceYacht(1);yachtAction(' ')");
+  g.run('advanceYacht(JUMP_WINDOW+1)');
+  if(attempt==='late')g.run("yachtAction(' ')");
+  g.run("yachtAction('arrowup');advanceYacht(AIR_TIME);advanceYacht(YACHT_SPLASH_TIME)");
+  assert.equal(g.run('yachtSession.jumped'),false);
+  assert.equal(g.run('yachtSession.tricks.length'),0);
+  assert.equal(g.node('#yachtHint').textContent,'Bellyflop');
+ }
+});
+
+test('rocket patrol scores diving drones, saves a local best and continues after the flagship',()=>{
+  const g=rocketGame();launchTestRocket(g);g.run('advanceRocket(10000);keys.clear();const patrol=rocketSession.patrol');
+  g.run('patrol.enemies=patrol.enemies.slice(0,1);Object.assign(patrol.enemies[0],{mode:"dive",timer:0,fromX:120,aim:120});patrol.shots=[{x:120,y:55}];advanceRocket(1)');
+  assert.equal(g.run('patrol.score'),200);assert.equal(g.run('patrol.wave'),2);
+  assert.equal(game(null,g.snapshot()).run('state.patrolBest'),200);
+  g.run('patrol.enemies=[];advanceRocket(1);advanceRocket(10000)');
+  assert.equal(g.run('patrol.wave'),4);
+  g.run('patrol.enemies=[];advanceRocket(1)');assert.equal(g.run('rocketSession.phase'),'checkpoint');
+  g.run('choosePatrolRoute(false)');assert.equal(g.run('patrol.sector'),2);
+  assert.equal(g.run('patrol.score'),200);assert.equal(g.run('currentProfile().rocketFuel'),1);
+  g.run('patrolHit(patrol);patrolHit(patrol)');assert.equal(g.run('patrol.shields'),2);
+  g.run('patrol.immune=0;patrolHit(patrol);patrol.immune=0;patrolHit(patrol)');assert.equal(g.run('rocketSession.phase'),'return');
 });
