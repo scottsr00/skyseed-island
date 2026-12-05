@@ -106,3 +106,8 @@ fields initialize to no ticket and zero fuel. The per-age `spaceQuestionIndex` c
 exhibits. Ignition consumes one fuel immediately and saves; abandoning a launch does not refund
 it. Flight, capsule, recovery swimming permission, and repair crews are transient. Saves during
 flight/recovery point to safe Moonstone launchpad ground with the island ID retained.
+
+The Carnival Yacht pass (`currentProfile().yachtPass`) survives reloads, age changes, and
+current-adventure resets. A new or fully reset explorer starts without a pass. Cruises,
+waterslide runs, and the return swim reload at the Whispering Island pier. Judged crystal
+rewards save immediately to the current age.

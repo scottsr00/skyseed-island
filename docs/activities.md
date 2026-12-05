@@ -243,3 +243,18 @@ Checks: `node --test --test-name-pattern=rocket tests/game.test.cjs`, plus direc
 profile, persistence, island access, and explosion rendering checks. Browser checks should include
 held and released thrust, keyboard/button-focus input, museum questions, hatch exit, and swimming
 back ashore.
+
+## Carnival Yacht and waterslides
+
+Whispering Island’s south pier sells an explorer-wide Carnival Yacht pass for 500 crystals.
+Press E to buy it and board, or to reboard with an existing pass. The captain cruises a
+sheltered loop automatically. W selects Waterslides and X returns to the dock. The same
+actions have onscreen buttons. Twin waterjets leave a turbulent trail that follows the turn. Cruising costs no energy.
+
+The ten-second flume shows the explorer’s legs in first person as the floor climbs a flared launch ramp. At takeoff the camera cuts behind the explorer and holds the horizon steady while each queued spin or flip completes. Press Space as the lip appears, then chain
+up to three arrow presses in the air. Left and right spin, up and down flip. Consecutive
+identical inputs count once. Judges give two landing points, two for jumping, one per trick,
+and one per distinct trick, up to ten. Each point earns two crystals. X on the scorecard
+starts an ordinary swim back to Whispering Island. Waterslides use watersports effort and
+exhaustion returns the rider to the pier. See `dist/yacht.js` for activity input, route,
+simulation, scoring and rendering.

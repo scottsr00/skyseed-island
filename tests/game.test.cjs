@@ -25,7 +25,7 @@ assert.match(g.node('#challengeBody').innerHTML,/Practice complete!/);
 assert.doesNotMatch(g.node('#challengeBody').innerHTML,/reward-gain/);
 g.node('#backIsland').onclick();assert.equal(g.node('#challenge').open,false);
 });
-function game(saved,stored,renderTools=false){const nodes=new Map(),storage=new Map(stored?Object.entries(stored):saved?[["skyseed-v1",JSON.stringify(saved)]]:[]);const element=()=>({value:'',innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){}},setAttribute(){},addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},getContext(){return new Proxy({},{get:(target,key)=>target[key]??(()=>{})});}});const node=s=>{if(!nodes.has(s))nodes.set(s,element());return nodes.get(s);};const c=vm.createContext({document:{querySelector:s=>s==='dialog[open]'?([...nodes.entries()].find(([key,n])=>['#challenge','#journal','#welcome','#ferry','#stash','#sponsorship','#flash','#resetConfirm','#profileActionConfirm','#timesTables','#spaceMuseum'].includes(key)&&n.open)?.[1]||null):node(s),querySelectorAll:()=>[],addEventListener(){}},window:{listeners:{},addEventListener(type,handler,options){(this.listeners[type]??=[]).push({handler,capture:!!options?.capture});}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},requestAnimationFrame(){},setTimeout(){},clearTimeout(){},console,confirm:()=>true});vm.runInContext(fs.readFileSync('dist/rocket.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/surfing.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),c);if(!renderTools)vm.runInContext('renderTool=()=>{}',c);return {run:s=>vm.runInContext(s,c),node,snapshot:()=>Object.fromEntries(storage)};}
+function game(saved,stored,renderTools=false){const nodes=new Map(),storage=new Map(stored?Object.entries(stored):saved?[["skyseed-v1",JSON.stringify(saved)]]:[]);const element=()=>({value:'',innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){}},setAttribute(){},addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},getContext(){return new Proxy({},{get:(target,key)=>target[key]??(()=>{})});}});const node=s=>{if(!nodes.has(s))nodes.set(s,element());return nodes.get(s);};const c=vm.createContext({document:{querySelector:s=>s==='dialog[open]'?([...nodes.entries()].find(([key,n])=>['#challenge','#journal','#welcome','#ferry','#stash','#sponsorship','#flash','#resetConfirm','#profileActionConfirm','#timesTables','#spaceMuseum'].includes(key)&&n.open)?.[1]||null):node(s),querySelectorAll:()=>[],addEventListener(){}},window:{listeners:{},addEventListener(type,handler,options){(this.listeners[type]??=[]).push({handler,capture:!!options?.capture});}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},requestAnimationFrame(){},setTimeout(){},clearTimeout(){},console,confirm:()=>true});vm.runInContext(fs.readFileSync('dist/yacht.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/rocket.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/surfing.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),c);if(!renderTools)vm.runInContext('renderTool=()=>{}',c);return {run:s=>vm.runInContext(s,c),node,snapshot:()=>Object.fromEntries(storage)};}
 test('all 200 challenges award once; upgrades cost 60; companion hatches',()=>{const g=game();for(let i=0;i<200;i++){g.run(`openQuestion(${i})`);g.node('#answer').value=g.run(`Array.isArray(questions[${i}].answer)?questions[${i}].answer.join(','):String(questions[${i}].answer)`);g.run('checkAnswer()');}assert.equal(g.run('state.solved.length'),200);assert.equal(g.run('state.crystals'),1000);assert.equal(g.node('#petTitle').textContent,'Meet Sprout!');g.run('openQuestion(0)');g.node('#answer').value='252';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),1005);g.run("buy('cottage');buy('garden');buy('bridge')");assert.equal(g.run('state.crystals'),945);assert.equal(g.run('state.upgrades.length'),3);g.run("buy('bridge')");assert.equal(g.run('state.crystals'),945);});
 test('wrong answers, equivalent fractions, percentages, ordered pairs',()=>{const g=game();g.run('openQuestion(4)');g.node('#answer').value='3/4';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),0);g.node('#answer').value='14/16';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),5);assert.equal(g.run("parseNumber('62%')"),.62);assert.equal(g.run("parseNumber('−4')"),-4);assert.ok(Number.isNaN(g.run("parseNumber('1/0')")));g.run('openQuestion(17)');g.node('#answer').value='30,54';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),1);g.node('#answer').value='54,30';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),2);});
 test('a 25-crystal ferry ticket starts one timed ride and allows reboarding while time remains',()=>{
@@ -2328,9 +2328,10 @@ assert.equal(g.run(`seaFishPoseClear(960,1000,0,'marlin')`),false);
 assert.equal(g.run(`seaFishPoseClear(960,1000,0,'shark')`),true);
 }
 });
-test('fish obstacles use the active boat location and include ferry, fishing, and tow boats',()=>{
+test('fish obstacles use the active boat location and include the ferry, fishing boat, tow boat, and Carnival Yacht',()=>{
 const g=game();g.run("state.catches={shark:5};activeVessel='fishing';boatPosition={x:1500,y:1400};boatMotion.heading=Math.PI/2;fishingBoatPosition={x:900,y:1400}");
-assert.equal(g.run("seaFishBoatObstacles().length"),3);
+assert.equal(g.run("seaFishBoatObstacles().length"),4);
+assert.equal(g.run("seaFishPoseClear(160,717,0,'shark')"),false);
 assert.equal(g.run("seaFishPoseClear(1500,1400,0,'shark')"),false);
 g.run("activeVessel='ferry';boatPosition={x:1800,y:1400};boatMotion.heading=0");
 assert.equal(g.run("seaFishPoseClear(1800,1400,0,'marlin')"),false);
@@ -6126,4 +6127,53 @@ assert.equal(g.run('windsurfSession.crash'),null);assert.equal(g.run('deepWater(
 assert.equal(g.run('windsurferClear(WORLD.left+20,700,Math.PI)'),false);
 assert.equal(g.run('windsurferFlightClear(WORLD.right-20,700,0,40)'),false);
 }
+});
+
+test('Carnival Yacht permanent fare, dock recovery and explorer ownership',()=>{
+ const g=game();
+ g.run('Object.assign(player,YACHT_DOCK);state.crystals=499;near=nearby();interact()');
+ assert.equal(g.run('near'),109);
+ assert.equal(g.run('yachtSession'),null);
+ g.run('state.crystals=500;interact();advanceYacht(4000);save()');
+ assert.equal(g.run('state.crystals'),0);
+ assert.notEqual(g.run('player.x'),160);
+ const reload=game(null,g.snapshot());
+ assert.equal(reload.run('nearYachtDock()&&currentProfile().yachtPass'),true);
+ reload.run('boardYacht()');
+ assert.equal(reload.run('yachtSession.phase'),'cruise');
+ g.run("switchAge('9-10');$('#resetConfirm').showModal();$('#confirmReset').onclick()");
+ assert.equal(g.run('currentProfile().yachtPass'),true);
+ assert.equal(g.run('yachtSession'),null);
+ g.node('#profileName').value='Deckhand';g.run('createProfile()');
+ assert.equal(g.run('!!currentProfile().yachtPass'),false);
+ g.run("switchProfile('legacy');requestProfileAction('reset');confirmProfileAction()");
+ assert.equal(g.run('!!currentProfile().yachtPass'),false);
+});
+
+test('waterslide jump window, varied tricks, single payout, swim and exhaustion',()=>{
+ const g=game();
+ g.run("Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');yachtAction(' ');advanceYacht(9000)");
+ assert.equal(g.run('yachtSession.jumped'),false);
+ g.run("yachtAction(' ');advanceYacht(1000);for(const key of ['arrowup','arrowup','arrowleft','arrowright'])yachtAction(key);advanceYacht(2000);advanceYacht(2000)");
+ assert.equal(g.run('yachtSession.score'),10);
+ assert.equal(g.run('state.crystals'),20);
+ g.run("yachtAction('x')");
+ assert.equal(g.run('swimming&&yachtSwim&&!islandPolys.some(poly=>inside(player.x,player.y,poly))'),true);
+ assert.equal(game(null,g.snapshot()).run('nearYachtDock()'),true);
+ g.run("swimming=false;Object.assign(player,YACHT_DOCK);boardYacht();state.power=.001;yachtAction('w');advanceSwimming(40)");
+ assert.equal(g.run('!yachtSession&&nearYachtDock()'),true);
+ assert.equal(g.run('state.crystals'),20);
+});
+
+test('waterslide chase view renders queued rotations through a late landing',()=>{
+ const g=game();
+ g.run(`ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}});
+ Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();advanceYacht(3500);draw();
+ yachtAction('w');advanceYacht(9400);draw();yachtAction(' ');advanceYacht(600);draw();
+ advanceYacht(1600);yachtAction('arrowup');yachtAction('arrowleft');advanceYacht(230);draw();`);
+ assert.equal(g.run('yachtSession.rotations[0].end===yachtSession.rotations[1].start'),true);
+ g.run('advanceYacht(460);draw()');
+ assert.equal(g.run('yachtSession.phase'),'air');
+ g.run('advanceYacht(231);draw()');
+ assert.equal(g.run('yachtSession.score'),8);
 });

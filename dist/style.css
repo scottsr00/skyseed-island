@@ -423,3 +423,16 @@ button{border-radius:var(--action-button-radius)!important}
 
 .map-stage[data-rocket-view="flight"] :is(.map-icon-rail,.map-corner-icons,.map-suggestions,.map-hud) { display:none!important; }
 .rocket-controls p { color:#e1efe4; }
+.map-stage[data-yacht-view="aboard"] > :not(canvas) { display:none!important; }
+#yachtControls { position:fixed; z-index:30; left:50%; bottom:max(12px,env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(94vw,490px); box-sizing:border-box; padding:12px 16px; border-radius:12px; border-top:3px solid #ed6451; background:#102e3cf5; color:#fff8e8; text-align:center; box-shadow:0 4px 20px #14364044; }
+#yachtControls small { display:block; color:#9fe4df; font:bold 10px monospace; letter-spacing:.16em; }
+#yachtControls strong { display:block; margin:4px; font-size:19px; }
+#yachtControls p { margin:3px 0 8px; color:#e3f0eb; font-size:13px; }
+#yachtControls button { padding:7px 12px; margin:2px; touch-action:manipulation; }
+#yachtControls button[hidden],#yachtControls[hidden] { display:none; }
+@media(min-width:650px) {
+ #yachtControls:is([data-phase="slide"],[data-phase="air"]) { left:16px; top:16px; bottom:auto; width:285px; transform:none; text-align:left; }
+}
+@media(max-width:649px) {
+ #yachtControls[data-phase="slide"] { top:max(8px,env(safe-area-inset-top)); bottom:auto; }
+}
