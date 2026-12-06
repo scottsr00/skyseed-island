@@ -197,6 +197,46 @@ polygon([[-12,-21],[-23,0],[-9,-4]],'#db7155');polygon([[12,-21],[23,0],[9,-4]],
 ellipse(0,-39,7,8,'#344b60');ellipse(0,-40,4.5,5.5,'#8cd7dd');rect(-9,-14,18,6,'#dc7355');rect(-7,-2,14,5,'#243747');
 ctx.restore();ctx.restore();
 }
+function drawBoardingClimb(x,y,elapsed){
+  const stride=Math.min(9,Math.max(0,(elapsed-100)/185));
+  const stepOff=returnEase(elapsed,1770,2190);
+  const colors=characterColors();
+  // Every other half-step holds the contact still; the moving limb passes two rungs.
+  function contact(side,lead=0){
+    const phase=Math.max(0,stride-side+lead);
+    const pairs=Math.floor(phase/2);
+    const reach=returnEase(phase%2,0,1);
+    const height=Math.min(9,side+2*(pairs+reach)+(lead?3:0));
+    return {y:12-6*height,lift:Math.sin(reach*Math.PI)};
+  }
+  const feet=[contact(0),contact(1)],hands=[contact(1,.2),contact(0,.2)];
+  const shift=Math.sin(Math.PI*stride)*1.05*(1-stepOff);
+  const hipX=shift-21*stepOff;
+  const hipY=(feet[0].y+feet[1].y)/2-9-Math.sin(stepOff*Math.PI*2)**2;
+  ctx.save();ctx.translate(x,y);
+  for(let i=0;i<2;i++){
+    const side=i?1:-1,foot=feet[i];
+    const walk=Math.max(0,Math.min(2,(elapsed-1740-i*88)/176));
+    const swing=returnEase(walk%1,0,.86);
+    const footX=side*3.3+side*foot.lift-10.5*(Math.floor(walk)+swing);
+    const footY=foot.y-2.5*Math.sin(Math.PI*swing);
+    const knee=[(hipX+footX)/2+side*(1.6+2*foot.lift),(hipY+footY)/2-1.4*foot.lift];
+    characterLimb([[hipX+side*1.6,hipY],knee,[footX,footY-1]],i?'#52696c':'#3a5058',2.6);
+    characterRect(footX-1.7,footY-1.3,3.5,1.6,'#263a41');
+  }
+  polygon([[hipX-3.6,hipY-7],[hipX+3.6,hipY-7],[hipX+2.5,hipY+.7],[hipX-2.5,hipY+.7]],colors.shirt);
+  characterRect(hipX-2.7,hipY-2.2,5.4,1.3,colors.accent);
+  for(let i=0;i<2;i++){
+    const side=i?1:-1,hand=hands[i];
+    const release=returnEase(elapsed,1510+i*170,1850+i*170);
+    const hx=(side*(4.2+hand.lift))*(1-release)+(hipX+side*3.4-1.5)*release;
+    const hy=hand.y*(1-release)+(hipY-2)*release;
+    characterLimb([[hipX+side*3,hipY-6],[(hipX+hx)/2+side*2.4,(hipY-5+hy)/2+1.7],[hx,hy]],'#dbaf83',2.1);
+    characterEllipse(hx,hy,1.35,1.25,'#f2c992');
+  }
+  characterHead(hipX-.7*stepOff,hipY-10.6,colors.hair,'#f2c992',stepOff>.24?'left':'up',currentProfile().character==='girl',shift*.2);
+  ctx.restore();
+}
 function drawRocketWorld(){
 if(!islandInView(boatIslands[6]))return;
 const {x,y}=ROCKET_BASE;
@@ -219,7 +259,9 @@ for(let i=0;i<2;i++){const progress=Math.min(1,Math.max(0,(repair.elapsed-1500)/
 ctx.fillStyle='#354c60';ctx.font='6px monospace';ctx.fillText('CREW REBUILDING',x,y+33);
 }
 if(rocketSession?.phase==='boarding'){
-const p=Math.min(1,rocketSession.elapsed/2200);character(x+33,y+15-p*58);
+rect(x+10,y-42,24,2,'#9aaeb2');
+for(const dx of [13,19,25])rect(x+dx,y-42,2,1,'#d9cf9c');
+drawBoardingClimb(x+33,y,rocketSession.elapsed);
 }
 if(!repair){ctx.font='6px monospace';ctx.fillStyle='#284b53';ctx.fillText('LAUNCH · 250 ◆ TICKET',x,y+27);}
 }

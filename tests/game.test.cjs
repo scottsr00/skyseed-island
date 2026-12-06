@@ -6191,6 +6191,10 @@ globalThis.swimmerCalls=[];const originalSwimmer=drawSwimmingCharacter;drawSwimm
 assert.equal(g.run('windsurfSession.crash.phase'),'ready');assert.equal(g.run('sharkWater(player.x,player.y)'),true);
 assert.equal(g.run('swimmerCalls.length'),1);assert.equal(g.run('swimmerCalls[0].local'),true);assert.equal(g.run('swimmerCalls[0].onBoard'),false);assert.equal(g.run('swimmerCalls[0].effort'),0,'ordinary idle tread with submerged body');
 const phase=g.run('windsurfSession.crash.swim.phase');g.run('advanceWindsurfing(200)');assert.ok(g.run('windsurfSession.crash.swim.phase')>phase);
+const beforeSwim=g.run('player.y'),board=g.run('JSON.stringify(windsurfSession.crash.board)');
+g.run(`window.listeners.keydown.forEach(({handler})=>handler({key:'ArrowDown',target:{tagName:'CANVAS'},preventDefault(){}}));advanceWindsurfing(200);keys.clear()`);
+assert.ok(g.run('player.y')>beforeSwim,'directional input moves the swimmer after a water wipeout');
+assert.equal(g.run('JSON.stringify(windsurfSession.crash.board)'),board);
 g.run('remountWindsurfer();advanceWindsurfing(370);drawPlayerWindsurfer()');
 assert.equal(g.run('windsurfSession.crash.phase'),'return');assert.ok(g.run('windsurfSession.crash.swim.effort')>.5,'return movement drives actual swimming strokes');
 assert.ok(g.run('windsurfSession.crash.swim.wake.length')>0);assert.equal(g.run('JSON.stringify(swimMotion)===globalSwimBefore'),true,'recovery does not borrow the global swimmer state');
@@ -6255,9 +6259,30 @@ test('Carnival Yacht permanent fare, dock recovery and explorer ownership',()=>{
  assert.equal(g.run('!!currentProfile().yachtPass'),false);
 });
 
+test('waterslide gains speed by steering high on the outside of bends',()=>{
+ const g=game();
+ const ride=steering=>g.run(`(()=>{
+ Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');
+ let rideTime=0;
+ while(yachtSession.phase==='slide'){
+   keys.clear();
+   const outside=slideBank(yachtSession.progress*.013)<0?'arrowright':'arrowleft';
+   ${steering}
+   advanceYacht(16);rideTime+=16;
+ }
+ const result=[rideTime,yachtSession.speed];
+ leaveYacht(false);return result;})()`);
+ const coast=ride('');
+ const inside=ride("keys.add(outside==='arrowright'?'arrowleft':'arrowright');");
+ const banked=ride('keys.add(outside);');
+ assert.equal(coast[0],20000);
+ assert.ok(banked[0]<inside[0]&&banked[0]<coast[0]);
+ assert.ok(banked[1]>inside[1]&&banked[1]>coast[1]);
+});
+
 test('waterslide jump window, varied tricks, single payout, swim and exhaustion',()=>{
  const g=game();
- g.run("Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');advanceYacht(9750)");
+ g.run("Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('w');advanceYacht(SLIDE_TIME-250)");
  assert.equal(g.run('yachtSession.jumped'),false);
  g.run("yachtAction(' ');advanceYacht(250);for(const key of ['arrowup','arrowup','arrowleft','arrowright'])yachtAction(key);advanceYacht(AIR_TIME);advanceYacht(YACHT_SPLASH_TIME)");
  assert.equal(g.run('yachtSession.score'),10);
@@ -6274,7 +6299,7 @@ test('waterslide chase view renders queued rotations through a late landing',()=
  const g=game();
  g.run(`ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}});
  Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();advanceYacht(3500);draw();
- yachtAction('w');advanceYacht(9750);draw();yachtAction(' ');advanceYacht(250);draw();
+ yachtAction('w');advanceYacht(SLIDE_TIME-250);draw();yachtAction(' ');advanceYacht(250);draw();
  advanceYacht(AIR_TIME-300);yachtAction('arrowup');yachtAction('arrowleft');advanceYacht(230);draw();`);
  assert.equal(g.run('yachtSession.rotations[0].end===yachtSession.rotations[1].start'),true);
  g.run('advanceYacht(460);draw()');

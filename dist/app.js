@@ -1308,7 +1308,7 @@ setSuggestionContent($('#mapSailingJump'),windsurfSession.air?'Front flip · Spa
 $('#mapSailingTrim').disabled=!!windsurfSession.crash||!!windsurfSession.air||(!windsurfSession.trimWanted&&!canTrimWindsurfer());
 setSuggestionContent($('#mapSailingTrim'),windsurfSession.trimWanted?'Ease sail · T ↗':'Sheet in · T ↗');
 const pose=windsurferSailPose(windsurfSession.heading,windsurfSession.clock,windsurfSession),drive=windsurfDrive(windsurfSession.heading);
-const status=windsurfSession.crash?(windsurfSession.crash.phase==='fall'?'Wipeout · E to get back on':windsurfSession.crash.phase==='collect'?'Collecting yourself…':windsurfSession.crash.phase==='ready'?'Ready · E to get back on':windsurfSession.crash.phase==='return'?'Returning to the board…':'Climbing aboard…'):windsurfSession.air?(windsurfSession.air.flipElapsed!==null?'Forward loop!':windsurferCanFrontFlip()?'Airborne · Space to front flip':'Airborne · prepare to land'):jumpWave?.strength>.4?'Big wave · Space to jump':pose.phase==='release'?'Release back hand':pose.phase==='swing'?'Let the clew swing':pose.phase==='regrip'?'Regrip the boom':drive===0?'Head to wind · turn to catch the breeze':windsurfSession.trimWanted?'Trimmed reach · speed boost':canTrimWindsurfer()?'Beam reach · T to sheet in · Space jumps into waves':drive>.9?'Reaching · full breeze':'Sailing with the breeze';
+const status=windsurfSession.crash?(windsurfSession.crash.phase==='fall'?'Wipeout · E to get back on':windsurfSession.crash.phase==='collect'?'Collecting yourself…':windsurferCrashCanSwim(windsurfSession.crash)?'Swimming · arrows / WASD move · E remount · X dock':windsurfSession.crash.phase==='ready'?'Ready · E to get back on':windsurfSession.crash.phase==='return'?'Returning to the board…':'Climbing aboard…'):windsurfSession.air?(windsurfSession.air.flipElapsed!==null?'Forward loop!':windsurferCanFrontFlip()?'Airborne · Space to front flip':'Airborne · prepare to land'):jumpWave?.strength>.4?'Big wave · Space to jump':pose.phase==='release'?'Release back hand':pose.phase==='swing'?'Let the clew swing':pose.phase==='regrip'?'Regrip the boom':drive===0?'Head to wind · turn to catch the breeze':windsurfSession.trimWanted?'Trimmed reach · speed boost':canTrimWindsurfer()?'Beam reach · T to sheet in · Space jumps into waves':drive>.9?'Reaching · full breeze':'Sailing with the breeze';
 if($('#sailingWindStatus').textContent!==status)$('#sailingWindStatus').textContent=status;
 }
 function nearSailingDock(){return !swimming&&!boating&&!voyage&&!surfSession&&!wakeboardRide&&!wakeboardCrash&&!dragonFlight&&!frisbeeGame&&!volleyball&&!beachTransfer&&!shoreRecovery&&!shoreClimb&&!diveAnimation&&Math.hypot(player.x-SAILING_DOCK.x,player.y-SAILING_DOCK.y)<38;}
@@ -1379,6 +1379,9 @@ c.from={x:c.x,y:c.y};c.to={x:target.x-f*6-SAILING_WIND.x*5,y:target.y-sn*6-SAILI
 c.returnDuration=Math.max(650,Math.hypot(c.to.x-c.x,c.to.y-c.y)/65*1000);
 c.facing=Math.atan2(c.to.y-c.y,c.to.x-c.x);
 }
+function windsurferCrashCanSwim(c){
+return c?.phase==='ready'&&sharkWater(c.x,c.y)&&windsurferImpactFloor(c.x,c.y)===0;
+}
 function advanceWindsurferCrash(m,dt){
 const c=m.crash,t=dt/1000,from={x:c.x,y:c.y},phase=c.phase;c.elapsed+=dt;
 const smooth=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
@@ -1389,6 +1392,13 @@ c.z=windsurferImpactFloor(c.x,c.y)+2+(wet?0:c.pose.hip3[2]-2)*u;
 if(c.collectElapsed===700)c.phase='ready';
 }else if(c.phase==='ready'){
 if(c.remountWanted)beginWindsurferRemount(m);
+else if(windsurferCrashCanSwim(c)){
+const dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0);
+const dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0);
+const length=Math.hypot(dx,dy)||1,speed=.065*dt;
+if(dx||dy){const x=c.x+dx/length*speed,y=c.y+dy/length*speed;if(sharkWater(x,y)&&windsurferImpactFloor(x,y)===0){c.x=x;c.y=y;}}
+recordSwimTrail(c.swim,from,c);
+}
 }else if(c.phase==='return'){
 c.returnElapsed=Math.min(c.returnDuration,c.returnElapsed+dt);const u=smooth(c.returnElapsed/c.returnDuration);
 c.x=c.from.x+(c.to.x-c.from.x)*u;c.y=c.from.y+(c.to.y-c.from.y)*u;
@@ -3892,7 +3902,7 @@ const landingIsland=outerDock&&boatIslands.find(island=>island.id===outerDock);
 $('#mapDive').hidden=(!walkableTimberAt(player.x,player.y)&&!canFishAtDock())||!shoreDiveTarget();$('#mapBoatExit').hidden=!boating||!!boatAnchor?.retrieving;$('#mapBoatExit').disabled=boatAnchorBusy();setSuggestionContent($('#mapBoatExit'),boatAnchorCasting()?'Throwing anchor · X ↗':landingIsland?'Step onto '+landingIsland.name+' · X ↗':activeVessel==='ferry'?'Exit ferry · X ↗':'Exit boat · X ↗');$('#mapBoatBoard').hidden=(!swimming&&!canBoardIslandBoat())||!canUseCurrentVessel()||!!diveAnimation||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>(swimming?44:DOCK_BOARD_REACH);
 const hint=wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS':'WAKEBOARD')+' · Arrows / WASD steer the rider · The boat follows its programmed course · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
 if(windsurfSession){$('#mapBoatBoard').hidden=true;$('#mapDive').hidden=true;}
-const sailingHint=windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
+const sailingHint=windsurferCrashCanSwim(windsurfSession?.crash)?'SWIMMING · Arrows / WASD swim · E gets back on · X returns to the Sailing dock.':windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
 if($('#waterControls').textContent!==sailingHint)$('#waterControls').textContent=sailingHint;
 }
 function stopFishing(){const restart=fishingActive&&boating;fishingActive=false;if(restart)startBoatEngines(false);$('#mapFishingReel').hidden=true;pendingCast=null;hookedFish=null;fishingSplash=null;keys.clear();$('#fishingFeedback').hidden=true;$('#stopFishing').hidden=true;$('#mapBoatFish').hidden=!boating;canvas.setAttribute('aria-label','Seventeen-island map. Move with arrows or WASD. Sail to the outer islands by boat. Press E to interact.');}

@@ -1,6 +1,6 @@
 // Whispering Island's south pier and sheltered cruise circuit.
 const YACHT_DOCK={x:160,y:671};
-const YACHT_FARE=500, SLIDE_TIME=10000, JUMP_WINDOW=360, AIR_TIME=3100, YACHT_SPLASH_TIME=1450;
+const YACHT_FARE=500, SLIDE_TIME=20000, JUMP_WINDOW=360, AIR_TIME=3100, YACHT_SPLASH_TIME=1450;
 const YACHT_TRICKS={arrowleft:'Left spin',arrowright:'Right spin',arrowup:'Front flip',arrowdown:'Back flip'};
 let yachtSession=null,yachtSwim=false;
 
@@ -42,9 +42,9 @@ const s=yachtSession;if(!s||s.phase==='splash')return;
 if(key==='x'||key==='escape'||(key==='enter'&&s.phase==='score')){leaveYacht(s.phase==='score');return;}
 if(key==='w'&&s.phase==='cruise'){
 if(!hasSwimPower()){$('#yachtHint').textContent='Waterslides need energy. Return to the dock and solve a discovery to recharge.';return;}
-s.phase='slide';s.elapsed=0;
+s.phase='slide';s.elapsed=0;s.progress=0;s.lane=0;s.speed=1;
 }else if(key===' '&&s.phase==='slide'&&!s.jumpAttempted){
-s.jumpAttempted=true;s.jumped=s.elapsed>=SLIDE_TIME-JUMP_WINDOW&&s.elapsed<SLIDE_TIME;
+s.jumpAttempted=true;s.jumped=s.lip===true;
 }else if(YACHT_TRICKS[key]&&s.jumped&&s.phase==='air'&&s.tricks.length<3&&s.tricks.at(-1)!==key){
 const start=Math.max(s.airClock,s.rotations.at(-1)?.end||0);
 s.rotations.push({key,start,end:start+460});s.tricks.push(key);
@@ -55,7 +55,8 @@ function yachtKey(e){
 if(!yachtSession||document.querySelector('dialog[open]')||e.target?.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName))return false;
 const k=e.key.toLowerCase();
 if(e.target?.tagName==='BUTTON'&&k==='enter')return false;
-e.preventDefault();if(!e.repeat)yachtAction(k);return true;
+e.preventDefault();if(yachtSession.phase==='slide'&&['arrowleft','arrowright','a','d'].includes(k))keys.add(k);
+if(!e.repeat)yachtAction(k);return true;
 }
 function advanceYacht(dt){
 const s=yachtSession;
@@ -68,9 +69,17 @@ const playback=Math.max(remaining,(s.rotations.at(-1)?.end||0)-s.airClock);
 s.elapsed+=dt*remaining/playback;s.airClock+=dt;
 }else s.elapsed+=dt;
 const pose=yachtPose(s.clock);player.x=pose.x;player.y=pose.y;
-if(s.phase==='slide'&&s.elapsed>=SLIDE_TIME){s.phase='air';s.elapsed=0;s.airClock=0;s.rotations=[];showYachtControls();}
-else if(s.phase==='slide'&&s.elapsed>=SLIDE_TIME-JUMP_WINDOW&&!s.lip){s.lip=true;showYachtControls();}
-else if(s.phase==='slide'&&s.elapsed>=SLIDE_TIME-1400&&!s.approach){s.approach=true;showYachtControls();}
+if(s.phase==='slide'){
+const steer=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
+s.lane+=(steer*.80-s.lane)*(1-Math.exp(-dt/225));
+const outside=-slideBank(s.progress*.013)*s.lane;
+s.speed=Math.max(1,Math.min(1.65,s.speed+dt*(Math.max(0,outside-.18)*.00065-.000035)));
+s.progress+=dt*s.speed;
+}
+const remainingSlide=(SLIDE_TIME-s.progress)/s.speed;
+if(s.phase==='slide'&&remainingSlide<=0){s.phase='air';s.elapsed=0;s.airClock=0;s.rotations=[];showYachtControls();}
+else if(s.phase==='slide'&&remainingSlide<=JUMP_WINDOW&&!s.lip){s.lip=true;showYachtControls();}
+else if(s.phase==='slide'&&remainingSlide<=1400&&!s.approach){s.approach=true;showYachtControls();}
 else if(s.phase==='air'&&s.elapsed>=AIR_TIME){
 s.phase='splash';s.elapsed=0;
 s.score=2+Number(s.jumped)*2+s.tricks.length+new Set(s.tricks).size;
@@ -85,12 +94,18 @@ $('#yachtControls').hidden=s.phase==='splash';if(s.phase==='splash')return;
 $('#yachtControls').setAttribute('data-phase',s.phase);
 $('#yachtKicker').textContent=cruise?'CARNIVAL YACHT  /  LIDO DECK':score?'WATERSLIDES  /  JUDGES’ SCORE':'CARNIVAL YACHT  /  WATERSLIDES';
 $('#yachtTitle').textContent=cruise?'South Shore Cruise':score?s.score+' / 10   ·   +'+s.reward+' crystals':air?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Over the lip!':'Missed the jump!')):s.jumped?'Clean takeoff!':s.jumpAttempted?'Too early!':s.lip?'Jump now!':s.approach?'Ramp ahead · get ready':'Down the flume';
-$('#yachtHint').textContent=cruise?'The captain has the helm. Pick a deck activity.':score?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Splash landing':'Bellyflop')):air?(s.jumped?'Chain up to three arrows before splashdown.':'Arms out! Brace for a bellyflop.'):'Wait for “Jump now!” and tap Space once.';
+$('#yachtHint').textContent=cruise?'The captain has the helm. Pick a deck activity.':score?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Splash landing':'Bellyflop')):air?(s.jumped?'Chain up to three arrows before splashdown.':'Arms out! Brace for a bellyflop.'):'Hold ← or → to bank high outside each turn. Tap Space at “Jump now!”';
 $('#yachtStart').hidden=!cruise;$('#yachtJump').hidden=s.phase!=='slide'||s.jumpAttempted;
 document.querySelectorAll('[data-yacht-arrow]').forEach(b=>b.hidden=!air||!s.jumped);
+document.querySelectorAll('[data-yacht-steer]').forEach(b=>b.hidden=s.phase!=='slide');
 $('#yachtExit').hidden=false;$('#yachtExit').textContent=score?'Swim ashore · X':'Return to dock · X';
 }
 function initYacht(){
+document.querySelectorAll('[data-yacht-steer]').forEach(b=>{
+const key=b.dataset.yachtSteer;
+b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);};
+b.onlostpointercapture=()=>keys.delete(key);
+});
 $('#yachtStart').onclick=()=>yachtAction('w');$('#yachtExit').onclick=()=>yachtAction('x');$('#yachtJump').onclick=()=>yachtAction(' ');
 document.querySelectorAll('[data-yacht-arrow]').forEach(b=>b.onclick=()=>yachtAction(b.dataset.yachtArrow));
 }
@@ -223,27 +238,35 @@ ellipse(x,horizon+4+depth*h*.9,1+depth*w*.038,.3+depth*.8,i%3?'#cbf2df99':'#eef6
 }
 // Perspective projection of a banked half-pipe. The camera follows the local
 // tangent so the bend ahead sweeps into view before the rider turns.
-function slideView(w,h,elapsed){
-// The eye trails the heels by their viewing distance, including at the lip.
-const pos=elapsed*.013-7.2,end=SLIDE_TIME*.013,f=h*.83;
+function slideBank(z){return (-.070688*Math.sin(z*.094)-.0768*Math.sin(z*.16))/.148;}
+function slideView(w,h,elapsed,lane=0){
+// Aim from behind the seated rider toward their line around the bend.
+const heelDepth=13,seatDepth=10;
+const pos=elapsed*.013-heelDepth,end=SLIDE_TIME*.013,f=h*.72;
 const bend=z=>8*Math.sin(z*.094)+3*Math.sin(z*.16);
-const slope=.752*Math.cos(pos*.094)+.48*Math.cos(pos*.16);
+const slope=(bend(pos+seatDepth)-bend(pos))/seatDepth;
 const base=bend(pos),horizon=h*.34;
+const eyeRise=2.65*(1-Math.sqrt(1-lane*lane));
 // Follow the rider up the rising floor. Pitching the camera along the
 // local incline keeps the approaching lip visible throughout the climb.
 const rampStart=end-22;
 const rise=z=>9*(Math.max(0,z-rampStart)/22)**2;
 const rampSlope=18*Math.max(0,pos-rampStart)/(22*22);
-function floorPoint(d,side){
-const z=pos+d,scale=f/d;
+function surface(d,side){
+const z=pos+d;
 const center=(bend(z)-base-d*slope)*.76;
 const lift=rise(z)-rise(pos)-d*rampSlope;
 const flare=1+.28*Math.max(0,z-rampStart)/22;
 const bottom=Math.sqrt(Math.max(0,1-side*side));
-return [w*.5+(center+side*3.55*flare)*scale,horizon+(1+bottom*2.65+d*.075-lift+side*Math.sin(z*.09)*.48)*scale];
+return [center+side*3.55*flare-lane*2.7,2.7+eyeRise+bottom*2.65+d*.075-lift+side*Math.sin(z*.09)*.48,d];
 }
-const curvature=-.071*Math.sin(pos*.094)-.077*Math.sin(pos*.16);
-return {pos,end,floorPoint,bank:curvature/.148};
+function project([x,y,d]){
+return [w*.5+x*f/d,horizon+y*f/d];
+}
+function floorPoint(d,side){
+return project(surface(d,side));
+}
+return {pos,end,floorPoint,surface,project,f,heelDepth,bank:slideBank(pos+heelDepth)};
 }
 function drawFlume(view,elapsed){
 const {pos,end,floorPoint}=view;
@@ -269,50 +292,62 @@ if(Math.sin(z*2+i+elapsed*.002)>.2)yachtLine([previous[i],next[i]],'#c4fff2aa',M
 previous=next;
 }
 }
-function drawSlideLegs(w,h,elapsed,view){
-const width=Math.min(h/300,w/245);
-for(const side of [-1,1]){
-// Pin hips and heels to two cross-sections of the very same wet surface
-// used to draw the flume. Both endpoints follow its curvature and ramp.
-const lane=side*.155-view.bank*.48;
-const [hipX,hipY]=view.floorPoint(4.25,lane);
-const [heelX,heelY]=view.floorPoint(7.2,lane);
-ctx.save();
-ctx.transform(side*width,0,(hipX-heelX)/70,(hipY-heelY)/70,hipX,hipY);
-characterEllipse(0,-69,8,6,'#28757880');
-// One silhouette runs from thigh to knee, through the calf and narrow ankle
-// to the instep. Feet are farther from the camera than the bent knees.
-const skin=ctx.createLinearGradient(-13,0,13,0);
-for(const [at,color] of [[0,'#975e4b'],[.22,'#c98665'],[.52,'#e8af83'],[.76,'#e0a17b'],[1,'#ac7059']])skin.addColorStop(at,color);
-ctx.fillStyle=skin;ctx.beginPath();ctx.moveTo(-17,5);
-ctx.bezierCurveTo(-16,-8,-12,-23,-12,-31);
-ctx.bezierCurveTo(-12,-38,-9,-48,-7,-56);
-ctx.quadraticCurveTo(-4,-67,-5,-75);
-ctx.quadraticCurveTo(-6,-85,-2,-89);
-ctx.quadraticCurveTo(6,-90,8,-83);
-ctx.bezierCurveTo(8,-77,4,-71,5,-61);
-ctx.bezierCurveTo(6,-53,11,-47,10,-37);
-ctx.quadraticCurveTo(10,-30,13,-22);ctx.lineTo(20,5);ctx.closePath();ctx.fill();
-for(let i=0;i<5;i++){
-const r=2.2-i*.23,x=-4.9+i*2.55,y=-89+i*.45+i*i*.19;
-characterEllipse(x,y,r,r*.84,'#d99a75');
-characterEllipse(x-.25,y-r*.27,r*.69,r*.39,'#f2c6a5');
+function drawSlideRider(view,s){
+const {surface,project,heelDepth}=view,colors=characterColors(),skin='#dfaa83';
+// Build a seated skeleton in the plane of the water. The whole body follows
+// the flume's heading, pitch and roll before any joint is projected to screen.
+const heel=surface(heelDepth,s.lane);
+const unit=v=>v.map(n=>n/Math.hypot(...v));
+const direction=(a,b)=>unit(a.map((n,i)=>n-b[i]));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const forward=direction(heel,surface(heelDepth-1.5,s.lane));
+const across=direction(surface(heelDepth,s.lane+.01),heel);
+const up=unit(cross(across,forward)),right=cross(forward,up);
+const bone=.078,size=view.f*bone/(heelDepth-1.5);
+function joint(x,height,z){
+return project(heel.map((v,i)=>v+bone*(x*right[i]+height*up[i]+z*forward[i])));
 }
-for(const toe of [-3,1,4])characterLimb([[toe,-85],[toe*.55,-78],[0,-71]],'#ffe4bd77',.72);
-characterLimb([[-3,-68],[-2,-62],[-4,-53]],'#ffe1ba70',1.2);
-characterEllipse(-1,-30,6.7,4.6,'#efb98b77');
-characterLimb([[-6,-25],[-1,-23],[4,-24]],'#a4675255',.85);
-polygon([[-24,45],[-15,-9],[15,-12],[29,45]],'#385569');
-yachtLine([[-15,-9],[0,-10],[15,-12]],characterColors().accent,1.8);
-drawSlideContactWater(elapsed,side,view.bank);
+function limb(points,color,width){characterLimb(points,color,width*size);}
+const brace=-s.lane*view.bank;
+const kneeAngle=.38+.09*brace;
+// Femur and shin meet at a raised knee. Both ankles stay beside the
+// heel contact patch while the pelvis moves with the amount of knee flexion.
+const hipZ=-19*Math.cos(kneeAngle),kneeHeight=1.3+9.5*Math.sin(kneeAngle);
+for(const side of [-1,1]){
+const x=side*3,hip=joint(x,1.3,hipZ),knee=joint(x,kneeHeight,hipZ/2);
+const ankle=joint(x,1.3,0),toe=joint(x,1.9,2.7);
+limb([ankle,toe],skin,2.5);
+limb([knee,ankle],skin,2.3);
+limb([hip,knee],'#385569',3.8);
+ctx.save();ctx.translate(...joint(x,.3,0));ctx.scale(side*size*.22,size*.22);ctx.translate(0,73);
+drawSlideContactWater(s.progress,side,view.bank,s.speed);
 ctx.restore();
 }
+// Recline from the hips and counterlean slightly from the waist. The arms
+// share the shoulder frame, with elbows low and hands reaching forward.
+const lean=s.lane*.18,recline=.32+.05*brace;
+function back(x,height,z=0){
+const chestHeight=height*Math.cos(recline);
+return joint(x*Math.cos(lean)+chestHeight*Math.sin(lean),
+  2.2+chestHeight*Math.cos(lean)-x*Math.sin(lean),hipZ-height*Math.sin(recline)+z);
+}
+limb([joint(-2.8,1.5,hipZ),joint(2.8,1.5,hipZ)],'#385569',3.7);
+for(const side of [-1,1]){
+const shoulder=back(side*3.6,8),elbow=back(side*6,4,1),hand=back(side*6.6,3.8,5.4);
+limb([elbow,hand],skin,2.2);limb([shoulder,elbow],colors.shirt,3);
+}
+polygon([back(-4.3,8),back(0,9),back(4.3,8),back(3.5,0),back(-3.5,0)],colors.shirt);
+limb([back(-3.3,.7),back(3.3,.7)],colors.accent,1);
+const neck=back(0,9),head=back(0,13);
+ctx.save();ctx.translate(...head);ctx.rotate(Math.atan2(head[0]-neck[0],neck[1]-head[1])*.75);
+ctx.scale(size,size);characterHead(0,0,colors.hair,skin,'up',currentProfile().character==='girl');
+ctx.restore();
 }
 
 // The heel parts the stream. A shallow sheet overlaps the submerged ankle
 // and splits into two curling wakes running back along the calf.
-function drawSlideContactWater(elapsed,side,bank){
-const clock=elapsed*.001,load=.65-side*bank*.35;
+function drawSlideContactWater(elapsed,side,bank,speed){
+const clock=elapsed*.001,boost=speed-1,load=(.65-side*bank*.35)*(1+boost*3);
 const wash=Math.sin(clock*10+side)*1.4;
 ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
 for(const edge of [-1,1]){
@@ -324,13 +359,13 @@ ctx.bezierCurveTo(edge*13,-64,edge*15,-78,edge*6,-78+wash);
 ctx.closePath();ctx.fillStyle='#85dbd1aa';ctx.fill();
 for(let i=0;i<12;i++){
 const t=(clock*1.7+i*.618)%1;
-const spread=7+16*t*t+Math.sin(t*14+i)*2.1;
+const spread=7+(16+boost*30)*t*t+Math.sin(t*14+i)*2.1;
 const x=edge*spread,y=-76+61*t;
 ctx.globalAlpha=(1-t)*.86;
 yachtLine([[x,y],[x+edge*1.3,y+2.7+t*3]],'#effff5',1.1);
 }
 ctx.globalAlpha=1;
-for(let i=0;i<10;i++){
+for(let i=0;i<10+boost*24;i++){
 const t=(clock*(1.9+(i%3)*.16)+i*.413)%1;
 const x=edge*(5+t*(7+(i%4)*2)*load);
 const y=-73+t*(10+i%5)-4*t*(1-t)*(5+i%7)*load;
@@ -343,7 +378,7 @@ ctx.beginPath();ctx.moveTo(-6,-72+wash);ctx.quadraticCurveTo(0,-68+wash,6,-72+wa
 ctx.strokeStyle='#c6f5eaea';ctx.lineWidth=1.4;ctx.stroke();ctx.restore();
 }
 
-function drawYachtTrickRider(w,h,s,u,immersion=0){
+function drawYachtTrickRider(w,h,s,u,immersion=0,recovery=0){
 let pitch=0,yaw=0,tuck=0;
 for(const motion of s.rotations){
 const t=Math.max(0,Math.min(1,(s.airClock-motion.start)/(motion.end-motion.start)));
@@ -354,38 +389,63 @@ if(motion.key==='arrowleft')yaw-=angle;
 if(motion.key==='arrowright')yaw+=angle;
 tuck+=Math.sin(t*Math.PI);
 }
-const flop=s.jumped?0:Math.min(1,u*1.55);
-const flail=s.jumped?0:Math.sin(u*Math.PI*10)*Math.sin(u*Math.PI);
-pitch+=flop*1.43;yaw+=flop*.85;
+const smooth=t=>t*t*(3-2*t);
+const release=smooth(Math.min(1,u/.36)),seated=1-release;
+const flop=s.jumped?0:smooth(Math.min(1,u/.76))*(1-recovery);
+// The hips leave the lip first. Unfold the seated legs and carry the bank
+// into the flight, then rotate the entire skeleton around the pelvis.
+pitch+=flop*Math.PI/2-seated*.32;
+yaw+=flop*.80;
+const roll=s.lane*seated*.48;
 const arc=4*u*(1-u),ground=h*(.74+.06*u+.09*arc);
 const scale=Math.min(h/130,w/110)*(1-.17*u);
+const lift=h*(((s.jumped?.46:.37)+(s.speed-1)*.23)*arc+.10*(1-u));
 ctx.save();
-characterEllipse(w*.5,ground,scale*(9-4*arc),scale*(2.4-arc),'#246f7955');
-const lift=h*((s.jumped?.54:.47)*arc+.10*(1-u));
-ctx.translate(w*.5,ground-(15-13*flop)*scale-lift+immersion*scale);ctx.scale(scale,scale);
+if(immersion===0)characterEllipse(w*.5,ground,scale*(9-4*arc),scale*(2.4-arc),'#246f7955');
+const entry=slideView(w,h,SLIDE_TIME,s.lane);
+const [entryX,entryY]=entry.floorPoint(entry.heelDepth-1.4,s.lane);
+const hipX=w*.5+(entryX-w*.5)*seated;
+const standingHeight=16*(1-flop)+1.5*flop;
+const hipY=ground-standingHeight*scale-lift+immersion*scale;
+ctx.translate(hipX,hipY+seated*(entryY-h*.64+16*scale));ctx.scale(scale,scale);
 const cp=Math.cos(pitch),sp=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw);
-function project(x,y,z){
+function project([x,y,z]){
 const py=y*cp-z*sp,pz=y*sp+z*cp;
-const depth=pz*cy-x*sy;
-return {x:x*cy+pz*sy,y:py+depth*.16,z:depth};
+const depth=pz*cy-x*sy,px=x*cy+pz*sy;
+return {x:px*Math.cos(roll)-py*Math.sin(roll),y:py*Math.cos(roll)+px*Math.sin(roll)+depth*.38,z:depth};
 }
 const pieces=[],colors=characterColors(),skin='#dfaa83';
-function limb(a,b,width,color){
+function limb(start,end,width,color){
+const a=project(start),b=project(end);
 pieces.push({z:(a.z+b.z)/2,draw(){characterLimb([[a.x,a.y],[b.x,b.y]],color,width);}});
 }
-const hip=project(0,3,0),chest=project(0,-4,0);
-limb(hip,chest,8,colors.shirt);
-for(const side of [-1,1]){
-const shoulder=project(side*3.2,-5,0),elbow=project(side*(8-tuck*3),-2+side*flail*6,-.5+flail*3),hand=project(side*(12-tuck*7),-3+tuck*4+side*flail*11,-2-tuck*3-side*flail*7);
-limb(shoulder,elbow,2.8,colors.shirt);limb(elbow,hand,2,skin);
-const thigh=project(side*2.5,3,0),knee=project(side*3.6,9-tuck*8,-3-tuck*4),ankle=project(side*(4+3*flop),14-tuck*8+side*flail*3,1+side*flail*6);
-limb(thigh,knee,3.7,'#385569');limb(knee,ankle,2.5,skin);limb(ankle,project(side*4.2,15-tuck*8,-1.4),2,skin);
+// Angles are relative to the parent segment. Positive hip flexion brings
+// the knee forward and knee flexion folds the heel back toward the seat.
+function legEnd([x,y,z],length,angle,splay){
+return [x+length*Math.cos(angle)*Math.sin(splay),y+length*Math.cos(angle)*Math.cos(splay),z-length*Math.sin(angle)];
 }
-const head=project(0,-10,0),top=project(0,-12,0);
+limb([0,-1,0],[0,-8,0],8,colors.shirt);
+limb([-2.6,0,0],[2.6,0,0],3.6,'#385569');
+for(const side of [-1,1]){
+const hip=[side*2.6,0,0],flex=seated*1.63+tuck*1.70+.10;
+const shinAngle=flex-(.20+seated*.74+tuck*1.92+flop*.50);
+const spread=side*(.06+.19*flop);
+const knee=legEnd(hip,7.4,flex,spread),ankle=legEnd(knee,7.2,shinAngle,spread);
+const toe=legEnd(ankle,2.7,shinAngle+1.18,spread);
+limb(hip,knee,3.8,'#385569');limb(knee,ankle,2.45,skin);limb(ankle,toe,2.1,skin);
+// Lift the upper arms from the shoulders and bend the forearms forward.
+const reach=.52+flop*.89-tuck*.28,elbowBend=.52+seated*.58+tuck*.95;
+const shoulder=[side*3.6,-8,0];
+const elbow=[shoulder[0]+side*4.8*Math.sin(reach),shoulder[1]+4.8*Math.cos(reach),0];
+const hand=[elbow[0]+side*4.5*Math.sin(reach)*Math.cos(elbowBend),elbow[1]+4.5*Math.cos(reach)*Math.cos(elbowBend),-4.5*Math.sin(elbowBend)];
+limb(shoulder,elbow,3,colors.shirt);limb(elbow,hand,2.1,skin);
+}
+const head=project([0,-13,0]),neck=project([0,-9,0]);
 pieces.push({z:head.z,draw(){
 ctx.save();ctx.translate(head.x,head.y);
-ctx.rotate(Math.atan2(top.x-head.x,head.y-top.y));
-const face=cp*cy>.45?'up':cp*cy<-.45?'down':sy>0?'left':'right';
+ctx.rotate(Math.atan2(head.x-neck.x,neck.y-head.y));
+const facing=cp*cy+.38*sp;
+const face=facing>.35?'up':facing<-.35?'down':sy>0?'left':'right';
 characterHead(0,0,colors.hair,skin,face,currentProfile().character==='girl');ctx.restore();
 }});
 // Far limbs pass behind the torso. Turning through 180 degrees exposes
@@ -396,26 +456,15 @@ pieces.sort((a,b)=>a.z-b.z).forEach(piece=>piece.draw());ctx.restore();
 function drawYachtLanding(w,h,s){
 const t=s.phase==='score'?1:Math.min(1,s.elapsed/YACHT_SPLASH_TIME);
 const water=h*.80,size=Math.min(h/130,w/110)*.83;
-if(!s.jumped&&t<.4){
-ctx.save();ctx.beginPath();ctx.rect(0,0,w,water);ctx.clip();drawYachtTrickRider(w,h,s,1,Math.min(1,t/.2)*26);ctx.restore();
-}
-ctx.save();ctx.translate(w*.5,water);ctx.scale(size,size);
-// The feet contact the surface first. The waterline occludes the body as
-// momentum takes it underwater, then the explorer bobs back to the surface.
-const plunge=Math.min(1,t/.21),resurface=Math.min(1,Math.max(0,(t-.40)/.43));
-const immersion=35*(1-(1-plunge)**2)-15*resurface*resurface*(3-2*resurface);
-if(s.jumped||t>=.4){
-ctx.save();ctx.beginPath();ctx.rect(-24,-50,48,50);ctx.clip();
-ctx.translate(0,immersion-15);
-characterLimb([[0,-4],[0,3]],characterColors().shirt,8);
-for(const side of [-1,1]){
-characterLimb([[side*3,-5],[side*8,-2],[side*12,-3]],'#dfaa83',2.2);
-characterLimb([[side*2.5,3],[side*3.6,9]],'#385569',3.7);
-characterLimb([[side*3.6,9],[side*4,15]],'#dfaa83',2.5);
-}
-characterHead(0,-10,characterColors().hair,'#dfaa83','up',currentProfile().character==='girl');
+// Use the final flight pose through impact. Straighten underwater before
+// the head breaks the surface, so neither landing swaps to a different body.
+const plunge=Math.min(1,t/.21),rise=Math.min(1,Math.max(0,(t-.40)/.43));
+const recovery=Math.min(1,Math.max(0,(t-.21)/.19));
+const immersion=39*(1-(1-plunge)**2)-18*rise*rise*(3-2*rise);
+ctx.save();ctx.beginPath();ctx.rect(0,0,w,water);ctx.clip();
+drawYachtTrickRider(w,h,s,1,immersion,recovery*recovery*(3-2*recovery));
 ctx.restore();
-}
+ctx.save();ctx.translate(w*.5,water);ctx.scale(size,size);
 if(t<1){
 if(!s.jumped)ctx.scale(1.55,.85);
 drawWaterSplash(0,0,t*.7,2.9);
@@ -437,7 +486,7 @@ function drawYachtSlide(){
 const s=yachtSession,w=WORLD.viewWidth,h=WORLD.viewHeight;
 const air=s.phase==='air',slide=s.phase==='slide',u=air?Math.min(1,s.elapsed/AIR_TIME):0;
 ctx.save();slideLandscape(w,h,h*(slide?.34:.32+.09*4*u*(1-u)),s.clock,slide?Math.sin(s.elapsed*.0012)*w*.08:0);
-if(slide){const view=slideView(w,h,s.elapsed);drawFlume(view,s.elapsed);drawSlideLegs(w,h,s.elapsed,view);}
+if(slide){const view=slideView(w,h,s.progress,s.lane);drawFlume(view,s.progress);drawSlideRider(view,s);}
 if(air)drawYachtTrickRider(w,h,s,u);
 if(s.phase==='splash'||s.phase==='score')drawYachtLanding(w,h,s);
 ctx.restore();

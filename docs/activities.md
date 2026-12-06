@@ -64,7 +64,7 @@ Impacts call `crashWindsurfer()` instead of simply setting speed to zero. The bo
 stops at the last clear hull position; the rider releases both hands and pitches forward
 with their incoming horizontal velocity. `advanceWindsurferCrash()` applies gravity,
 water/ground drag and a splash for water contact. The rider then pauses to collect
-themselves and waits beside the board. The rig collapses separately while the articulated rider leaves the board.
+ themselves. A water landing then enters a normal steerable swim state while the board stays in place; arrows/WASD move the swimmer, E starts recovery, and X returns to the dock. The rig collapses separately while the articulated rider leaves the board.
 `windsurferFlightClear()` permits high jumps over low obstacles, checks timber below
 10 units and boats below 24, and restores full hull checks near the surface. Touchdown
 also checks the complete hull before accepting a landing. A blocked low flight or
@@ -222,7 +222,7 @@ IDs, crystal rewards, or solved progress. Science references are linked inside t
 
 `dist/rocket.js` loads before `surfing.js` and `app.js`, sharing the classic-script game bindings.
 `rocketSession`, `advanceRocket()`, `rocketKey()`, `drawRocketGame()`, and `drawRocketWorld()` own
-flight, input, and rendering. Boarding animates a ladder climb before the captain’s cockpit opens
+flight, input, and rendering. During boarding, the explorer alternates handholds and footholds on the ladder, then steps across the gantry toward the cabin before the captain’s cockpit opens
 onto blue sky and occasional birds. Hold Space / Hold to launch for 10 uninterrupted seconds.
 Fuel is consumed at ignition; climbing down before ignition costs none. The sky darkens, stars
 appear, and the cabin jitters. Releasing thrust during ascent starts a fall, safely evacuates the
@@ -257,7 +257,7 @@ Press E to buy it and board, or to reboard with an existing pass. The captain cr
 sheltered loop automatically. W selects Waterslides and X returns to the dock. The same
 actions have onscreen buttons. Twin waterjets leave a turbulent trail that follows the turn. Cruising costs no energy.
 
-The ten-second flume shows the explorer’s legs in first person with toes pointing forward and heels resting in the stream. The rider slides up the outside wall in bends and crosses back through the center as the turn reverses. Water parts around each ankle and sprays higher on the outside of a bend as the rider approaches the flared launch ramp. At takeoff the camera cuts behind the explorer and holds the horizon steady through a higher arc with about three seconds of airtime. A timed Space jump reaches the highest point. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
+A raised chase camera follows just behind the seated explorer, keeping the rider and upcoming turns in view. The rider sits feet-first with bent knees and leans from the hips as the flume banks. The flume takes 20 seconds at cruising speed. Hold the left or right arrow, A/D, or the onscreen arrows to steer. Release to drift back toward the middle. Banking high on the outside wall of a bend builds speed, widening the wake and throwing more spray off the rider’s feet and calves. A faster exit sends the rider higher, with extra height for a timed Space jump. At the lip the rider unfolds from the seated pose. Spins and flips tuck at the hips and knees. A missed jump pitches the rider chest-first with arms spread, and that pose continues into the splash. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
 up to three arrow presses in the air. Left and right spin, up and down flip. Consecutive
 identical inputs count once. An early, late, or missed press sends the rider flailing into a bellyflop with a wider splash and locks out tricks for that run. Judges give two landing points, two for jumping, one per trick,
 and one per distinct trick, up to ten. Each point earns two crystals. X on the scorecard

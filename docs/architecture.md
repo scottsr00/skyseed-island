@@ -7,7 +7,7 @@
 | `dist/index.html` | Static page, canvas, HUD, panels, dialogs, touch controls; script order |
 | `dist/style.css` | Layout, responsive UI, controls, CSS collection artwork |
 | `dist/app.js` | Shared state, persistence, curriculum, world, most activities, input, Canvas rendering |
-| `dist/yacht.js` | Carnival Yacht cruise, waterslide controls, judging and first-person rendering |
+| `dist/yacht.js` | Carnival Yacht cruise, waterslide controls, judging and chase-camera rendering |
 | `dist/rocket.js` | Space Museum questions, rocket launch, Star Patrol, cockpit exploration, recovery and rendering |
 | `dist/surfing.js` | Surf rental/session, coastal waves, surfing physics and rendering |
 | `tests/game.test.cjs` | Node test suite and VM/DOM substitute |
