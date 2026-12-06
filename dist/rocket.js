@@ -2,7 +2,9 @@
 // Loaded before app.js, like surfing.js. All live game bindings are resolved on use.
 const ROCKET_BASE={x:2935,y:244},SPACE_MUSEUM={x:2850,y:230},ROCKET_SAFE={x:2920,y:267};
 const ROCKET_PRICE=250,ROCKET_LAUNCH_MS=10000;
-let rocketSession=null,rocketRepair=null,rocketSplash=null,museumQuestion=null,museumAnswered=false,rocketRecovery=false;
+const ROCKET_FIRE_COUNTDOWN_MS=3000,ROCKET_FIRE_ASCENT_MS=3000;
+const ROCKET_BODY=[[-23,0],[-12,-21],[-12,-49],[0,-76],[12,-49],[12,-21],[23,0],[7,0],[7,3],[-7,3],[-7,0]];
+let rocketSession=null,rocketRepair=null,rocketSplash=null,rocketFireLaunchElapsed=null,museumQuestion=null,museumAnswered=false,rocketRecovery=false;
 // Correct choice is first in the authored data; the museum rotates its displayed position.
 // Background references: https://science.nasa.gov/solar-system/planets/
 // https://science.nasa.gov/sun/facts/ and https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/rocket-thrust/
@@ -85,6 +87,7 @@ function nextSpaceQuestion(){if(!museumAnswered)return;museumQuestion=state.spac
 function useRocket(){
 if(nearSpaceSite()!==107)return;
 if(rocketRepair){toast('The crew is rebuilding your rocket. Watch them work!');return;}
+if(rocketFireLaunchElapsed!==null)return;
 if(!rocketAccess()){
 if(state.crystals<ROCKET_PRICE){toast('Permanent rocket ticket: 250 crystals. Earn fuel at the nearby Space Museum.');return;}
 state.crystals-=ROCKET_PRICE;currentProfile().rocketPass=true;update();toast('Permanent rocket ticket purchased! Answer museum questions to earn launch fuel.');return;
@@ -104,7 +107,7 @@ rocketSession.patrolDeparture=['patrol','checkpoint'].includes(rocketSession.pha
 rocketPhase('return');toast(rocketSession.patrol ? patrolResult(rocketSession.patrol) : 'Return to island commanded. Autopilot is pointing us toward Earth.');
 }
 function resetRocket(clearEffects=true){
-rocketSession=null;rocketRecovery=false;setRocketUI(false);if(clearEffects){rocketRepair=null;rocketSplash=null;}
+rocketSession=null;rocketRecovery=false;setRocketUI(false);if(clearEffects){rocketRepair=null;rocketSplash=null;rocketFireLaunchElapsed=null;}
 museumQuestion=null;museumAnswered=false;
 if($('#spaceMuseum').open)$('#spaceMuseum').close();
 $('#rocketControls').hidden=true;keys.delete(' ');
@@ -127,10 +130,24 @@ state.boatIsland='moonstone';resetSwimMotion();
 beginWaterEntry({x:rocketSplash.x+27,y:rocketSplash.y+8},'backflip');
 $('#rocketControls').hidden=true;save();updateWaterControls();toast('Splashdown! Hatch open. Swim back to Moonstone Island or your boat.');
 }
+function checkRocketDragonFireHit(){
+if(rocketSession||rocketRepair||rocketFireLaunchElapsed!==null)return;
+const {x,y}=ROCKET_BASE;
+if(dragonFireHits((px,py)=>Math.abs(px-x)<=23&&py>=y-76&&py<=y+3&&inside(px-x,py-y,ROCKET_BODY)))rocketFireLaunchElapsed=0;
+}
 function advanceRocket(dt){
 if(dt<=0||document.querySelector('dialog[open]'))return;
 if(rocketSplash){rocketSplash.elapsed+=dt;if(rocketSplash.elapsed>12000)rocketSplash=null;}
-if(rocketRepair){rocketRepair.elapsed+=dt;if(rocketRepair.blast)rocketRepair.blast.elapsed+=dt;if(rocketRepair.elapsed>=22000){rocketRepair=null;toast('Rocket rebuilt! Your permanent ticket is still valid.');}}
+if(rocketRepair){rocketRepair.elapsed+=dt;if(rocketRepair.blast)rocketRepair.blast.elapsed+=dt;if(rocketRepair.elapsed>=22000){const announce=!rocketRepair.uncrewed;rocketRepair=null;if(announce)toast('Rocket rebuilt! Your permanent ticket is still valid.');}}
+if(rocketFireLaunchElapsed!==null){
+rocketFireLaunchElapsed+=dt;
+const duration=ROCKET_FIRE_COUNTDOWN_MS+ROCKET_FIRE_ASCENT_MS;
+if(rocketFireLaunchElapsed>=duration){
+const elapsed=10000+rocketFireLaunchElapsed-duration;
+if(elapsed<22000)rocketRepair={elapsed,blast:null,uncrewed:true};
+rocketFireLaunchElapsed=null;
+}
+}
 if(rocketRecovery&&!swimming&&!shoreClimb)rocketRecovery=false;
 const s=rocketSession;if(!s)return;s.elapsed+=dt;s.clock+=dt;
 if(s.phase==='boarding'){if(s.elapsed>=2200)rocketPhase('ready');}
@@ -187,15 +204,107 @@ $('#spaceMuseumClose').onclick=()=>{$('#spaceMuseum').close();keys.clear();canva
 const b=$('#rocketLaunch');b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(' ');};b.onpointerup=b.onpointercancel=()=>keys.delete(' ');
 $('#rocketReturn').onclick=()=>{returnRocket();canvas.focus({preventScroll:true});};
 }
-function rocketArt(x,y,scale=1,build=1){
+function drawRocketFin(fin){
+const {side,depth,color}=fin;
+const edge=.9*Math.abs(depth);
+polygon([[11*side-edge,-21],[23*side-edge,0],[23*side+edge,0],[9*side+edge,-4],[11*side+edge,-21]],color);
+}
+function rocketArt(x,y,scale=1,build=1,turn=0){
+const fins=[[-Math.PI/2,'#db7155'],[Math.PI/2,'#c75843'],[Math.PI,'#db7155']]
+.map(([angle,color])=>({depth:Math.cos(turn+angle),side:Math.sin(turn+angle),color}))
+.sort((a,b)=>a.depth-b.depth);
 ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-rect(-23,0,46,8,'#3f5365');rect(-28,7,56,4,'#aab4bd');
-ctx.save();ctx.beginPath();ctx.rect(-35,-92*build,70,92*build+1);ctx.clip();
+ctx.save();ctx.beginPath();ctx.rect(-35,-92*build,70,92*build+3);ctx.clip();
+// Draw the opaque hull between the far and near fins.
+for(const fin of fins)if(fin.depth<=0)drawRocketFin(fin);
+ctx.globalAlpha=1;
 polygon([[-12,0],[-12,-49],[0,-76],[12,-49],[12,0]],'#e6e8df');
 polygon([[0,-76],[12,-49],[-12,-49]],'#dc7355');rect(5,-48,7,44,'#a9bec7');
-polygon([[-12,-21],[-23,0],[-9,-4]],'#db7155');polygon([[12,-21],[23,0],[9,-4]],'#db7155');
-ellipse(0,-39,7,8,'#344b60');ellipse(0,-40,4.5,5.5,'#8cd7dd');rect(-9,-14,18,6,'#dc7355');rect(-7,-2,14,5,'#243747');
+// Rotate the window and panels with the cylindrical surface, clipped to the hull.
+ctx.save();ctx.beginPath();ctx.rect(-12,-49,24,49);ctx.clip();
+const front=Math.cos(turn),surfaceX=12*Math.sin(turn);
+if(front>0){
+ctx.translate(surfaceX,0);ctx.scale(front,1);
+ellipse(0,-39,7,8,'#344b60');ellipse(0,-40,4.5,5.5,'#8cd7dd');
+rect(-9,-14,18,6,'#dc7355');
+}else{
+ctx.translate(-surfaceX,0);ctx.scale(-front,1);
+rect(-1,-48,2,33,'#879da8');rect(-6,-36,12,13,'#4c6375');
+for(const ventY of [-34,-30,-26])rect(-4,ventY,8,1,'#b7ced0');
+rect(-6,-14,12,6,'#b95242');
+}
+ctx.restore();
+for(const fin of fins)if(fin.depth>0)drawRocketFin(fin);
+rect(-7,-2,14,5,'#243747');
 ctx.restore();ctx.restore();
+}
+function rocketFireHeight(elapsed){
+const ascent=Math.max(0,(elapsed-ROCKET_FIRE_COUNTDOWN_MS)/ROCKET_FIRE_ASCENT_MS);
+return 285*ascent*ascent;
+}
+function drawRocketFireSmoke(x,y,elapsed){
+const lifetime=1650,interval=65;
+const first=Math.max(0,Math.ceil((elapsed-lifetime)/interval)*interval);
+const last=Math.min(elapsed,ROCKET_FIRE_COUNTDOWN_MS+ROCKET_FIRE_ASCENT_MS);
+ctx.save();
+for(let emitted=first;emitted<=last;emitted+=interval){
+const age=(elapsed-emitted)/lifetime,height=rocketFireHeight(emitted);
+const drift=Math.sin(emitted*.029)*(.35+.65*age);
+const cx=x+drift*(10+age*(height<20?82:48));
+const cy=Math.min(y+16,y-height+8+age*42)-age*9;
+const radius=5+age*20;
+ctx.globalAlpha=(1-age)*.72;
+ellipse(cx,cy+radius*.22,radius,radius*.62,'#8c91a2');
+ellipse(cx-radius*.3,cy-radius*.15,radius*.82,radius*.62,'#c3c2c6');
+ellipse(cx+radius*.34,cy-radius*.4,radius*.74,radius*.63,'#eae5dc');
+ellipse(cx,cy-radius*.7,radius*.55,radius*.38,'#f8f1df');
+}
+ctx.restore();
+}
+function drawRocketPadBlast(x,y,elapsed,strength){
+const flash=Math.max(0,1-elapsed/440);
+const fireball=[[0,'#fff9db'],[.2,'#ffe08a'],[.48,'#ff9e3e'],[.74,'#e4501ab0'],[1,'#b9360d00']];
+ctx.save();
+if(flash>0){
+const spread=1-flash;
+ctx.globalAlpha=flash*strength;
+ctx.strokeStyle='#fff1c3';ctx.lineWidth=1.4;
+ctx.beginPath();ctx.ellipse(x,y+7,14+spread*62,4+spread*13,0,0,Math.PI*2);ctx.stroke();
+boatBlastGlow(x,y+3,27+spread*18,15+spread*9,fireball);
+}
+// Fresh hot lobes push older ones sideways and up around the base of the booster.
+for(let i=0;i<14;i++){
+const delay=Math.floor(i/2)*70;
+if(elapsed<delay)continue;
+const age=((elapsed-delay)%500)/500;
+const direction=i%2?1:-1;
+const reach=7+age*(30+i%5*5);
+const cy=y+6-age*(5+i%3*10);
+const radius=7+age*12;
+ctx.globalAlpha=Math.sin(age*Math.PI)*strength;
+boatBlastGlow(x+direction*reach,cy,radius,radius*.8,fireball);
+}
+ctx.globalAlpha=strength;
+boatBlastGlow(x,y+5,18+Math.sin(elapsed*.035)*2,11,fireball);
+ctx.restore();
+}
+function drawRocketFireLaunch(x,y,elapsed){
+const height=rocketFireHeight(elapsed),rocketY=y-height;
+const plume=returnEase(height,0,16);
+drawRocketFireSmoke(x,y,elapsed);
+if(plume<1)drawRocketPadBlast(x,y,elapsed,1-plume);
+if(plume>0){
+ctx.save();ctx.translate(x,rocketY+2);ctx.rotate(Math.PI/2);ctx.scale(1,1.65);
+const flameLength=18+19*plume+Math.min(1,height/100)*29+Math.sin(elapsed*.035)*5;
+drawDragonFlame(elapsed,plume,flameLength,Math.PI/2);
+drawDragonFlame(elapsed+95,.85*plume,flameLength*.68,Math.PI/2);
+ctx.restore();
+}
+rocketArt(x,rocketY,1,1,Math.PI*returnEase(height,0,98));
+const count=Math.ceil((ROCKET_FIRE_COUNTDOWN_MS-elapsed)/1000);
+const labelY=count>0?y-89:y+31;
+rect(x-36,labelY-11,72,15,'#243747');
+cockpitText(count>0?`LAUNCH IN ${count}`:'LIFTOFF!',x,labelY,9,'#fff1c5');
 }
 function drawBoardingClimb(x,y,elapsed){
   const stride=Math.min(9,Math.max(0,(elapsed-100)/185));
@@ -248,9 +357,12 @@ ctx.textAlign='center';ctx.font='bold 6px monospace';ctx.fillStyle='#fff1c5';ctx
 rect(x+21,y-79,6,86,'#637a88');for(let h=0;h<8;h++){rect(x+21,y-h*10,20,2,'#aac0c5');}
 rect(x-25,y+9,71,9,'#66757d');rect(x+26,y-45,14,2,'#d9cf9c');
 for(const dx of [28,37])rect(x+dx,y-45,2,62,'#dbcb9b');for(let h=0;h<10;h++)rect(x+28,y-42+h*6,11,1,'#dbcb9b');
+rect(x-23,y,46,8,'#3f5365');rect(x-28,y+7,56,4,'#aab4bd');
 const repair=rocketRepair,build=repair?Math.max(0,Math.min(1,(repair.elapsed-10000)/12000)):1;
-if(!repair||repair.elapsed>10000)rocketArt(x,y,1,build);
+if(rocketFireLaunchElapsed!==null)drawRocketFireLaunch(x,y,rocketFireLaunchElapsed);
+else if(!repair||repair.elapsed>10000)rocketArt(x,y,1,build);
 if(repair){
+if(repair.uncrewed)drawRocketFireSmoke(x,y,ROCKET_FIRE_COUNTDOWN_MS+ROCKET_FIRE_ASCENT_MS+repair.elapsed-10000);
 if(repair.blast&&repair.elapsed<10000){
 // Use the shared explosion artwork, with an independent rocket repair clock.
 drawBoatExplosions([repair.blast]);
@@ -263,7 +375,7 @@ rect(x+10,y-42,24,2,'#9aaeb2');
 for(const dx of [13,19,25])rect(x+dx,y-42,2,1,'#d9cf9c');
 drawBoardingClimb(x+33,y,rocketSession.elapsed);
 }
-if(!repair){ctx.font='6px monospace';ctx.fillStyle='#284b53';ctx.fillText('LAUNCH · 250 ◆ TICKET',x,y+27);}
+if(!repair&&rocketFireLaunchElapsed===null){ctx.font='6px monospace';ctx.fillStyle='#284b53';ctx.fillText('LAUNCH · 250 ◆ TICKET',x,y+27);}
 }
 // Clip in longitude before projecting. This keeps far-side islands behind the limb,
 // including the mainland polygon that stretches across the map's longitude seam.
@@ -702,6 +814,25 @@ function returnEase(time,start,end){
   const t=Math.max(0,Math.min(1,(time-start)/(end-start)));
   return t*t*(3-2*t);
 }
+function drawFlagshipBeam(ship,beam,aspect){
+  const muzzleY=ship.y+12*aspect;
+  const endY=300;
+  const reach=(endY-muzzleY)/(PATROL_FLIGHT_Y-muzzleY);
+  const endX=ship.x+(beam.x-ship.x)*reach;
+  const active=beam.time>=1;
+  const pulse=active?1+.07*Math.sin(beam.time*36):beam.time;
+  function ray(muzzleWidth,targetWidth,color){
+    const endWidth=muzzleWidth+(targetWidth-muzzleWidth)*reach;
+    polygon([[ship.x-muzzleWidth,muzzleY],[ship.x+muzzleWidth,muzzleY],
+      [endX+endWidth,endY],[endX-endWidth,endY]],color);
+  }
+  ray(3,13,active?'#51dfed50':'#64d6de20');
+  if(active)ray(2,7*pulse,'#56eceeaa');
+  ray(.7,active?3*pulse:1,active?'#e3ffff':'#84dfdf99');
+  const flare=active?5*pulse:1.5+2.5*pulse;
+  ellipse(ship.x,muzzleY,flare*1.7,flare*aspect,'#69effc70');
+  ellipse(ship.x,muzzleY,flare,.55*flare*aspect,'#efffff');
+}
 function drawPatrol(p,departureTime=null){
   const aspect=(WORLD.viewWidth/480)/(WORLD.viewHeight/300);
   function label(text,x,y,size,color){
@@ -723,9 +854,8 @@ function drawPatrol(p,departureTime=null){
   if(overlay>0){
     ctx.save();ctx.globalAlpha=overlay;
     if(p.beam){
-      const active=p.beam.time>=1;
-      rect(p.beam.x-12,65,24,185,active?'#69ffdcbb':'#70f1d624');
-      for(let y=70;y<248;y+=10)rect(p.beam.x-12,y,24,2,'#94f5db88');
+      const flagship=p.enemies.find(e=>e.boss);
+      if(flagship)drawFlagshipBeam(flagship,p.beam,aspect);
     }
     if(p.stage===2){
       // Paint the tails first so a crossing plume cannot cover another comet's head.

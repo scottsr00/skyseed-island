@@ -63,7 +63,7 @@ if(distance<65||distance>SURF_OUTER_BREAK+20||s.paddleTime<400){s.message='Paddl
 const caught=[0,1,2].find(i=>{
 const front=beachWaveProfile(player.x,i,surfClock,true).front;
 const lipX=front+Math.round((player.x-front)/600)*600;
-return Math.hypot(player.x-lipX,player.y-beachWaveSurfaceY(lipX,i,surfClock))<30;
+return islandSwellStrength(player.x,player.y)>.35&&islandSwellStrength(lipX,beachWaveSurfaceY(lipX,i,surfClock))>.35&&Math.hypot(player.x-lipX,player.y-beachWaveSurfaceY(lipX,i,surfClock))<30;
 });
 if(caught===undefined){s.message='Paddle close to the curling lip, then press Space to catch the wave.';updateSurfUI();return false;}
 if(Math.sin(s.paddleHeading??-Math.PI/2)<Math.SQRT1_2-1e-9){s.message='Turn the board back toward the beach (Down / S), then press Space to catch the wave.';updateSurfUI();return false;}
@@ -454,6 +454,7 @@ const progress=Math.max(0,(offset-25*scale)/(600-25*scale));
 if(progress>.85)return null;
 const taper=Math.pow(1-progress,.7),radius=1.3+Math.pow(1-progress,1.1)*12;
 const y=beachWaveSurfaceY(lipX,index,time)+beachShoreY(x)-beachShoreY(lipX);
+if(islandSwellStrength(x,y)<.35)return null;
 return {lipX,section,height,y,top:-14*scale*taper,bottom:(16*(1-progress)+5*progress+radius*.85)*scale};
 }
 function beachWaveSubmersion(x,y,time=state.surfRental?surfClock:frame*16.667,resurfaceExtension=0){
@@ -508,6 +509,63 @@ ctx.closePath();
 }
 ctx.clip('evenodd');
 }
+// Cache island crossings along the southbound swell in two-pixel strips.
+const islandSwellColumns=new Map();
+function islandSwellCrossings(x){
+const column=Math.floor(x/2)*2;
+if(islandSwellColumns.has(column))return islandSwellColumns.get(column);
+const sample=column+1,source=beachShoreY(sample)-SURF_SWELL_START;
+const crossings=[];
+for(let i=0;i<islandPolys.length;i++){
+if(allIslands[i].mainland)continue;
+const poly=islandPolys[i];
+let north=Infinity,south=-Infinity;
+for(let j=0;j<poly.length;j++){
+const a=poly[j],b=poly[(j+1)%poly.length];
+if((a[0]>sample)===(b[0]>sample))continue;
+const y=a[1]+(sample-a[0])*(b[1]-a[1])/(b[0]-a[0]);
+north=Math.min(north,y);south=Math.max(south,y);
+}
+if(south>=source)crossings.push({north,south});
+}
+islandSwellColumns.set(column,crossings);
+return crossings;
+}
+function islandSwellStrength(x,y){
+let strength=1;
+for(const {north,south} of islandSwellCrossings(x)){
+if(y<north)continue;
+if(y<=south)return 0;
+// Short crossings at the flanks refill first. Even in the deepest shelter,
+// the crest has space to reform before the last few pixels of beach wash.
+const reach=Math.max(1,Math.min((south-north)*.55,beachShoreY(x)-south-8));
+const t=Math.min(1,(y-south)/reach);
+strength=Math.min(strength,t*t*(3-2*t));
+}
+return strength;
+}
+function drawIslandShoreBreak(){
+const time=state.surfRental?surfClock:frame*16.667;
+const start=Math.floor(camera.x/2)*2,end=camera.x+WORLD.viewWidth;
+ctx.save();
+for(let x=start;x<end;x+=2){
+for(const {north:shore} of islandSwellCrossings(x)){
+if(shore<camera.y-16||shore>camera.y+WORLD.viewHeight+16)continue;
+for(let i=0;i<3;i++){
+const gap=shore-beachWaveSurfaceY(x,i,time);
+if(gap>16||gap< -36)continue;
+const impact=gap>0?1-gap/16:1+gap/36;
+const grain=surfFoamNoise(x+i*313),edge=shore-Math.max(0,gap)+impact*4;
+ctx.globalAlpha=impact*.65;
+rect(x,edge-3-impact*5,2,3+impact*5,'#a4dcd3');
+ctx.globalAlpha=impact*(.62+.38*grain);
+rect(x,edge-grain*3,2,1+impact*2,'#f0fff0');
+if(grain>.55)rect(x,edge-5-grain*5,2,1,'#d9f5e8');
+}
+}
+}
+ctx.restore();
+}
 function drawCoastalCrumble(time){
 for(let island=0;island<islandPolys.length;island++){
 const poly=islandPolys[island];
@@ -552,6 +610,8 @@ curve.push([x-value(1)*h*scale,y+value(0)*.62*scale]);
 return curve;
 };
 // Keep the rounded hollow, trimming its bottom at 15 degrees near the wave's base.
+const lipAlpha=ctx.globalAlpha;
+ctx.globalAlpha*=islandSwellStrength(x,y);
 const shadowSlope=Math.tan(Math.PI/12);
 ctx.save();ctx.beginPath();
 [[-30,-40],[35,-40],[35,5/scale+35*shadowSlope],[-30,5/scale-30*shadowSlope]].forEach(([dx,dy],i)=>{
@@ -563,6 +623,7 @@ surfContour(points([[-23,-.46],[-12,-.65],[3,-.66],[17,-.43],[19,-.12],[6,.04],[
 ctx.restore();
 surfContour(points([[42,-.59],[23,-.9],[3,-1.05],[-16,-.98],[-30,-.73],[-37,-.36],[-33,.02],[-21,.24],[-8,.21],[-17,.04],[-23,-.15],[-23,-.41],[-15,-.64],[0,-.77],[19,-.69],[40,-.44]]),'#b5e8dc');
 surfContour(points([[32,-.84],[13,-1.02],[-7,-1.04],[-23,-.9],[-33,-.62],[-37,-.29],[-31,.04],[-22,.15],[-23,-.09],[-28,-.34],[-23,-.63],[-10,-.83],[9,-.88],[29,-.73]]),'#ecfcf0');
+ctx.globalAlpha=lipAlpha;
 drawBeachWaveWhitewater(x,y,height,time,seed);
 }
 function drawBeachWaveWhitewater(x,y,height,time,seed){
@@ -584,7 +645,7 @@ const py=y+shoreOffset+(-13+progress*19)*scale*taper;
 const width=(.35+Math.sin(j/12*Math.PI)*.55)*scale*taper;
 left.push([px-width,py]);right.unshift([px+width,py]);
 }
-ctx.globalAlpha=streakAlpha*Math.sin(age*Math.PI)*.65*taper;
+ctx.globalAlpha=islandSwellStrength(anchor,y+shoreOffset)*streakAlpha*Math.sin(age*Math.PI)*.65*taper;
 surfContour([...left,...right],i%3?'#effff3':'#cdeee4');
 }
 ctx.restore();
@@ -603,10 +664,10 @@ for(let j=0;j<10;j++){
 const angle=j*Math.PI/5,r=radius*(.85+surfFoamNoise(i*11+j+seed*29)*.3);
 puff.push([px+Math.cos(angle)*r,py+Math.sin(angle)*r]);
 }
-ctx.globalAlpha=foamAlpha*(.65+grain*.3);
+ctx.globalAlpha=islandSwellStrength(px,py)*foamAlpha*(.65+grain*.3);
 surfContour(puff,i%3?'#e8fff0':'#bfe9de');
 const age=(time*.001+grain)%1;
-ctx.globalAlpha=foamAlpha*(1-age)*.6;
+ctx.globalAlpha=islandSwellStrength(px,py)*foamAlpha*(1-age)*.6;
 rect(px+(2+age*6)*scale,py-Math.sin(age*Math.PI)*4*scale,Math.max(1,scale),Math.max(1,scale),'#f4fff3');
 }
 const puffCount=Math.ceil(trailLength/4);
@@ -615,15 +676,16 @@ const progress=i/puffCount,strength=Math.pow(1-progress,1.1);
 const radius=(1.3+strength*12)*scale,puffX=impactX+progress*trailLength;
 if(puffX+radius<camera.x||puffX-radius>camera.x+WORLD.viewWidth)continue;
 const shoreOffset=beachShoreY(puffX)-beachShoreY(impactX);
+const recovery=islandSwellStrength(puffX,y+shoreOffset);
 const puffY=y+shoreOffset+(16*(1-progress)+progress*5)*scale+Math.sin(time*.005+i*2+seed)*strength*scale;
-ctx.globalAlpha=foamAlpha*(1-progress)*.8;
+ctx.globalAlpha=recovery*foamAlpha*(1-progress)*.8;
 const puff=[];
 for(let j=0;j<16;j++){
 const angle=j*Math.PI/8,r=radius*(.88+surfFoamNoise(i*17+j+seed*101)*.24);
 puff.push([puffX+Math.cos(angle)*r,puffY+Math.sin(angle)*r*.85]);
 }
 surfContour(puff,i%3?'#d8f3e7':'#effff3');
-ctx.globalAlpha=foamAlpha*(1-progress)*.65;
+ctx.globalAlpha=recovery*foamAlpha*(1-progress)*.65;
 rect(puffX-radius*.4,puffY-radius*.5,Math.max(1,radius*.7),Math.max(1,scale),'#f5fff4');
 }
 for(let i=0;i<Math.max(36,Math.ceil(trailLength/6));i++){
@@ -633,7 +695,7 @@ const px=impactX+age*trailLength;
 if(px<camera.x-4||px>camera.x+WORLD.viewWidth+4)continue;
 const shoreOffset=beachShoreY(px)-beachShoreY(impactX);
 const py=y+shoreOffset+(16*(1-age)+age*5)*scale+spread*(1-age)*26*scale-Math.sin(age*Math.PI)*8*scale;
-ctx.globalAlpha=foamAlpha*Math.pow(1-age,1.5)*.8;
+ctx.globalAlpha=islandSwellStrength(px,y+shoreOffset)*foamAlpha*Math.pow(1-age,1.5)*.8;
 const size=Math.max(1,(1-age)*3.4*scale);
 rect(px,py,size,size,'#effff3');
 }
@@ -643,7 +705,7 @@ for(let i=0;i<36;i++){
 const grain=surfFoamNoise(i+seed*53),age=(time*.00065+grain)%1;
 const leftOffset=Math.floor(i/12)*3;
 const dx=-14-age*(10+grain*18),dy=-Math.sin(age*Math.PI)*(4+grain*7)+age*age*9;
-ctx.globalAlpha=(1-age)*.65;
+ctx.globalAlpha=islandSwellStrength(x,y)*(1-age)*.65;
 rect(x-(dy+leftOffset)*scale,y+dx*scale,1,grain>.7?2:1,'#eafff1');
 }
 }
@@ -661,24 +723,26 @@ const waveY=x=>beachWaveSurfaceY(x,i,time);
 for(let x=start;x<=end;x+=3){
 const local=820+((x-820)%600+600)%600,w=beachWaveProfile(local,i,time,rental);
 const y=waveY(x),grain=surfFoamNoise(x+i*313),peel=w.breaking;
-const h=(3+peel*15)*.8*waveSize*(1-collapse*.92);
+const recovery=islandSwellStrength(x,y);
+if(!recovery)continue;
+const h=recovery*(3+peel*15)*.8*waveSize*(1-collapse*.92);
 // The face has a soft water-colored back and a narrow, irregular crest.
-ctx.globalAlpha=fade*(.22+peel*.24+shallows*.12)*(1-collapse*.4);
+ctx.globalAlpha=recovery*fade*(.22+peel*.24+shallows*.12)*(1-collapse*.4);
 rect(x,y-h,3,h+5,'#4caaaf');
 rect(x,y-h+2,3,Math.max(1,h*.3),'#75c9c5');
-ctx.globalAlpha=fade*(.3+peel*.4)*(1-collapse*.4);
+ctx.globalAlpha=recovery*fade*(.3+peel*.4)*(1-collapse*.4);
 rect(x,y-h,3,1+peel,'#c3ece0');
 // Broken water widens behind (right of) the lip and spreads across the shallows.
 const whitewater=w.foam*(.25+shallows*.4);
 if(whitewater>.1){
 const drift=(time*.00035+grain)%1;
-ctx.globalAlpha=fade*whitewater*(1-drift*.6);
+ctx.globalAlpha=recovery*fade*whitewater*(1-drift*.6);
 rect(x-drift*11,y+3+grain*9,2+grain*4,1+grain*2,'#d8f3e7');
 if(grain>.6)rect(x-drift*9,y+7+grain*13,3,1,'#b2e0d5');
 }
 const crumble=shallows*(.35+peel*.65);
 if(crumble>.12){
-ctx.globalAlpha=fade*crumble*(1-collapse*.4);
+ctx.globalAlpha=recovery*fade*crumble*(1-collapse*.4);
 if(grain>.2)rect(x,y-h+grain*3,3,1,'#e9faed');
 if(grain>.45)rect(x-2,y+grain*(3+collapse*10),3,2,'#d5f2e6');
 }

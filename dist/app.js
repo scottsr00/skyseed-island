@@ -10,7 +10,7 @@ const WORLD={left:-1672,right:4728,width:6400,height:1800,viewWidth:480,viewHeig
 const POWER_ENABLED=true,POWER_MAX=100,POWER_PER_ANSWER=50,ENERGY_BASE_SECONDS=180;
 // Register new activities here, in currentEnergyActivity(), and in finishExhaustedActivity().
 // Full-meter durations: light 4 minutes, moderate 3, strenuous 2.
-const ENERGY_ACTIVITY_EFFORT=Object.freeze({frisbee:.75,fishing:1,riding:1,swimming:1.5,volleyball:1.5,surfing:1.5,watersports:1.5,windsurfing:1.5,rocket:1});
+const ENERGY_ACTIVITY_EFFORT=Object.freeze({frisbee:.75,fishing:1,riding:1,swimming:1.5,volleyball:1.5,surfing:1.5,watersports:1.5,windsurfing:1.5,rocket:1,quad:1,motocross:1});
 const defaults={patrolBest:0,spaceQuestionIndex:0,surfRental:false,surfBest:0,beachPass:false,speedboat:false,jetski:false,windsurfer:false,wakeboard:false,waterskis:false,power:POWER_MAX,boatIsland:null,boatIslandsVisited:[],parkedBoat:null,crystals:0,earnedCrystals:0,solved:[],upgrades:[],x:230,y:176,sound:false,ferryTicket:false,ferryRemaining:0,ferryAboard:false,travelRules:2,bait:0,fishingLure:false,sponsorshipAnnounced:false,catches:{},tradingTickets:0,squishyInventory:null,squishyClaims:0};
 const FERRY_PRICE=25,FERRY_RIDE_DURATION=5*60*1000,FUEL_TANK_DURATION=5*60*1000;
 const FISH_IDS=['bass','salmon','catfish','snook','redfish','trout','tarpon','wahoo','kingfish','tuna','octopus','shark'];
@@ -25,7 +25,7 @@ try{
 ageLevel=normalizeAge(localStorage.getItem('skyseed-age'));
 const stored=JSON.parse(localStorage.getItem(PROFILE_KEY));
 if(stored&&Array.isArray(stored.profiles)){
-const ids=new Set();profiles=stored.profiles.filter(p=>p&&typeof p.id==='string'&&/^(legacy|p[0-9]+)$/.test(p.id)&&!ids.has(p.id)&&ids.add(p.id)&&typeof p.name==='string'&&p.name.trim()).map(p=>({id:p.id,name:p.name.trim().slice(0,24),character:p.character==='girl'?'girl':'boy',yachtPass:p.yachtPass===true,rocketPass:p.rocketPass===true,rocketFuel:Number.isSafeInteger(p.rocketFuel)?Math.max(0,Math.min(999,p.rocketFuel)):0,fuel:p.fuel?{fishing:clampFuel(p.fuel.fishing),speedboat:clampFuel(p.fuel.speedboat),jetski:clampFuel(p.fuel.jetski)}:undefined,reserveGas:Math.max(0,Number(p.reserveGas)||0),lifetimeCatches:p.lifetimeCatches?normalizeCounts(p.lifetimeCatches):undefined,beachPass:p.beachPass===true||p.anchor===true,speedboat:p.speedboat===true,jetski:p.jetski===true,power:Number.isFinite(p.power)?Math.max(0,Math.min(POWER_MAX,p.power)):undefined,age:normalizeAge(p.age)}));
+const ids=new Set();profiles=stored.profiles.filter(p=>p&&typeof p.id==='string'&&/^(legacy|p[0-9]+)$/.test(p.id)&&!ids.has(p.id)&&ids.add(p.id)&&typeof p.name==='string'&&p.name.trim()).map(p=>({id:p.id,name:p.name.trim().slice(0,24),character:p.character==='girl'?'girl':'boy',quad:p.quad===true,dirtBike:p.dirtBike===true,yachtPass:p.yachtPass===true,rocketPass:p.rocketPass===true,rocketFuel:Number.isSafeInteger(p.rocketFuel)?Math.max(0,Math.min(999,p.rocketFuel)):0,fuel:p.fuel?{fishing:clampFuel(p.fuel.fishing),speedboat:clampFuel(p.fuel.speedboat),jetski:clampFuel(p.fuel.jetski)}:undefined,reserveGas:Math.max(0,Number(p.reserveGas)||0),lifetimeCatches:p.lifetimeCatches?normalizeCounts(p.lifetimeCatches):undefined,beachPass:p.beachPass===true||p.anchor===true,speedboat:p.speedboat===true,jetski:p.jetski===true,power:Number.isFinite(p.power)?Math.max(0,Math.min(POWER_MAX,p.power)):undefined,age:normalizeAge(p.age)}));
 if(profiles.length){profileId=profiles.some(p=>p.id===stored.active)?stored.active:profiles[0].id;ageLevel=profiles.find(p=>p.id===profileId).age;}
 }
 }catch{storageOK=false;}
@@ -48,30 +48,33 @@ $('#profileAvatar').innerHTML=characterAvatar(profile.character);
 function applyAdminOverride(){
 const password=$('#adminPassword').value;$('#adminPassword').value='';
 const feedback=$('#adminFeedback');
-if(password!=='12346'){feedback.className='feedback error';feedback.textContent='Incorrect password. No crystals were added.';return;}
-adminMode=true;state.power=POWER_MAX;update();chime();
-feedback.className='feedback success';feedback.textContent='Admin mode unlocked with unlimited energy. Enter an amount below to add crystals.';
+if(password!=='12346'){feedback.className='feedback error';feedback.textContent='Incorrect password.';return;}
+if(adminMode)return;
+const restartBoat=boating&&activeVessel!=='ferry'&&!vesselHasPower()&&!fishingActive&&!boatAnchorBusy();
+const profile=currentProfile();
+adminMode=true;
+if(!state.surfRental)surfClock=0;
+// Grant the saved purchases together without starting any of their activities.
+Object.assign(state,{
+crystals:100000,power:POWER_MAX,upgrades:upgrades.map(upgrade=>upgrade.id),
+beachPass:true,jetski:true,windsurfer:true,wakeboard:true,waterskis:true,
+surfRental:true,ferryTicket:true,bait:5,fishingLure:true
+});
+Object.assign(profile,{rocketPass:true,yachtPass:true});
+Object.assign(profile.fuel,{fishing:100,speedboat:100,jetski:100});
+if(restartBoat)startBoatEngines(false);
+update();chime();
+feedback.className='feedback success';feedback.textContent='Balance set to 100,000 crystals. All purchases are ready.';
 }
 $('#adminOverrideForm').onsubmit=e=>{e.preventDefault();applyAdminOverride();};
-function addAdminCrystals(){
-const feedback=$('#adminFeedback'),amount=Number($('#adminCrystalAmount').value);
-if(!adminMode){feedback.className='feedback error';feedback.textContent='Unlock admin mode before adding crystals.';return;}
-if(!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(state.crystals+amount)){
-feedback.className='feedback error';feedback.textContent='Enter a positive whole number of crystals within the supported range.';return;
-}
-state.crystals+=amount;update();chime();
-feedback.className='feedback success';feedback.textContent=`Added ${amount.toLocaleString('en-US')} crystals to ${currentProfile().name} (ages ${ageLevel.replace('-','–')}).`;
-}
-$('#adminCrystalsForm').onsubmit=e=>{e.preventDefault();addAdminCrystals();};
 function updateAdminModeUI(){
-$('#adminModeStatus').textContent=adminMode?'Admin mode active · unlimited energy':'Admin mode inactive';
+$('#adminModeStatus').textContent=adminMode?'Admin mode active · unlimited energy and boat gas':'Admin mode inactive';
 $('#exitAdminMode').hidden=!adminMode;
-$('#adminOverrideForm').hidden=adminMode;$('#adminCrystalsForm').hidden=!adminMode;
-$('#adminCrystalAmount').disabled=!adminMode;
-if(!adminMode)$('#adminCrystalAmount').value='';
+$('#adminOverrideForm').hidden=adminMode;
 }
 function exitAdminMode(){
 adminMode=false;updateAdminModeUI();updatePowerMeter();
+$('#adminFeedback').textContent='';$('#adminFeedback').className='feedback';
 if(!hasSwimPower()&&currentEnergyActivity())finishExhaustedActivity();
 }
 $('#exitAdminMode').onclick=exitAdminMode;
@@ -105,7 +108,7 @@ function switchProfile(id,{saveCurrent=true,force=false}={}){
 if((id===profileId&&!force)||!profiles.some(p=>p.id===id))return;
 if(voyage){$('#profileFeedback').textContent='Switch profiles after the ferry arrives.';$('#profileSelect').value=profileId;return;}
 if(saveCurrent)save();adminMode=false;cancelFlash();for(const dialog of ['challenge','flash','sponsorship'])if($('#'+dialog).open)$('#'+dialog).close();
-closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetYacht();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;sharkFins=[];boatPosition={...BOAT_MOORING};resetBoatMotion();pendingCast=null;keys.clear();
+closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;sharkFins=[];boatPosition={...BOAT_MOORING};resetBoatMotion();pendingCast=null;keys.clear();
 profileId=id;ageLevel=currentProfile().age;KEY=progressKey();state=loadProgress();restoreParkedBoat();questions=questionsByAge[ageLevel];
 player.x=Number.isFinite(state.x)?state.x:230;player.y=Number.isFinite(state.y)?state.y:176;
 if(!canWalk(player.x,player.y)){player.x=230;player.y=176;}
@@ -247,6 +250,8 @@ player.x=shore.x;player.y=shore.y;keys.clear();save();updateFishing();
 toast('Out of energy! You are safely back on land. Solve a problem to play again.');
 }
 function currentEnergyActivity(){
+if(redlineRace)return redlineRace.result||redlineRace.countdown>0?null:"motocross";
+if(bajaRace)return bajaRace.result||bajaRace.countdown>0?null:"quad";
 if(yachtSession)return ['slide','air'].includes(yachtSession.phase)?'watersports':null;
 if(rocketSession)return ['launch','patrol','space'].includes(rocketSession.phase)?'rocket':null;
 if(windsurfSession)return 'windsurfing';
@@ -261,6 +266,8 @@ if(swimming)return sharkRide?'riding':'swimming';
 return null; // Walking, idle land time, and boat travel remain free.
 }
 function finishExhaustedActivity(){
+if(redlineRace){leaveRedlineRace();toast("Out of energy! Visit the Redline Learning Center to recharge.");save();return;}
+if(bajaRace){leaveBaja();toast("Out of energy! Back at the quad hut.");save();return;}
 if(yachtSession){leaveYacht(false);toast("Out of energy! Back at the Carnival Yacht dock.");return;}
 if(rocketSession){if(rocketSession.phase==='launch')rocketPhase('fall');else if(['space','patrol'].includes(rocketSession.phase))returnRocket();toast('Out of energy! Emergency recovery engaged.');return;}
 if(windsurfSession)finishWindsurfing();
@@ -699,7 +706,7 @@ function switchAge(level){
 if(!AGE_LEVELS.includes(level)||level===ageLevel)return;
 if(voyage){toast('Choose your math level after the ferry arrives.');$('#ageLevel').value=ageLevel;return;}if(boating||swimming)returnBoat();save();adminMode=false;ageLevel=level;KEY=progressKey();currentProfile().age=level;
 try{localStorage.setItem('skyseed-age',level);}catch{storageOK=false;}
-cancelFlash();closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetYacht();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;boatPosition={...BOAT_MOORING};resetBoatMotion();state=loadProgress();restoreParkedBoat();pendingCast=null;questions=questionsByAge[level];
+cancelFlash();closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;boatPosition={...BOAT_MOORING};resetBoatMotion();state=loadProgress();restoreParkedBoat();pendingCast=null;questions=questionsByAge[level];
 player.x=Number.isFinite(state.x)?state.x:230;player.y=Number.isFinite(state.y)?state.y:176;
 keys.clear();active=0;answerComplete=false;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
 update();toast(`Ages ${level.replace('-','–')} selected. Your adventure is ready!`);
@@ -738,7 +745,14 @@ $('#timesTableGrid').innerHTML='<caption>Multiplication reference · 1 × 1 thro
 $('#timesTables').showModal();
 }
 $('#timesTablesBtn').onclick=openTimesTables;
-let active=0,hintStep=0,work={},answerComplete=false,activeBeachDiscovery=null;function openQuestion(i,beachIndex=null){activeBeachDiscovery=beachIndex;closeMapPanel();answerComplete=false;active=i;hintStep=0;work={};const q=questions[i];$('#challengeCategory').textContent=`${beachIndex===null?locations.find(l=>l.ids.includes(i)).name:BEACH_DISCOVERIES[beachIndex].name} / ${q.skill}`;$('#challengeBody').innerHTML=`<header class="challenge-heading"><span class="challenge-kicker">A LITTLE ISLAND DISCOVERY</span><h2 id="challengeTitle">${q.title}</h2></header><p class="question">${q.q}</p><div class="tool"><div class="tool-title"><span aria-hidden="true">✦</span> Explorer’s workbench <span class="tool-invite">Try it out</span></div><div id="workbench"></div></div><form class="answer-form" id="answerForm"><label for="answer">Your answer</label><div class="answer-controls"><input id="answer" autocomplete="off" placeholder="${Array.isArray(q.answer)?'Area, perimeter':q.kind==='compare'?'Select a value above':['5-6','7-8'].includes(ageLevel)?'Your answer':'Your answer (fractions welcome)'}" required><button class="primary" type="submit">Check answer ↗</button></div></form><div id="feedback" class="feedback" aria-live="polite"></div><button id="hintBtn" class="text-button">A little hint?</button><div id="hint"></div>`;renderTool(q);$('#answerForm').onsubmit=e=>{e.preventDefault();checkAnswer();};$('#hintBtn').onclick=()=>{$('#hint').innerHTML=`<div class="hint-box">${q.hint[0]}</div>`;$('#hintBtn').disabled=true;$('#hintBtn').textContent='Hint shown';};if(!$('#challenge').open)$('#challenge').showModal();$('#answer').focus();}
+function openEducationGuide(id){
+closeMapPanel();keys.clear();
+$('#educationMenuBtn').focus();
+$('#'+id).showModal();
+}
+$('#metricsGuideBtn').onclick=()=>openEducationGuide('metricsGuide');
+$('#moneyGuideBtn').onclick=()=>openEducationGuide('moneyGuide');
+let active=0,hintStep=0,work={},answerComplete=false,activeDiscoverySite=null;function openQuestion(i,site=null){activeDiscoverySite=site;closeMapPanel();answerComplete=false;active=i;hintStep=0;work={};const q=questions[i];$('#challengeCategory').textContent=`${(site??locations.find(l=>l.ids.includes(i))).name} / ${q.skill}`;$('#challengeBody').innerHTML=`<header class="challenge-heading"><span class="challenge-kicker">A LITTLE ISLAND DISCOVERY</span><h2 id="challengeTitle">${q.title}</h2></header><p class="question">${q.q}</p><div class="tool"><div class="tool-title"><span aria-hidden="true">✦</span> Explorer’s workbench <span class="tool-invite">Try it out</span></div><div id="workbench"></div></div><form class="answer-form" id="answerForm"><label for="answer">Your answer</label><div class="answer-controls"><input id="answer" autocomplete="off" placeholder="${Array.isArray(q.answer)?'Area, perimeter':q.kind==='compare'?'Select a value above':['5-6','7-8'].includes(ageLevel)?'Your answer':'Your answer (fractions welcome)'}" required><button class="primary" type="submit">Check answer ↗</button></div></form><div id="feedback" class="feedback" aria-live="polite"></div><button id="hintBtn" class="text-button">A little hint?</button><div id="hint"></div>`;renderTool(q);$('#answerForm').onsubmit=e=>{e.preventDefault();checkAnswer();};$('#hintBtn').onclick=()=>{$('#hint').innerHTML=`<div class="hint-box">${q.hint[0]}</div>`;$('#hintBtn').disabled=true;$('#hintBtn').textContent='Hint shown';};if(!$('#challenge').open)$('#challenge').showModal();$('#answer').focus();}
 function setAnswer(v){$('#answer').value=v;}
 function renderTool(q){const w=$('#workbench');const button=(label,fn)=>{const b=document.createElement('button');b.className='tile';b.textContent=label;b.onclick=fn;return b;};
 if(q.kind==='guided'){w.innerHTML=(q.visual?`<div class="math-picture">${escapeHTML(q.visual)}</div>`:'')+'<div class="visual-result">Work through the problem, then enter your answer below. Use a hint if you need a starting point.</div>';}
@@ -766,7 +780,7 @@ if($('#rewardTotal')!==counter||!$('#challenge').open)return;
 counter.textContent=total-5+i;
 },400+(i-1)*180);
 }
-function checkAnswer(){if(answerComplete)return;const q=questions[active],raw=$('#answer').value;let correct;if(Array.isArray(q.answer)){const a=raw.split(/[,;]/).map(parseNumber);correct=a.length===2&&a.every((n,i)=>Math.abs(n-q.answer[i])<.00001);}else correct=Math.abs(parseNumber(raw)-q.answer)<.00001;if(!correct){$('#feedback').className='feedback error';$('#feedback').textContent='Keep exploring! Adjust your workbench or ask for a hint, then try again.';return;}answerComplete=true;restorePower();const first=!state.solved.includes(active),rewarded=first||state.solved.length===questions.length,previousSquishies=earnedSquishies();if(first)state.solved.push(active);if(rewarded){state.crystals+=5;state.earnedCrystals+=5;}const unlocked=earnedSquishies()>previousSquishies?squishies[previousSquishies]:null;update();chime();const loc=activeBeachDiscovery===null?locations.find(l=>l.ids.includes(active)):BEACH_DISCOVERIES[activeBeachDiscovery];
+function checkAnswer(){if(answerComplete)return;const q=questions[active],raw=$('#answer').value;let correct;if(Array.isArray(q.answer)){const a=raw.split(/[,;]/).map(parseNumber);correct=a.length===2&&a.every((n,i)=>Math.abs(n-q.answer[i])<.00001);}else correct=Math.abs(parseNumber(raw)-q.answer)<.00001;if(!correct){$('#feedback').className='feedback error';$('#feedback').textContent='Keep exploring! Adjust your workbench or ask for a hint, then try again.';return;}answerComplete=true;restorePower();const first=!state.solved.includes(active),rewarded=first||state.solved.length===questions.length,previousSquishies=earnedSquishies();if(first)state.solved.push(active);if(rewarded){state.crystals+=5;state.earnedCrystals+=5;}const unlocked=earnedSquishies()>previousSquishies?squishies[previousSquishies]:null;update();chime();const loc=activeDiscoverySite??locations.find(l=>l.ids.includes(active));
 const next=loc.ids.find(i=>!state.solved.includes(i))??loc.ids[(loc.ids.indexOf(active)+1)%loc.ids.length];
 $('#challengeBody').innerHTML=`<div class="celebration discovery-result">
 <h2 id="challengeTitle">${first?'Discovery made!':'Practice complete!'}</h2>
@@ -779,7 +793,7 @@ ${state.solved.length===questions.length?`<div class="completion">All ${question
 <div class="discovery-actions"><button class="primary" id="nextQuestion" aria-keyshortcuts="Enter"><span>Next discovery</span><kbd>Enter</kbd></button><button id="backIsland" aria-keyshortcuts="Escape"><span>Keep exploring</span><kbd>Esc</kbd></button></div>
 </div>`;
 if(rewarded)animateCrystalReward(state.crystals);
-$('#nextQuestion').onclick=()=>openQuestion(next,activeBeachDiscovery);
+$('#nextQuestion').onclick=()=>openQuestion(next,activeDiscoverySite);
 $('#backIsland').onclick=()=>$('#challenge').close();
 $('#challenge').onkeydown=e=>{
 if(!answerComplete||!$('#challenge').open||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -791,7 +805,7 @@ $('#nextQuestion').focus();
 function journal(){ $('#journalList').innerHTML=locations.map((l,i)=>`<button class="journal-row" data-location="${i}"><span style="font-size:24px">${l.icon}</span><span><strong>${l.name}</strong><small>${l.ids.map(n=>questions[n].skill).slice(0,2).join(' · ')}</small></span><span class="badge">${l.ids.filter(n=>state.solved.includes(n)).length} / ${l.ids.length} ↗</span></button>`).join('');document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>{closeMapPanel('journal');visit(+b.dataset.location);});$('#journalList').innerHTML+=boatIslands.map((l,i)=>`<button class="journal-row" data-boat-island="${i}"><span style="font-size:24px">⚓</span><span><strong>${l.name}</strong><small>${state.boatIslandsVisited.includes(l.id)?'Visited by boat · practice ashore':'Boat only · find the dock in the outer sea'}</small></span></button>`).join('');document.querySelectorAll('[data-boat-island]').forEach(b=>b.onclick=()=>visitBoatIsland(+b.dataset.boatIsland));$('#journalList').innerHTML+='<button class="journal-row" id="beachJournal"><span style="font-size:24px">☀</span><span><strong>Mainland Beach</strong><small>Southern coast · Maritime Museum, Snack Shack & Aquarium discoveries restore energy · beach pass 50 crystals</small></span></button>';$('#beachJournal').onclick=()=>{openBeachPassShop();toast('Sail to the southern coast, then press Q near the beach to anchor and go ashore.');};openMapPanel('journal');}
 $('#profileSelect').onchange=e=>switchProfile(e.target.value);$('#saveProfile').onclick=editProfile;$('#createProfile').onclick=createProfile;$('#characterChoice').onchange=()=>renderCharacterPreview($('#characterChoice').value);
 $('#startFlash').onclick=startFlash;$('#tradeGive').onchange=updateTradeOptions;$('#tradeSubmit').onclick=tradeSquishy;$('#flash').addEventListener('close',cancelFlash);$('#flash').addEventListener('cancel',cancelFlash);
-$('#catchHistoryBtn').onclick=()=>{updateCatchHistory();toggleMapPanel('catchHistory');};$('#mapDockFishing').onclick=openFishing;$('#mapFishingBoat').onclick=launchBoat;$('#settingsBtn').onclick=()=>toggleMapPanel('settingsPanel');$('#upgradesBtn').onclick=()=>toggleMapPanel('upgradesPanel');$('#companionBtn').onclick=()=>toggleMapPanel('companionPanel');$('#quickStashBtn').onclick=()=>{updateSquishies();toggleMapPanel('stash');};$('#mapBoatFish').onclick=openFishing;$('#mapBoatTrim').onclick=()=>{cycleBoatTrim();canvas.focus({preventScroll:true});};$('#mapBoatExit').onclick=exitBoat;$('#mapDive').onclick=diveFromIsland;$('#mapSharkExit').onclick=dismountShark;$('#mapBoatBoard').onclick=boardOwnBoat;$('#stopFishing').onclick=()=>{stopFishing();canvas.focus({preventScroll:true});};$('#buyJetski').onclick=buyJetski;$('#buyRod').onclick=buyRod;$('#buyLure').onclick=buyLure;$('#buyFerryPass').onclick=buyFerryTicket;$('#useFerryPass').onclick=()=>openFerry(true);$('#buyTicket').onclick=confirmFerryBoarding;$('#boardFerry').onclick=confirmFerryBoarding;$('#ageLevel').onchange=e=>{switchAge(e.target.value);openMapPanel('settingsPanel');};$('#stashBtn').onclick=()=>{updateSquishies();openMapPanel('stash');};$('#journalBtn').onclick=journal;$('#exploreBtn').onclick=()=>{const next=locations.findIndex((l,i)=>l.ids.some(n=>!state.solved.includes(n)));if(next<0){journal();return;}visit(next);};$('#soundBtn').onclick=()=>{state.sound=!state.sound;update();chime();};$('#mapHelp').onclick=()=>openMapPanel('welcome');document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeSurface(b.dataset.close));$('#resetBtn').onclick=()=>{keys.clear();$('#resetConfirm').showModal();$('#cancelReset').focus();};$('#cancelReset').onclick=()=>$('#resetConfirm').close();$('#confirmReset').onclick=()=>{if(!$('#resetConfirm').open)return;$('#resetConfirm').close();adminMode=false;cancelFlash();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetYacht();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;state={...defaults,power:currentProfile().power,speedboat:currentProfile().speedboat===true,jetski:currentProfile().jetski===true,beachPass:currentProfile().beachPass===true,boatIslandsVisited:[],ferryTicket:false,solved:[],upgrades:[],catches:{}};pendingCast=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;restoreParkedBoat();player.x=230;player.y=176;update();closeMapPanel('journal');toast('A fresh island adventure awaits.');};document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{keys.clear();canvas.focus({preventScroll:true});}));
+$('#catchHistoryBtn').onclick=()=>{updateCatchHistory();toggleMapPanel('catchHistory');};$('#mapDockFishing').onclick=openFishing;$('#mapFishingBoat').onclick=launchBoat;$('#settingsBtn').onclick=()=>toggleMapPanel('settingsPanel');$('#upgradesBtn').onclick=()=>toggleMapPanel('upgradesPanel');$('#companionBtn').onclick=()=>toggleMapPanel('companionPanel');$('#quickStashBtn').onclick=()=>{updateSquishies();toggleMapPanel('stash');};$('#mapBoatFish').onclick=openFishing;$('#mapBoatTrim').onclick=()=>{cycleBoatTrim();canvas.focus({preventScroll:true});};$('#mapBoatExit').onclick=exitBoat;$('#mapDive').onclick=diveFromIsland;$('#mapSharkExit').onclick=dismountShark;$('#mapBoatBoard').onclick=boardOwnBoat;$('#stopFishing').onclick=()=>{stopFishing();canvas.focus({preventScroll:true});};$('#buyJetski').onclick=buyJetski;$('#buyRod').onclick=buyRod;$('#buyLure').onclick=buyLure;$('#buyFerryPass').onclick=buyFerryTicket;$('#useFerryPass').onclick=()=>openFerry(true);$('#buyTicket').onclick=confirmFerryBoarding;$('#boardFerry').onclick=confirmFerryBoarding;$('#ageLevel').onchange=e=>{switchAge(e.target.value);openMapPanel('settingsPanel');};$('#stashBtn').onclick=()=>{updateSquishies();openMapPanel('stash');};$('#journalBtn').onclick=journal;$('#exploreBtn').onclick=()=>{const next=locations.findIndex((l,i)=>l.ids.some(n=>!state.solved.includes(n)));if(next<0){journal();return;}visit(next);};$('#soundBtn').onclick=()=>{state.sound=!state.sound;update();chime();};$('#mapHelp').onclick=()=>openMapPanel('welcome');document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeSurface(b.dataset.close));$('#resetBtn').onclick=()=>{keys.clear();$('#resetConfirm').showModal();$('#cancelReset').focus();};$('#cancelReset').onclick=()=>$('#resetConfirm').close();$('#confirmReset').onclick=()=>{if(!$('#resetConfirm').open)return;$('#resetConfirm').close();adminMode=false;cancelFlash();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;state={...defaults,power:currentProfile().power,speedboat:currentProfile().speedboat===true,jetski:currentProfile().jetski===true,beachPass:currentProfile().beachPass===true,boatIslandsVisited:[],ferryTicket:false,solved:[],upgrades:[],catches:{}};pendingCast=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;restoreParkedBoat();player.x=230;player.y=176;update();closeMapPanel('journal');toast('A fresh island adventure awaits.');};document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{keys.clear();canvas.focus({preventScroll:true});}));
 // Tiny original pixel-art world. All art is drawn locally; no image assets required.
 const canvas=$('#world'),ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.imageSmoothingEnabled=false;let frame=0,near=-1;const keys=new Set();
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}function ellipse(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y),rx,ry,0,0,Math.PI*2);ctx.fill();}
@@ -924,7 +938,7 @@ const fishSpecies=[
 ];
 // The shallow boundary matches the start of the dark ocean gradient.
 function deepWater(x,y){return x<WORLD.left+WORLD.width*.14||x>WORLD.left+WORLD.width*.86;}
-function fishingTier(){return boating?(activeVessel==='speedboat'&&deepWater(player.x,player.y)?3:2):0;}
+function fishingTier(){return boating?(deepWater(player.x,player.y)?3:2):0;}
 const FISH_CAST_DURATION=900;
 let fishingSplash=null;
 let fishingActive=false,fishingZone={x:30,y:270},fishingTime=0,pendingCast=null,fishingAim={x:320,y:260},lastCatch=null;
@@ -945,7 +959,10 @@ let sharkRide=null,sharkWake=[],sharkLatchCooldown=0;
 const FRISBEE_HOSTS=[0,3,5],FRISBEE_COLORS=['#e7b557','#de8d69','#86b9b5'];
 let frisbeeGame=null;
 function resetFrisbee(){frisbeeGame=null;}
-function frisbeeHost(index){return {index,x:240+index*520+Math.sin(frame*.007+index)*15,y:1721,color:FRISBEE_COLORS[FRISBEE_HOSTS.indexOf(index)]};}
+function frisbeeHost(index){
+const phase=frame*.007+index;
+return {index,x:240+index*520+Math.sin(phase)*15,y:1721,direction:Math.cos(phase)>=0?1:-1,color:FRISBEE_COLORS[FRISBEE_HOSTS.indexOf(index)]};
+}
 function nearbyFrisbeeHost(){
 if(frisbeeGame||surfSession||volleyball||boating||swimming||voyage||dragonFlight||wakeboardRide||beachTransfer||shoreRecovery||fishingActive||!onMainlandBeach()||document.querySelector('dialog[open]'))return -1;
 return FRISBEE_HOSTS.find(index=>{const p=frisbeeHost(index);return Math.hypot(player.x-p.x,player.y-p.y)<=46;})??-1;
@@ -1052,11 +1069,14 @@ ellipse(disc.x+1,disc.y+2,4,1.2,'#9f895b44');drawFrisbeeDisc(disc.x,disc.y-disc.
 }
 $('#mapFrisbeeAction').onclick=frisbeeAction;$('#mapFrisbeeLeave').onclick=leaveFrisbee;
 const VOLLEYBALL_COURTS=[480,1530,2580].map(x=>({x,y:1722,w:144,h:64}));
+const volleyballNets=VOLLEYBALL_COURTS.map((court,index)=>({
+kind:'volleyballNet',index,x:court.x+court.w/2,y:court.y+court.h/2,scale:1,burnAge:null
+}));
 let volleyball=null;
 function resetVolleyball(){volleyball=null;volleySprayReactions.clear();}
 function nearbyVolleyballCourt(){
 if(frisbeeGame||volleyball||boating||swimming||voyage||dragonFlight||wakeboardRide||beachTransfer||shoreRecovery||diveAnimation||!onMainlandBeach())return -1;
-return VOLLEYBALL_COURTS.findIndex((c,i)=>!volleySprayReactions.has(i)&&player.x>=c.x-24&&player.x<=c.x+c.w+24&&player.y>=c.y-20&&player.y<=c.y+c.h+14);
+return VOLLEYBALL_COURTS.findIndex((c,i)=>volleyballNets[i].burnAge===null&&!volleySprayReactions.has(i)&&player.x>=c.x-24&&player.x<=c.x+c.w+24&&player.y>=c.y-20&&player.y<=c.y+c.h+14);
 }
 function startVolleyball(index){
 if(!requireActivityPower())return;
@@ -2246,7 +2266,7 @@ drawWatersportsRider(ride,handle);
 $('#buyWakeboardDock').onclick=buyWakeboard;$('#buyWaterskisDock').onclick=buyWaterskis;$('#mapWaterskisStart').onclick=()=>startWakeboarding('waterskis');$('#mapWatersportsCall').onclick=callWatersportsBoat;$('#mapWakeboardStart').onclick=()=>startWakeboarding('wakeboard');$('#mapWakeboardStop').onclick=finishWakeboarding;
 const PET_DRAGON_HOME={x:268,y:174},FLYING_DRAGON_SPEED=.30,SWIMMING_DRAGON_SPEED=.11;
 let petDragonPosition={...PET_DRAGON_HOME},dragonFlight=null,petDragonPhase=0,petDragonFire=null,petDragonWet=null,playerHairEffect=null,nextPetDragonFire=2000+Math.random()*3000;
-function resetPetDragon(){for(const vessel of new Set([...boatExplosions.keys(),...boatRepairs.keys()]))restoreRebuiltBoat(vessel);boatRepairs.clear();boatExplosions.clear();for(const t of [...burnableTrees.values(),...burnableUmbrellas.values(),...burnableLifeguardChairs.values()]){t.burnAge=null;t.regrowAge=0;}resetBeachLifeguards();for(const [i,r] of sunbatherReactions)if(r.kind==='fire')sunbatherReactions.delete(i);dragonFlight=null;petDragonPosition={...PET_DRAGON_HOME};petDragonPhase=0;petDragonFire=null;petDragonWet=null;playerHairEffect=null;nextPetDragonFire=2000+Math.random()*3000;}
+function resetPetDragon(){for(const net of volleyballNets)net.burnAge=null;for(const vessel of new Set([...boatExplosions.keys(),...boatRepairs.keys()]))restoreRebuiltBoat(vessel);boatRepairs.clear();boatExplosions.clear();for(const t of [...burnableTrees.values(),...burnableUmbrellas.values(),...burnableLifeguardChairs.values()]){t.burnAge=null;t.regrowAge=0;}resetBeachLifeguards();for(const [i,r] of sunbatherReactions)if(r.kind==='fire')sunbatherReactions.delete(i);dragonFlight=null;petDragonPosition={...PET_DRAGON_HOME};petDragonPhase=0;petDragonFire=null;petDragonWet=null;playerHairEffect=null;nextPetDragonFire=2000+Math.random()*3000;}
 function advancePetDragonWet(dt){
 if(!petDragonWet||dt<=0||document.querySelector('dialog[open]'))return;
 petDragonWet.elapsed+=dt;if(petDragonWet.elapsed>=2800)petDragonWet=null;
@@ -2307,12 +2327,22 @@ dragonFlight={stage:'takeoff',elapsed:0,altitude:0,heading:0,safe};
 player.x=petDragonPosition.x;player.y=petDragonPosition.y;keys.clear();save();updateWaterControls();canvas.focus({preventScroll:true});
 toast('Your pet dragon is ready to fly! Arrows / WASD steer. X lands on ground or water. Press X while swimming to take off again.');
 }
+function arriveOnMoonstone(){
+state.boatIsland='moonstone';
+if(!state.boatIslandsVisited.includes('moonstone'))state.boatIslandsVisited.push('moonstone');
+}
+function dragonGroundTarget(x,y,island){
+const site=allIslands[island];
+if(!site||site.boatOnly&&site.id!=='moonstone')return null;
+if(!canWalk(x,y,false,site.id==='moonstone'))return null;
+return site.id==='moonstone'?{x,y,islandId:site.id}:{x,y};
+}
 function petDragonLandingPoint(){
 for(const distance of [0,8,16,24])for(let i=0;i<(distance?16:1);i++){
 const angle=i*Math.PI/8,x=player.x+Math.cos(angle)*distance,y=player.y+Math.sin(angle)*distance;
 const island=islandPolys.findIndex(poly=>inside(x,y,poly));
-if(island<0||allIslands[island]?.boatOnly)continue;
-if(canWalk(x,y))return {x,y};
+const target=dragonGroundTarget(x,y,island);
+if(target)return target;
 }
 return null;
 }
@@ -2354,7 +2384,9 @@ const t=Math.min(1,flight.elapsed/500),ease=t*t*(3-2*t);
 player.x=flight.from.x+(flight.to.x-flight.from.x)*ease;player.y=flight.from.y+(flight.to.y-flight.from.y)*ease;flight.altitude=(flight.startAltitude??30)*(1-ease);
 if(t===1){
 if(flight.stage==='splashdown'){flight.stage='swimming';flight.elapsed=0;flight.waterEntryAge=0;flight.altitude=0;keys.clear();updateWaterControls();toast('Splashdown! Arrows / WASD swim. X or Take off returns to flight.');return;}
-petDragonPosition={...flight.to};dragonFlight=null;if(flight.fromSwimming)startGoggleToss(flight.from);keys.clear();save();updateWaterControls();toast('Touchdown! Your pet dragon is waiting beside you for another flight.');
+if(flight.to.islandId==='moonstone')arriveOnMoonstone();
+else state.boatIsland=null;
+petDragonPosition={x:flight.to.x,y:flight.to.y};dragonFlight=null;if(flight.fromSwimming)startGoggleToss(flight.from);keys.clear();save();updateWaterControls();toast('Touchdown! Your pet dragon is waiting beside you for another flight.');
 }
 }else if(flight.stage==='swimming'){flight.altitude=0;flight.waterEntryAge=(flight.waterEntryAge||0)+dt;}
 else flight.altitude=30+Math.sin(petDragonPhase*.55)*2;
@@ -2376,9 +2408,10 @@ if(!petDragonSwimWater(x,y,heading)){
 for(let ahead=2;ahead<=36;ahead+=2){
 const px=player.x+dx/length*ahead,py=player.y+dy/length*ahead,island=islandPolys.findIndex(p=>inside(px,py,p));
 if(island<0)continue;
-if(allIslands[island]?.boatOnly)return;
 const to={x:px+dx/length*8,y:py+dy/length*8};
-if(!swimmingTimberAt(player.x,player.y)&&!swimmingTimberAt(px,py)&&!swimmingTimberAt(to.x,to.y)&&inside(to.x,to.y,islandPolys[island])&&canWalk(to.x,to.y))beginPetDragonLanding(to);
+if(!swimmingTimberAt(player.x,player.y)&&!swimmingTimberAt(px,py)&&!swimmingTimberAt(to.x,to.y)&&inside(to.x,to.y,islandPolys[island])){
+const target=dragonGroundTarget(to.x,to.y,island);if(target)beginPetDragonLanding(target);
+}
 return;
 }
 return;
@@ -2398,6 +2431,7 @@ ctx.beginPath();ctx.moveTo(-5-t*9,-spread);ctx.quadraticCurveTo(-2,-spread*.7,3,
 function advancePetDragonFire(dt){
 if(dt<=0||document.querySelector('dialog[open]'))return;
 advanceBoatRepairs(dt);
+for(const net of volleyballNets)if(net.burnAge!==null)net.burnAge+=dt;
 for(const [vessel,blast] of boatExplosions){
 blast.elapsed+=dt;
 if(blast.elapsed>=BOAT_EXPLOSION_DURATION){
@@ -2415,7 +2449,7 @@ if(t.regrowAge>=TREE_REGROW_DURATION){t.burnAge=null;t.regrowAge=0;}
 if(petDragonFire){
 petDragonFire.elapsed+=dt;
 if(petDragonFire.elapsed>=petDragonFire.duration)petDragonFire=null;
-else{checkPlayerDragonFireHit();checkTreeDragonFireHits();checkDragonFireSceneryHits(burnableUmbrellas);checkDragonFireSceneryHits(burnableLifeguardChairs);checkBoatDragonFireHits();}
+else{checkPlayerDragonFireHit();checkTreeDragonFireHits();checkDragonFireSceneryHits(burnableUmbrellas);checkDragonFireSceneryHits(burnableLifeguardChairs);checkDragonFireSceneryHits(volleyballNets);checkBoatDragonFireHits();checkRocketDragonFireHit();}
 return;
 }
 nextPetDragonFire-=dt;
@@ -3178,6 +3212,13 @@ const active=boating&&activeVessel==='jetski',heading=burning?.heading??vesselPo
 if(activeVessel==='jetski')drawBoatWake();
 drawBoatShadow(x,y,heading,'jetski');drawBoatBowWake(x,y,heading,'jetski');drawBoatTrimSpray(x,y,heading,'jetski');drawBoatWaveSplashes('jetski');
 if(active&&!burning)y-=boatMotion.waveHeight||0;
+if(boatBuildPart(rebuilding,'deck')){
+const nozzle=jetskiNozzlePose(x,y,heading,active?boatMotion.steering:0);
+ctx.save();ctx.translate(nozzle.x,nozzle.y-nozzle.height);ctx.rotate(nozzle.angle);
+polygon([[-6,-2.4],[0,-1.6],[0,1.6],[-6,2.4]],boatBuildColor(rebuilding,'#48616a'));
+characterLimb([[0,-1.6],[0,1.6]],'#263f48',1);
+ctx.restore();
+}
 beginBoatWavePose(x,y,heading,'jetski');beginBoatHull(x,y,heading,'jetski',roll);
 polygon([[-16,-6],[0,-7],[12,-5],[19,0],[12,5],[0,7],[-16,6]],boatBuildColor(rebuilding,'#193c52'));
 polygon([[-14,-4],[1,-5],[12,-3],[17,0],[12,3],[1,5],[-14,4]],boatBuildColor(rebuilding,'#f0bd46'));
@@ -3384,7 +3425,7 @@ return boats;
 }
 function boatPoseClear(x,y,heading,vessel=activeVessel,airborne=false){
 const hull=boatHull(x,y,heading,vessel);
-if(vessel!=='speedboat'&&hull.some(([x,y])=>deepWater(x,y)))return false;
+if(vessel==='fishing'&&hull.some(([x,y])=>deepWater(x,y)))return false;
 if(hull.some(([x,y])=>x<WORLD.left+10||y<10||x>WORLD.right-10||y>WORLD.height-10))return false;
 if(!airborne&&islandPolys.some(poly=>boatPolygonsOverlap(hull,poly)))return false;
 const timber=[...activePiers(),...crossings,...(state.upgrades.includes('bridge')?[woodlandBridge]:[])];
@@ -3401,12 +3442,12 @@ return {...position};
 }
 let deepWaterHintShown=false;
 function hintDeepWater(dx,dy,heading){
-if(!boating||activeVessel==='speedboat')return;
+if(!boating||activeVessel!=='fishing')return;
 const west=WORLD.left+WORLD.width*.14,east=WORLD.left+WORLD.width*.86;
 const hull=boatHull(player.x,player.y,heading),left=Math.min(...hull.map(p=>p[0])),right=Math.max(...hull.map(p=>p[0]));
 if(left>west+120&&right<east-120)deepWaterHintShown=false;
 if(!deepWaterHintShown&&(dx<0&&left+dx<=west+80||dx>0&&right+dx>=east-80)){
-deepWaterHintShown=true;toast('Deep water ahead! Use a speedboat or windsurfer to enter the darker water.');
+deepWaterHintShown=true;toast('Deep water ahead! The small fishing boat needs to stay in shallow water.');
 }
 }
 function moveBoat(dx,dy,hullHeading=null){
@@ -3436,7 +3477,8 @@ function boatTrimLevel(){if(activeVessel==='jetski')return 0;const step=boatMoti
 function boatTopSpeed(trim=boatTrimLevel(),vessel=activeVessel){
 if(vessel==='jetski')return 250;
 // Trim 4 is the sweet spot; at 5 the raised props lose their grip.
-return 140*(vessel==='speedboat'?1.25:1)*(trim===5?.75:1+.18*trim/4);
+const topSpeed=140*(vessel==='speedboat'?1.25:1)*(trim===5?.75:1+.18*trim/4);
+return vessel==='speedboat'&&trim===4?topSpeed*1.44:topSpeed;
 }
 function cycleBoatTrim(){
 if(activeVessel==='jetski'||!boating||fishingActive||boatAnchorBusy()||beachTransfer||voyage)return;
@@ -3445,12 +3487,16 @@ updateWaterControls();
 }
 function boatVelocityStep(velocity,throttle,step,vessel,trim=0,maxForward=boatTopSpeed(trim,vessel)){
 if(throttle){
+const maxReverse=-65;
+if(velocity>maxForward&&throttle>0)return Math.max(maxForward,velocity-65*step);
+// A backward landing can carry more speed than the engine can produce in reverse.
+if(velocity<maxReverse&&throttle<0)return Math.min(maxReverse,velocity+65*step);
 const braking=velocity*throttle<0,grip=trim===5?.15:1;
 // Nearly exposed props churn water instead of building speed from a stop.
 const acceleration=braking?110:(throttle>0?65*(vessel==='jetski'?1.8:vessel==='speedboat'?1.25:1):45)*grip;
-const next=velocity>maxForward&&throttle>0?Math.max(maxForward,velocity-65*step):velocity+throttle*acceleration*step;
+const next=velocity+throttle*acceleration*step;
 // Opposite thrust must cancel momentum before engaging the other direction.
-velocity=braking&&next*velocity<0?0:Math.max(-65,velocity>maxForward&&throttle>0?next:Math.min(maxForward,next));
+velocity=braking&&next*velocity<0?0:Math.max(Math.min(maxReverse,velocity),Math.min(maxForward,next));
 }else{velocity*=Math.exp(-.85*step);if(Math.abs(velocity)<.15)velocity=0;}
 return velocity;
 }
@@ -3462,28 +3508,31 @@ if(!boating||fishingActive||!vesselHasPower()||boatAnchorBusy()||beachTransfer||
 // Replay the startup exhaust when the motors pick up again from a stopped idle.
 if(throttle&&!previousThrottle&&Math.abs(boatMotion.velocity)<.15&&boatMotion.engineAge>=1000)boatMotion.engineAge=0;
 boatMotion.throttle=throttle;
+const jetski=activeVessel==='jetski',speedboat=activeVessel==='speedboat'||jetski;
+const airSpin=jetski&&boatMotion.waveHeight>0;
+if(airSpin)boatMotion.flightHeading??=boatMotion.heading;
 // Small time steps keep acceleration, braking, and swept hull checks consistent.
 for(let remaining=dt/1000;remaining>0;){
 const step=Math.min(.01,remaining);remaining-=step;
 let velocity=boatMotion.velocity||0;
-velocity=boatVelocityStep(velocity,throttle,step,activeVessel,boatTrimLevel());
+if(!airSpin)velocity=boatVelocityStep(velocity,throttle,step,activeVessel,boatTrimLevel());
 // Keep wheel and outboard steering consistent in forward, reverse, and coasting.
-const jetski=activeVessel==='jetski',speedboat=activeVessel==='speedboat'||jetski;
 const motorTarget=-steer*(speedboat?.58:.48);
 boatMotion.steering+=(motorTarget-boatMotion.steering)*(1-Math.exp(-step/(speedboat?.08:.12)));
 // Reverse changes hull yaw so the stern follows the steering input when backing up.
 // Use actual motion so braking does not flip the turn before the boat reverses.
-const targetTurn=steer*(jetski?3.5:speedboat?1.9:1.15)*Math.max(-1,Math.min(1,velocity/(jetski?28:speedboat?40:55)));
+const targetTurn=airSpin?steer*2*Math.PI:steer*(jetski?3.5:speedboat?1.9:1.15)*Math.max(-1,Math.min(1,velocity/(jetski?28:speedboat?40:55)));
 boatMotion.turnRate=(boatMotion.turnRate||0)+(targetTurn-(boatMotion.turnRate||0))*(1-Math.exp(-step/(jetski?.055:speedboat?.09:.18)));
 const heading=boatMotion.heading+boatMotion.turnRate*step;
 // Check each increment of the turn, even while the boat is almost stationary.
 if(boatPoseClear(player.x,player.y,heading,activeVessel,boatMotion.waveHeight>0))boatMotion.heading=heading;
 else boatMotion.turnRate=0;
 const from={x:player.x,y:player.y},distance=velocity*step;
-moveBoat(Math.cos(boatMotion.heading)*distance,Math.sin(boatMotion.heading)*distance,boatMotion.heading);
+const travelHeading=airSpin?boatMotion.flightHeading:boatMotion.heading;
+moveBoat(Math.cos(travelHeading)*distance,Math.sin(travelHeading)*distance,boatMotion.heading);
 if(Math.hypot(player.x-from.x,player.y-from.y)+.00001<Math.abs(distance))velocity=0;
 boatMotion.velocity=velocity;
-if(activeVessel!=='ferry'&&boatMotion.engineStage==='running'){
+if(!adminMode&&activeVessel!=='ferry'&&boatMotion.engineStage==='running'){
 const fuel=currentProfile().fuel;
 fuel[activeVessel]=Math.max(0,fuel[activeVessel]-step*1000/FUEL_TANK_DURATION*100*Math.min(1,Math.abs(velocity)/boatTopSpeed(4)));
 if(fuel[activeVessel]<=0){stopBoatPropulsion();save();toast('Out of gas! Fish here to refill your tank.');break;}
@@ -3780,6 +3829,8 @@ stopFishing();keys.clear();openQuestion(island.practice);
 $('#challengeCategory').textContent=`${island.name} / ${questions[island.practice].skill}`;
 }
 function advanceSwimming(dt){
+if(redlineRace){advancePower(dt);if(redlineRace)advanceRedline(dt);return;}
+if(bajaRace){advancePower(dt);if(bajaRace)advanceBaja(dt);return;}
 advanceWalkingHop(dt);
 advancePower(dt);
 advancePetDragonFire(dt);
@@ -3822,10 +3873,7 @@ if(shoreClimb){
 shoreClimb.elapsed+=dt;const t=Math.min(1,shoreClimb.elapsed/650),pull=Math.max(0,(t-.25)/.75),ease=pull*pull*(3-2*pull);
 player.x=shoreClimb.from.x+(shoreClimb.to.x-shoreClimb.from.x)*ease;player.y=shoreClimb.from.y+(shoreClimb.to.y-shoreClimb.from.y)*ease;
 if(t===1){
-if(shoreClimb.islandId==='moonstone'){
-state.boatIsland='moonstone';
-if(!state.boatIslandsVisited.includes('moonstone'))state.boatIslandsVisited.push('moonstone');
-}
+if(shoreClimb.islandId==='moonstone')arriveOnMoonstone();
 const water=shoreClimb.from;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;swimming=false;startGoggleToss(water);keys.clear();save();toast('Back on dry land. Keep exploring!');}
 }
 else if(sharkRide&&swimming)advanceSharkRide(dt);
@@ -3908,7 +3956,7 @@ if($('#waterControls').textContent!==sailingHint)$('#waterControls').textContent
 function stopFishing(){const restart=fishingActive&&boating;fishingActive=false;if(restart)startBoatEngines(false);$('#mapFishingReel').hidden=true;pendingCast=null;hookedFish=null;fishingSplash=null;keys.clear();$('#fishingFeedback').hidden=true;$('#stopFishing').hidden=true;$('#mapBoatFish').hidden=!boating;canvas.setAttribute('aria-label','Seventeen-island map. Move with arrows or WASD. Sail to the outer islands by boat. Press E to interact.');}
 function updateFishing(){updateWaterControls();
 setSuggestionContent($('#mapBoatFish'),activeVessel==='ferry'?'Fish from ferry · F ↗':'Fish from boat · F ↗');$('#mapBoatFish').hidden=!boating||fishingActive;
-$('#buyRod').textContent=sponsored()?'✓ Sponsored · Unlimited bait':state.bait?'Bait ready · '+state.bait+' casts':'Buy bait · 5 bait · 5 ◆';
+$('#buyRod').textContent=sponsored()?'✓ Sponsored · Unlimited bait':state.bait?'Bait ready · '+state.bait+' casts':'Buy 5 bait · 5 ◆';
 $('#buyRod').hidden=state.fishingLure||sponsored();
 $('#buyRod').disabled=state.fishingLure||sponsored()||state.bait>0||state.crystals<5;
 $('#buyLure').textContent=state.fishingLure?'✓ Lures owned':'Buy lures · 20 ◆';
@@ -4184,14 +4232,17 @@ return BEACH_DISCOVERIES.findIndex(b=>Math.hypot(player.x-b.x,player.y-b.y-12)<5
 }
 function visitBeachDiscovery(index){
 if(index<0||nearbyBeachDiscovery()!==index||document.querySelector('dialog[open]'))return;
-const building=BEACH_DISCOVERIES[index];keys.clear();
-openQuestion(building.ids.find(id=>!state.solved.includes(id))??building.ids[0],index);
+openDiscoverySite(BEACH_DISCOVERIES[index]);
 }
-const allIslands=[...locations,...boatIslands,mainlandBeach];
+function openDiscoverySite(site){
+keys.clear();
+openQuestion(site.ids.find(id=>!state.solved.includes(id))??site.ids[0],site);
+}
+const allIslands=[...locations,...boatIslands,bajaLand,redlineLand,mainlandBeach];
 
 const camera={x:0,y:0};
 const dock=MAIN_DOCK,farDock={x:740,y:535};
-const islandPolys=[mainPoly,...allIslands.slice(1).map(l=>l.mainland?beachPoly:[[-100,-55],[-72,-92],[-20,-103],[45,-92],[88,-58],[108,-5],[96,55],[54,88],[-18,96],[-80,66],[-109,10]].map(([x,y])=>[l.x+x,l.y+y]))];
+const islandPolys=[mainPoly,...allIslands.slice(1).map(l=>l===bajaLand?bajaCoast:l===redlineLand?redlineCoast:l.mainland?beachPoly:[[-100,-55],[-72,-92],[-20,-103],[45,-92],[88,-58],[108,-5],[96,55],[54,88],[-18,96],[-80,66],[-109,10]].map(([x,y])=>[l.x+x,l.y+y]))];
 function trimTimberToShore(timber,pier=false){
 const horizontal=timber.w>timber.h,length=horizontal?timber.w:timber.h,water=[];
 for(let along=0;along<=length;along++){
@@ -4528,11 +4579,11 @@ if(gradient?.addColorStop)for(const [offset,color] of stops)gradient.addColorSto
 ctx.fillStyle=gradient||stops[0][1];ctx.beginPath();ctx.arc(0,0,1,0,Math.PI*2);ctx.fill();ctx.restore();
 }
 function boatIsExploding(vessel){const blast=boatExplosions.get(vessel);return !!blast&&blast.elapsed>=BOAT_IGNITION_DURATION;}
-function dragonFireTouchesBoat(boat){
+function dragonFireHits(touches){
 const length=58*petDragonFireEnvelope();if(length<3)return false;
+// Match the translated, rotated, upright dragon sprite, including its altitude.
 const flight=dragonFlight,heading=flight?.heading||0,upright=Math.cos(heading)<0?-1:1;
 const origin=flight?player:petDragonPosition,c=Math.cos(heading),sn=Math.sin(heading),time=petDragonFire.elapsed/1000;
-const hull=boat.vessel==='yacht'?yachtObstacle(boat):boatHull(boat.x,boat.y,boat.heading,boat.vessel);
 for(let d=0;d<=Math.ceil(length);d++){
 const distance=Math.min(d,length),s=distance/length;
 const curl=Math.sin(s*13-time*16)*s*2.5+Math.sin(s*29-time*24)*s*s*1.7;
@@ -4540,11 +4591,15 @@ const spread=(.8+8*Math.sin(Math.PI*Math.pow(s,.75)))*(1-.7*s);
 for(const edge of [-1,0,1]){
 const localX=26+distance,localY=(-1+curl+edge*spread)*upright;
 const x=origin.x+c*localX-sn*localY,y=origin.y-(flight?.altitude||0)+sn*localX+c*localY;
-// Include the raised cabin and outboards above the water-plane hull.
-for(const height of [0,8,16])if(inside(x,y+height,hull))return true;
+if(touches(x,y))return true;
 }
 }
 return false;
+}
+function dragonFireTouchesBoat(boat){
+const hull=boat.vessel==='yacht'?yachtObstacle(boat):boatHull(boat.x,boat.y,boat.heading,boat.vessel);
+// Include the raised cabin and outboards above the water-plane hull.
+return dragonFireHits((x,y)=>inside(x,y,hull)||inside(x,y+8,hull)||inside(x,y+16,hull));
 }
 function checkBoatDragonFireHits(){
 if(!petDragonFire)return;
@@ -4696,26 +4751,20 @@ islandTreeLayouts.forEach((layout,i)=>layout.forEach(([dx,dy,scale])=>registerBu
 for(const island of boatIslands)if(island.biome!=='crystal')for(const [dx,dy] of [[-57,-29],[38,-38],[62,16],[-51,37]])registerBurnableTree(island.x+dx,island.y+dy,island.biome==='pine'||island.biome==='palm'?1:.65,island.biome);
 function checkTreeDragonFireHits(){checkDragonFireSceneryHits(burnableTrees);}
 function checkDragonFireSceneryHits(targets){
-const length=58*petDragonFireEnvelope();if(length<3)return;
-// Match the translated, rotated, upright dragon sprite, including its altitude.
-const flight=dragonFlight,heading=flight?.heading||0,upright=Math.cos(heading)<0?-1:1;
-const origin=flight?player:petDragonPosition,c=Math.cos(heading),sn=Math.sin(heading),time=petDragonFire.elapsed/1000;
+if(58*petDragonFireEnvelope()<3)return;
 for(const t of targets.values()){
 if(t.burnAge!==null)continue;
-const halfWidth=(t.kind==='lifeguardChair'?24:t.kind==='umbrella'?18:t.kind==='palm'?18:t.kind==='pine'?9:13)*t.scale;
-const top=t.y-(t.kind==='lifeguardChair'?66:t.kind==='umbrella'?22:t.kind==='palm'?13:t.kind==='pine'?20:28)*t.scale,bottom=t.y+(t.kind==='lifeguardChair'?4:t.kind==='umbrella'?7:t.kind==='palm'?18:13)*t.scale;
-for(let d=0;d<=Math.ceil(length);d++){
-const distance=Math.min(d,length),s=distance/length;
-const curl=Math.sin(s*13-time*16)*s*2.5+Math.sin(s*29-time*24)*s*s*1.7;
-const spread=(.8+8*Math.sin(Math.PI*Math.pow(s,.75)))*(1-.7*s);
-let hit=false;
-for(const edge of [-1,0,1]){
-const localX=26+distance,localY=(-1+curl+edge*spread)*upright;
-const x=origin.x+c*localX-sn*localY,y=origin.y-(flight?.altitude||0)+sn*localX+c*localY;
-if(x>=t.x-halfWidth&&x<=t.x+halfWidth&&y>=top&&y<=bottom){hit=true;break;}
-}
-if(hit){t.burnAge=0;if(t.kind==='umbrella')sunbatherReactions.set(t.sunbather,{kind:'fire',elapsed:0});if(t.kind==='lifeguardChair')igniteLifeguardChair(t);break;}
-}
+const net=t.kind==='volleyballNet';
+const halfWidth=(net?VOLLEYBALL_COURTS[t.index].w/2-3:t.kind==='lifeguardChair'?24:t.kind==='umbrella'?18:t.kind==='palm'?18:t.kind==='pine'?9:13)*t.scale;
+const top=t.y-(net?20:t.kind==='lifeguardChair'?66:t.kind==='umbrella'?22:t.kind==='palm'?13:t.kind==='pine'?20:28)*t.scale,bottom=t.y+(net?4:t.kind==='lifeguardChair'?4:t.kind==='umbrella'?7:t.kind==='palm'?18:13)*t.scale;
+const hit=dragonFireHits((x,y)=>{
+if(x<t.x-halfWidth||x>t.x+halfWidth||y<top||y>bottom)return false;
+if(net)t.ignitionX=x;
+return true;
+});
+if(hit){t.burnAge=0;
+if(net){volleySprayReactions.delete(t.index);if(volleyball?.index===t.index)leaveVolleyball();}
+if(t.kind==='umbrella')sunbatherReactions.set(t.sunbather,{kind:'fire',elapsed:0});if(t.kind==='lifeguardChair')igniteLifeguardChair(t);}
 }
 }
 function drawBurningTree(x,y){return drawBurningScenery(burnableTrees.get(`${x},${y}`));}
@@ -4780,7 +4829,7 @@ const active=state.ferryRemaining>0,ready=state.ferryTicket;
 $('#buyFerryPass').hidden=active||ready;
 $('#buyFerryPass').disabled=state.crystals<FERRY_PRICE;
 $('#useFerryPass').hidden=!active&&!ready;
-$('#useFerryPass').textContent=active?(boating&&activeVessel==='ferry'?'Aboard ferry':'Return to your ferry'):'Use pass & board ferry';
+$('#useFerryPass').textContent=active?(boating&&activeVessel==='ferry'?'Aboard ferry':'Return to your ferry'):'Board ferry';
 $('#useFerryPass').disabled=boating||!!beachTransfer;
 }
 function openFerry(boardImmediately=false){
@@ -4851,10 +4900,11 @@ function boatWaveContact(x,y,heading,vessel,index,time,along=BOAT_WAKE_HULLS[ves
 const bx=x+Math.cos(heading)*along,by=y+Math.sin(heading)*along;
 const distance=beachShoreY(bx)-by;
 if(distance<18||distance>SURF_SWELL_START+30)return null;
+const recovery=islandSwellStrength(bx,by);if(!recovery)return null;
 const local=820+((bx-820)%600+600)%600,profile=beachWaveProfile(local,index,time,state.surfRental);
 const collapse=Math.max(0,1-surfWaveDistance(index,time)/45);
 return {x:bx,y:by,offset:by-beachWaveSurfaceY(bx,index,time),
-strength:coastalWaveSize(index,surfWaveDistance(index,time),time)*(1-collapse*.92)*(.25+.75*profile.breaking)};
+strength:recovery*coastalWaveSize(index,surfWaveDistance(index,time),time)*(1-collapse*.92)*(.25+.75*profile.breaking)};
 }
 function boatWaveImpulse(strength,heading,velocity,vessel){
 // The shore slopes gently: its outward normal points mostly north on the map.
@@ -4943,7 +4993,7 @@ function advanceBoatWaves(dt){
 if(dt<=0)return;
 const motion=boatMotion,step=dt/1000;
 motion.waveSplashes=(motion.waveSplashes||[]).filter(p=>{p.age+=dt;return p.age<850;});
-if(!boating){motion.waveHeight=0;motion.waveVelocity=0;motion.waveContacts=null;motion.waveSpraySweep=null;motion.waveLanding=null;motion.wavePitch=0;return;}
+if(!boating){motion.flightHeading=null;motion.waveHeight=0;motion.waveVelocity=0;motion.waveContacts=null;motion.waveSpraySweep=null;motion.waveLanding=null;motion.wavePitch=0;return;}
 advanceBoatLanding(dt);
 if((motion.waveHeight||0)>0){
 motion.waveFlightAge=(motion.waveFlightAge||0)+dt;
@@ -4954,6 +5004,13 @@ if(motion.waveHeight<=0){
 const impact=Math.abs(motion.waveVelocity);motion.waveHeight=0;motion.waveVelocity=0;
 if(islandPolys.some(poly=>boatPolygonsOverlap(boatHull(player.x,player.y,motion.heading),poly))){
 destroyBoat({x:player.x,y:player.y,heading:motion.heading,vessel:activeVessel},true);return;
+}
+if(activeVessel==='jetski'){
+// Water catches the hull sideways, leaving the momentum along the ski.
+motion.velocity*=Math.cos((motion.flightHeading??motion.heading)-motion.heading);
+// The stern digs into the water and sheds most of the backward speed on impact.
+if(motion.velocity<0)motion.velocity*=.4;
+motion.flightHeading=null;motion.turnRate=0;
 }
 if(motion.wavePitch>0){
 motion.waveLanding={elapsed:0,duration:100+motion.wavePitch/.065*40,next:0,impact,pitch:motion.wavePitch};
@@ -4991,6 +5048,11 @@ ctx.beginPath();ctx.ellipse(p.x,p.y,r,r*.45,0,0,Math.PI*2);ctx.stroke();
 }
 ctx.restore();
 }
+function jetskiNozzlePose(x,y,heading,steering=0){
+const angle=heading+Math.PI+steering,dx=Math.cos(angle),dy=Math.sin(angle);
+// The swiveling outlet extends six pixels aft from its fixed stern pivot.
+return {x:x-14*Math.cos(heading)+6*dx,y:y-14*Math.sin(heading)+6*dy,height:4,angle,dx,dy};
+}
 // A water-fed jet keeps a small idle tail and drains briefly after takeoff.
 function advanceJetskiJet(dt){
 if(dt<=0)return;
@@ -5004,16 +5066,18 @@ const emitting=wet?dt:Math.min(dt,remaining);
 if(emitting<=0){motion.jetSprayClock=0;return;}
 const strength=(.28+.72*Math.max(Math.abs(motion.velocity||0)/250,Math.max(0,motion.throttle||0)))*(wet?1:remaining/450);
 motion.jetSprayClock=(motion.jetSprayClock||0)+emitting;
-const heading=motion.heading,c=Math.cos(heading),sn=Math.sin(heading),jetHeading=heading+(motion.steering||0);
+const nozzle=jetskiNozzlePose(player.x,player.y,motion.heading,motion.steering);
+const travel=motion.flightHeading??motion.heading;
+const carryX=Math.cos(travel)*motion.velocity,carryY=Math.sin(travel)*motion.velocity;
 while(motion.jetSprayClock>=12){
 motion.jetSprayClock-=12;
 for(let i=0;i<5;i++){
 const seed=motion.spraySerial=(motion.spraySerial||0)+1,random=n=>{const v=Math.sin(seed*127.1+n*311.7)*43758.5453;return v-Math.floor(v);};
-const gravity=180,z=(motion.waveHeight||0)+2,height=(7+random(1)*10)*strength,vz=Math.sqrt(2*gravity*height);
+const gravity=180,z=(motion.waveHeight||0)+nozzle.height,height=(5.6+random(1)*8)*strength,vz=Math.sqrt(2*gravity*height);
 const life=(vz+Math.sqrt(vz*vz+2*gravity*z))/gravity;
-const jet=(75+random(2)*60)*(.5+strength*.5),sideways=(random(3)-.5)*(5+strength*9),inherited=motion.velocity||0;
-motion.spray.push({jet:true,x:player.x-c*18,y:player.y-sn*18,z,
-vx:c*inherited-Math.cos(jetHeading)*jet-sn*sideways,vy:sn*inherited-Math.sin(jetHeading)*jet+c*sideways,
+const jet=(120+random(2)*96)*(.5+strength*.5),sideways=(random(3)-.5)*(5+strength*9);
+motion.spray.push({jet:true,x:nozzle.x,y:nozzle.y,z,
+vx:carryX+nozzle.dx*jet-nozzle.dy*sideways,vy:carryY+nozzle.dy*jet+nozzle.dx*sideways,
 vz,gravity,life,age:motion.jetSprayClock/1000,size:.55+random(4)*.75,trim:.8,reach:jet*life,height});
 }
 }
@@ -5263,9 +5327,11 @@ ctx.closePath();ctx.clip();
 }
 characterLimb([point(-2,-4,-1),point(-2,4,-1)],'#344f58',3.5);
 for(const leg of [-1,1]){
-const knee=jetski?6.7:2,foot=jetski?8.2:2;
-characterLimb([point(0,leg*2),point(4,leg*knee,-1),point(5,leg*foot,-4)],leg<0?'#354d52':'#49656a',2.6);
-characterLimb([point(5,leg*foot,-4),point(7,leg*foot,-4)],'#293e43',2.8);
+const knee=point(4,leg*(jetski?3.6:2),jetski?1:-1);
+const heel=jetski?point(2,leg*4,0):point(5,leg*2,-4);
+const toe=jetski?point(5,leg*4,0):point(7,leg*2,-4);
+characterLimb([point(0,leg*2),knee,heel],leg<0?'#354d52':'#49656a',2.6);
+characterLimb([heel,toe],'#293e43',2.8);
 }
 if(deck)ctx.restore();
 const backView=Math.sin(heading)<0;
@@ -5440,8 +5506,14 @@ const {speed,strength,point}=boatHullWake(vessel,motion);
 const wakeSize=vessel==='jetski'?.6:vessel==='ferry'?1.7:1;
 ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.lineCap='round';
 for(const side of [-1,1]){
-ctx.globalAlpha=strength*.34;ctx.strokeStyle='#438e9d';ctx.lineWidth=(3+speed*4)*wakeSize;
 const [along,across]=point(0);
+if(vessel==='jetski'){
+// A small pressure patch joins the rail to the newest water left behind it.
+ctx.globalAlpha=strength*.28;
+characterEllipse(along,side*across,1.5+speed,1,'#a9dbd4');
+continue;
+}
+ctx.globalAlpha=strength*.34;ctx.strokeStyle='#438e9d';ctx.lineWidth=(3+speed*4)*wakeSize;
 ctx.beginPath();ctx.moveTo(along,side*across);
 for(let j=1;j<=4;j++){const [x,y]=point(j/14);ctx.lineTo(x,side*y);}
 ctx.stroke();
@@ -5546,11 +5618,18 @@ const c=Math.cos(heading),s=Math.sin(heading),sampleSpacing=6*scale;
 for(let d=sampleSpacing-motion.distance;d<=distance;d+=sampleSpacing){
 const sampleX=from.x+dx*d/distance,sampleY=from.y+dy*d/distance;
 if(hullWake){
-const [along,across]=hullWake.point(.12);
+const [along,across]=hullWake.point(vessel==='jetski'?0:.12);
 for(const side of [-1,1]){
 const x=sampleX+(c*along-s*side*across)*scale;
 const y=sampleY+(s*along+c*side*across)*scale;
-if(inWater(x,y))motion.bowWake.push({x,y,heading,side,age,scale:effectScale,wakeSize:vessel==='jetski'?.6:vessel==='ferry'?1.7:1,speed:hullWake.speed,velocity:motion.velocity});
+if(!inWater(x,y))continue;
+const sample={x,y,heading,side,age,scale:effectScale,wakeSize:vessel==='jetski'?.6:vessel==='ferry'?1.7:1,speed:hullWake.speed,velocity:motion.velocity};
+if(vessel==='jetski'){
+// Record the loading at contact so old spray follows the turn that produced it.
+const turn=Math.max(-1,Math.min(1,(motion.turnRate||0)/3.5));
+sample.railLoad=1-side*turn*hullWake.speed*.65;
+}
+motion.bowWake.push(sample);
 }
 }
 for(const side of outboardOffsets(vessel,spacing)){
@@ -5584,20 +5663,74 @@ ctx.beginPath();ctx.moveTo(x+vx*previousAge,y+vy*previousAge-previousZ);ctx.line
 ellipse(x+vx*age,y+vy*age-z,.6+w.speed*.65,.5+w.speed*.35,'#f4fffc');
 }
 }
+function drawJetskiBreakingCrest(crest){
+const {w,seed,width,fade}=crest,age=w.age/1000;
+const variation=surfFoamNoise(seed);
+// Each patch steepens, spills over its outer face, and dissolves on its own clock.
+const phase=Math.min(1,age/(.32+variation*.35));
+const curl=Math.sin(phase*Math.PI)*w.speed*w.railLoad;
+const lip=width*(.35+(1+variation)*curl);
+const length=(2.3+variation*2.8)*Math.min(1,.25+age*8);
+ctx.save();ctx.translate(crest.x,crest.y);ctx.rotate(w.heading);ctx.scale(1,w.side);
+ctx.globalAlpha=fade*(.16+.36*curl);
+ctx.fillStyle='#bce7df';ctx.beginPath();ctx.moveTo(length,0);
+ctx.quadraticCurveTo(length*.1,lip*2,-length,lip*.45);
+ctx.quadraticCurveTo(-length*.25,-width*.5,length,0);ctx.fill();
+ctx.globalAlpha=fade*(.17+.7*curl)*(.4+.6*variation);
+ctx.fillStyle='#f1fff6';ctx.beginPath();ctx.moveTo(length*.65,lip*.42);
+ctx.quadraticCurveTo(-length*.15,lip*1.9,-length,lip*.45);
+ctx.quadraticCurveTo(-length*.22,lip*1.1,length*.65,lip*.42);ctx.fill();
+ctx.restore();
+}
+function drawJetskiRailSpray(crest){
+const {w,seed,width}=crest,age=w.age/1000;
+if(w.speed<.12||age>.72)return;
+const scale=w.scale,load=w.railLoad;
+ctx.save();ctx.translate(crest.x,crest.y);ctx.rotate(w.heading);
+const outsideLoad=Math.max(0,load-1);
+const count=Math.ceil(3+w.speed*load*9+outsideLoad*42);
+for(let i=0;i<count;i++){
+const noise=(Math.sin(seed+i*17.3)+1)/2;
+const flight=(.13+.23*w.speed)*(.7+.5*noise)*Math.sqrt(load);
+const t=age/flight;
+const origin=(surfFoamNoise(seed+i*3)-.5)*5*scale;
+const along=origin-surfFoamNoise(seed+i*5+1)*(3+8*w.speed)*scale;
+const across=w.side*(.2+noise*2.6)*width;
+if(t<1){
+// Project vertical lift on the screen axis while the base travels with the crest.
+const lift=4*t*(1-t)*(2+13*w.speed)*scale*load*(.45+.55*noise);
+const x=origin+(along-origin)*t-Math.sin(w.heading)*lift,y=across*t-Math.cos(w.heading)*lift;
+ctx.globalAlpha=w.speed*(.42+.35*noise);
+characterEllipse(x,y,.45+.5*noise,.4+.35*noise,'#effff8');
+}else{
+const impact=(age-flight)/.14;
+if(impact>=1)continue;
+ctx.globalAlpha=w.speed*(1-impact)*.45;
+characterEllipse(along,across,(.7+impact*1.7)*scale,.45,'#e3faf0');
+}
+}
+ctx.restore();
+}
 function drawBoatWakeArm(side,motion=boatMotion){
 const points=(motion.bowWake||[]).filter(w=>w.side===side).map(w=>{
-const scale=w.scale??1,wakeSize=w.wakeSize??1,age=w.age/1000,t=w.age/3600,spread=age*(4+w.speed*20)*scale*wakeSize;
+const scale=w.scale??1,wakeSize=w.wakeSize??1,age=w.age/1000,t=w.age/3600;
+let spread=age*(4+w.speed*20)*scale*wakeSize;
+if(w.railLoad!==undefined){
+// The initial sheet of displaced water fans out quickly, then travels as a surface wave.
+spread=(spread+(1-Math.exp(-age*4))*w.speed*13*scale)*w.railLoad;
+}
 const seed=w.x*.73+w.y*1.17+side*2.3;
 const ripple=Math.sin(seed+age*3)*(.35+t)*scale;
 return {x:w.x-Math.sin(w.heading)*side*(spread+ripple),
 y:w.y+Math.cos(w.heading)*side*(spread+ripple),
-width:(2+w.speed*3+t*7)*scale*wakeSize,fade:Math.pow(1-t,1.2)*Math.sqrt(w.speed),seed,w};
+width:(2+w.speed*3+t*7)*scale*wakeSize*(w.railLoad??1),fade:Math.pow(1-t,1.2)*Math.sqrt(w.speed),seed,w};
 });
 ctx.save();
 // Overlapping sections join into the long whitewater arms left by the hull.
 for(let layer=0;layer<2;layer++)for(let i=1;i<points.length;i++){
 const a=points[i-1],b=points[i];
 if(b.w.breakBefore||Math.hypot(b.x-a.x,b.y-a.y)>40)continue;
+if(layer&&b.w.railLoad!==undefined)continue;
 ctx.globalAlpha=b.fade*(layer?.55:.22);
 const aw=a.width*(layer?.5:1.25),bw=b.width*(layer?.5:1.25);
 const ax=-Math.sin(a.w.heading)*aw,ay=Math.cos(a.w.heading)*aw;
@@ -5606,6 +5739,11 @@ polygon([[a.x+ax,a.y+ay],[b.x+bx,b.y+by],[b.x-bx,b.y-by],[a.x-ax,a.y-ay]],layer?
 }
 for(const p of points){
 const {w,seed,width,fade}=p,c=Math.cos(w.heading),s=Math.sin(w.heading);
+if(w.railLoad!==undefined){
+drawJetskiBreakingCrest(p);
+drawJetskiRailSpray(p);
+continue;
+}
 // Fine, uneven foam spills outward from the connected crest into the surrounding water.
 for(let i=0;i<7;i++){
 const noise=(Math.sin(seed+i*31.7)+1)/2;
@@ -5617,20 +5755,39 @@ ellipse(x,y,.45+noise*.8,.4+noise*.55,i%3?'#effff6':'#aedfd8');
 }
 ctx.restore();
 }
+function drawJetWashFoam(u,pulse,side=0){
+ctx.globalAlpha=(1-u)*.48;
+characterEllipse(0,0,8+u*12,4+u*10,'#4da8a9');
+characterEllipse(1,Math.sin(pulse)*3,6+u*7,3+u*6,'#b7e9de');
+ctx.globalAlpha=(1-u)*.9;
+for(let j=0;j<4;j++){
+const eddy=pulse*1.74+j*2.4+side;
+const spread=3+u*12;
+characterEllipse(Math.cos(eddy)*spread,Math.sin(eddy*.7)*spread,2.8+Math.sin(eddy),1.4+Math.cos(eddy)*.6,'#f0ffef');
+}
+}
 function drawBoatWake(motion=boatMotion){
 drawBoatWakeArm(-1,motion);drawBoatWakeArm(1,motion);
 ctx.save();
-for(const w of (motion.bowWake||[]))drawBoatHullSpray(w,w.x*.73+w.y*1.17+w.side*2.3);
+for(const w of (motion.bowWake||[]))if(w.railLoad===undefined)drawBoatHullSpray(w,w.x*.73+w.y*1.17+w.side*2.3);
 ctx.restore();
 // The propeller wash broadens into an aerated, turbulent streak between the outer arms.
 for(const w of (motion.wake||[])){
 const trim=(w.trim||0)/5,t=w.age/1800,fade=(1-t)*(1-t);
-const width=(2.5+t*6)*(1+trim*.5)*(w.jet?2.8:1),length=(8+t*14)*(w.jet?1.6:1);
+const width=(2.5+t*6)*(1+trim*.5),length=8+t*14;
 const seed=w.x*.31+w.y*.47;
-ctx.save();ctx.translate(w.x,w.y);ctx.rotate(w.heading);ctx.scale(w.scale??1,w.scale??1);ctx.lineCap='butt';
+ctx.save();ctx.translate(w.x,w.y);ctx.rotate(w.heading);ctx.scale(w.scale??1,w.scale??1);
+if(w.jet){
+const pulse=w.serial*.84;
+ctx.translate(-40*t,Math.sin(pulse*.8)*t*7);
+drawJetWashFoam(t,pulse);
+ctx.restore();
+continue;
+}
+ctx.lineCap='butt';
 ctx.globalAlpha=fade*.22;ctx.strokeStyle='#a3d9d2';ctx.lineWidth=width*2;
 ctx.beginPath();ctx.moveTo(-length,0);ctx.lineTo(3,0);ctx.stroke();
-ctx.globalAlpha=fade*(w.jet?.7:.42);ctx.strokeStyle='#e2f8ee';ctx.lineWidth=width;
+ctx.globalAlpha=fade*.42;ctx.strokeStyle='#e2f8ee';ctx.lineWidth=width;
 ctx.beginPath();ctx.moveTo(-length,.5*Math.sin(seed));ctx.lineTo(3,0);ctx.stroke();
 for(let i=0;i<8;i++){
 const noise=(Math.sin(seed+i*23.1)+1)/2;
@@ -6299,6 +6456,28 @@ characterEllipse(side*5,-4-pose*11,1.1,1.2,skin);
 }
 ctx.restore();
 }
+function drawStrollingVisitor(p,shirt='#9dad79',kick=0){
+const skin=p.index%2?'#c9916c':'#efc897';
+const stride=Math.sin(p.x*Math.PI/9)*p.direction;
+characterEllipse(p.x,p.y+2,5,1.8,'#a48e6344');
+ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.direction,1);
+for(const leg of [-1,1]){
+const swing=leg*stride,extension=leg===1?kick:0;
+const footX=swing*3*(1-extension)+6*extension,footY=1-Math.max(0,swing)-2*extension;
+characterLimb([[0,-4],[swing+1,-1.5],[footX,footY]],leg<0?'#354d52':'#4e6b74',2.4);
+characterRect(footX-1,footY-.5,3.5,1.3,'#354744');
+}
+ctx.translate(0,-Math.abs(stride)*.5);
+polygon([[-2.6,-11],[2,-11],[3.2,-8],[2.6,-3],[-2.8,-3],[-3.2,-8]],shirt);
+characterHead(0,-14,'#66513e',skin,'right');
+if(p.color){
+characterLimb([[-1,-9],[2,-6],[6,-8]],skin,2);
+drawFrisbeeDisc(8,-8,p.color,frame*.02);
+}else{
+characterLimb([[-1,-9],[-.5-stride,-6],[1-stride*3,-4]],skin,2);
+}
+ctx.restore();
+}
 const burnableUmbrellas=new Map(beachSunbathers().map(({x,y,i})=>{
 x+=29;y-=7;
 return [`${x},${y}`,{x,y,scale:1,kind:'umbrella',sunbather:i,color:['#d58f80','#85adb8','#a7b87c','#d8b96e'][i%4],burnAge:null,regrowAge:0}];
@@ -6316,6 +6495,8 @@ polygon([[x,y-22],[x+Math.cos(a)*18,y-14-Math.sin(a)*4],[x+Math.cos(b)*18,y-14-M
 rect(x-1,y-22,2,3,'#846744');
 }
 function drawBeachVolleyball(x,y,index){
+const court=VOLLEYBALL_COURTS[index],net=volleyballNets[index];
+if(net.burnAge!==null&&net.burnAge>=TREE_BURN_DURATION){drawBeachSoccer(court,net.burnAge-TREE_BURN_DURATION);return;}
 if(volleyball?.index===index){drawPlayableVolleyball();return;}
 const w=144,h=64,phase=frame/50+index*1.9,reaction=volleySprayReactions.get(index);
 rect(x-2,y-2,w+4,h+4,'#dfc38b');ctx.strokeStyle='#fff1c5';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
@@ -6326,18 +6507,51 @@ if(reaction&&reaction.actor===lane+(side<0?0:2))continue;
 const ready=Math.max(0,(side<0?-Math.sin(phase):Math.sin(phase))-.55)*2;
 beachPerson(px,py,side<0?'#d98b70':'#6b9ea9',lane?'#d4a879':'#f2c992',ready);
 }
-// Raised mesh net and its posts retain the scene's fixed light direction.
-rect(x+4,y+10,2,21,'#826b4c');rect(x+w-6,y+10,2,21,'#826b4c');
-ctx.strokeStyle='#faf1d0bb';ctx.lineWidth=.6;
-for(let gx=x+6;gx<x+w-5;gx+=6){ctx.beginPath();ctx.moveTo(gx,y+14);ctx.lineTo(gx,y+27);ctx.stroke();}
-for(let gy=y+14;gy<=y+27;gy+=4){ctx.beginPath();ctx.moveTo(x+5,gy);ctx.lineTo(x+w-5,gy);ctx.stroke();}
-rect(x+4,y+13,w-8,1.3,'#fff4d3');
+if(net.burnAge!==null){
+const radius=(net.burnAge/TREE_BURN_DURATION)*(w+6);
+ctx.save();ctx.beginPath();
+ctx.rect(x,y,Math.max(0,net.ignitionX-radius-x),h);
+ctx.rect(net.ignitionX+radius,y,Math.max(0,x+w-net.ignitionX-radius),h);
+ctx.clip();drawVolleyNet(court);ctx.restore();
+for(const edge of [-1,1]){
+const flameX=net.ignitionX+edge*radius;
+if(flameX<x+3||flameX>x+w-3)continue;
+ctx.save();ctx.translate(flameX,net.y);ctx.rotate(-Math.PI/2);ctx.scale(.45,.45);
+drawDragonFlame(180+net.burnAge%650,1,37,-Math.PI/2);ctx.restore();
+}
+return;
+}
+drawVolleyNet(VOLLEYBALL_COURTS[index]);
 const bx=x+w/2+Math.sin(phase*.7)*29,groundY=y+h/2+Math.sin(phase)*20,arc=9+Math.abs(Math.cos(phase))*17;
 if(!reaction){
 ellipse(bx+2,groundY+2,3,1.2,'#ac976755');ellipse(bx,groundY-arc,3,3,'#f9efcf');
 ctx.strokeStyle='#bd9459';ctx.lineWidth=.6;ctx.beginPath();ctx.arc(bx,groundY-arc,2,-1,1.8);ctx.stroke();
 }
 ctx.fillStyle='#765735';ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillText(reaction?'GETTING THE BALL…':'PLAY VOLLEYBALL · E',x+w/2,y+h+9);
+}
+function drawBeachSoccer(c,elapsed){
+const beat=elapsed/1450,pass=Math.floor(beat)%4,t=beat%1;
+rect(c.x-2,c.y-2,c.w+4,c.h+4,'#dfc38b');
+ctx.strokeStyle='#fff1c5';ctx.lineWidth=1;ctx.strokeRect(c.x,c.y,c.w,c.h);
+const midX=c.x+c.w/2,midY=c.y+c.h/2;
+characterLimb([[midX,c.y],[midX,c.y+c.h]],'#fff1c5',1);
+ctx.beginPath();ctx.arc(midX,midY,10,0,Math.PI*2);ctx.stroke();
+for(const goalX of [c.x,c.x+c.w]){
+const back=goalX+(goalX===c.x?-5:5);
+characterLimb([[goalX,midY-9],[back,midY-11],[back,midY+9],[goalX,midY+11]],'#fff4d3',1.5);
+}
+const players=[[30,17],[87,46],[111,21],[53,47]].map(([dx,dy],i)=>({
+index:i,x:c.x+dx+12*Math.sin(beat*1.8+i),y:c.y+dy+4*Math.sin(beat*2+i),
+direction:Math.cos(beat*1.8+i)>=0?1:-1
+}));
+const from=players[pass],to=players[(pass+1)%4],roll=1-(1-t)*(1-t);
+const kick=Math.max(0,1-t*4);
+if(kick>0)from.direction=Math.sign(to.x-from.x);
+for(const p of [...players].sort((a,b)=>a.y-b.y))drawStrollingVisitor(p,p.index<2?'#d98b70':'#6b9ea9',p===from?kick:0);
+const bx=from.x+(to.x-from.x)*roll,by=from.y+(to.y-from.y)*roll+2;
+ellipse(bx+1,by+1,3.5,1.3,'#ac976755');ellipse(bx,by-1.5,3,3,'#fff8e5');
+const spin=beat*14;
+for(const offset of [0,Math.PI])ellipse(bx+1.6*Math.cos(spin+offset),by-1.5+1.3*Math.sin(spin+offset),1,.9,'#374645');
 }
 // Each court keeps its own ball until its player has carried it home.
 const volleySprayReactions=new Map();
@@ -6357,7 +6571,7 @@ for(let step=0;step<=steps;step++){
 const t=start+(end-start)*step/steps,x=drop.x+drop.vx*t,y=drop.y+drop.vy*t,z=Math.max(0,(drop.z||0)+drop.vz*t-drop.gravity*t*t/2);
 if(z>20)continue;
 for(const {index,people} of courts){
-if(volleyball?.index===index||volleySprayReactions.has(index))continue;
+if(volleyballNets[index].burnAge!==null||volleyball?.index===index||volleySprayReactions.has(index))continue;
 const hit=people.find(p=>Math.abs(x-p.x)<=7&&Math.abs(y-p.y)<=9);
 if(hit)volleySprayReactions.set(index,{actor:hit.actor,npc:{...hit},home:{...hit},phase:'windup',elapsed:0,ball:null,swimming:false});
 }
@@ -6677,25 +6891,25 @@ drawDiggingLifeguard(guard.x,guard.y,skin,r.elapsed-LIFEGUARD_JUMP_DURATION,
 Math.min(1,(r.elapsed-LIFEGUARD_JUMP_DURATION)/LIFEGUARD_BUILD_DURATION));
 }
 function lifeguardDigPose(elapsed){
-// Reach, plant, press with body weight, scoop, lift, throw, then recover.
-// Feet stay planted; every joint and the shovel share the same eased cycle.
+// Hip, forward torso lean, rear-hand offset from shoulder, and shaft angle.
+// Both hands stay in front of the chest as the legs drive the loaded blade up.
 const keys=[
-[0,0,-10,1,-20,11,-3,-1.9],
-[.2,2,-8,7,-16,10,3,-1.85],
-[.34,4,-7,9,-15,10,5,-1.78],
-[.49,1,-9,6,-18,13,0,-2.05],
-[.67,-2,-11,0,-23,7,-14,-2.25],
-[.8,-4,-10,-5,-22,-12,-25,-.48],
-[.9,-2,-10,-3,-21,-9,-18,-.8],
-[1,0,-10,1,-20,11,-3,-1.9]
+[0,0,-10,.28,-5,3,-1.12],
+[.2,-1,-9,.48,-5,4,-1.17],
+[.34,-2,-7,.68,-4,5,-1.12],
+[.49,-1,-8,.55,-3,5,-.78],
+[.67,0,-11,.22,-3,3,-.22],
+[.8,-1,-11,.32,-6,2,.34],
+[.9,0,-10,.23,-4,3,-.35],
+[1,0,-10,.28,-5,3,-1.12]
 ];
 const t=((Math.max(0,elapsed)%2600)/2600),index=keys.findIndex((k,i)=>i<keys.length-1&&t>=k[0]&&t<keys[i+1][0]);
 const a=keys[Math.max(0,index)],b=keys[Math.max(0,index)+1],u=(t-a[0])/(b[0]-a[0]),ease=u*u*(3-2*u);
 const v=a.map((value,i)=>value+(b[i]-value)*ease);
-const turn=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
-// Look toward the castle before release, then turn back toward the next scoop.
-const facing=1-2*turn((t-.56)/.18)*(1-turn((t-.9)/.1));
-return {t,facing,hip:[v[1],v[2]],shoulder:[v[3],v[4]],blade:[v[5],v[6]],angle:v[7]};
+const hip=[v[1],v[2]],shoulder=[hip[0]-9*Math.sin(v[3]),hip[1]-9*Math.cos(v[3])];
+const upper=[shoulder[0]+v[4],shoulder[1]+v[5]],angle=v[6];
+const grip=d=>[upper[0]-d*Math.cos(angle),upper[1]-d*Math.sin(angle)];
+return {t,hip,shoulder,angle,upper,lower:grip(8),blade:grip(16),top:grip(-1.5)};
 }
 function lifeguardDigJoint(start,end,length,bend){
 const dx=end[0]-start[0],dy=end[1]-start[1],distance=Math.max(.001,Math.hypot(dx,dy));
@@ -6703,24 +6917,23 @@ const height=Math.sqrt(Math.max(0,length*length-distance*distance/4));
 return [(start[0]+end[0])/2-dy/distance*height*bend,(start[1]+end[1])/2+dx/distance*height*bend];
 }
 function drawDiggingLifeguard(x,y,skin,elapsed,progress){
-const p=lifeguardDigPose(elapsed),{hip,shoulder,blade,angle,facing}=p;
-const grip=d=>[blade[0]+Math.cos(angle)*d,blade[1]+Math.sin(angle)*d];
-const upper=grip(23),lower=grip(12),top=grip(28);
+const p=lifeguardDigPose(elapsed),{hip,shoulder,blade,angle,upper,lower,top}=p;
+const facing=-1;
 ctx.save();ctx.translate(x,y);ctx.lineCap='round';ctx.lineJoin='round';
 ellipse(0,2,10,2.3,'#a48e6344');
 // Staggered feet hold their ground as the knees flex and the pelvis shifts.
 for(const [foot,offset] of [[[-6,0],-1],[[7,1],1]]){
-const root=[hip[0]+offset,hip[1]],knee=lifeguardDigJoint(root,foot,7,-1);
+const root=[hip[0]+offset,hip[1]],knee=lifeguardDigJoint(root,foot,7,1);
 characterLimb([root,knee,foot],offset<0?'#bb8e68':skin,2.8);
 characterLimb([[foot[0]-1.5,foot[1]],[foot[0]+1.5,foot[1]],[foot[0]+facing*3,foot[1]]],'#775342',2.3);
 }
 // Far arm is behind the torso; hands grip different points on one rigid shaft.
 const farShoulder=[shoulder[0]-facing,shoulder[1]+1];
-characterLimb([farShoulder,lifeguardDigJoint(farShoulder,upper,11,1),upper],'#bc9069',2.4);
+characterLimb([farShoulder,lifeguardDigJoint(farShoulder,upper,6,-1),upper],'#bc9069',2.4);
 polygon([[shoulder[0]-3,shoulder[1]-1],[shoulder[0]+3,shoulder[1]+1],[hip[0]+4,hip[1]],[hip[0]-3,hip[1]]],'#f7edce');
 characterLimb([[shoulder[0]+facing,shoulder[1]+1],[hip[0]+facing,hip[1]-3]],'#c9473d',1.5);
 characterLimb([[hip[0]-2,hip[1]],[hip[0]+3,hip[1]+1]],'#c94d43',4);
-// Face the excavation for the scoop and the castle for the lift and throw.
+// The head follows the forward lean while the gaze stays on the shovel.
 const lean=Math.atan2(shoulder[0]-hip[0],hip[1]-shoulder[1]);
 ctx.save();ctx.translate(shoulder[0],shoulder[1]-4);ctx.rotate(lean*.5);
 characterEllipse(0,-2.5,3.3,3.8,skin);characterRect(-2*facing-1,-6,2,5,'#775342');
@@ -6733,14 +6946,14 @@ polygon([[-3,-2],[3,-2],[3,3],[0,5],[-3,3]],'#a8b7b0');
 characterLimb([[0,-1],[0,3]],'#d9e2d6',.7);
 if(p.t>=.34&&p.t<.8)ellipse(0,1,2.8,1.7,'#e8cc91');ctx.restore();
 const nearShoulder=[shoulder[0]+2*facing,shoulder[1]+2];
-characterLimb([nearShoulder,lifeguardDigJoint(nearShoulder,lower,10,1),lower],skin,2.5);
+characterLimb([nearShoulder,lifeguardDigJoint(nearShoulder,lower,7,-1),lower],skin,2.5);
 characterEllipse(...upper,1.3,1.3,skin);characterEllipse(...lower,1.4,1.4,skin);
 // Sand leaves the scoop once per cycle and falls onto the current castle height.
 if(p.t>=.8){
-const flight=(p.t-.8)/.2;
+const flight=(p.t-.8)/.2,release=lifeguardDigPose(.8*2600).blade;
 for(let j=0;j<5;j++){
 const endY=-27*progress+3+j*.6;
-const sx=-12+(-24-12*(j/5)+12)*flight,sy=-25+(endY+25)*flight-Math.sin(flight*Math.PI)*9;
+const sx=release[0]+(-24-12*(j/5)-release[0])*flight,sy=release[1]+(endY-release[1])*flight-Math.sin(flight*Math.PI)*9;
 ellipse(sx,sy,1.1, .8,'#e8cc91');
 }
 }
@@ -6892,13 +7105,12 @@ drawSunbatherTowel(x,y,color);
 drawSunbather(p,skin,i%2?'#698f9c':'#cb8d71');
 beachUmbrella(x+29,y-7,color);
 }
-courts.forEach((x,index)=>{if(x+120>=camera.x&&x-25<=camera.x+WORLD.viewWidth)drawBeachVolleyball(x,VOLLEYBALL_COURTS[index].y,index);});
+courts.forEach((x,index)=>{if(x+VOLLEYBALL_COURTS[index].w+6>=camera.x&&x-25<=camera.x+WORLD.viewWidth)drawBeachVolleyball(x,VOLLEYBALL_COURTS[index].y,index);});
 for(let i=0;i<6;i++){
 if(frisbeeGame?.hostIndex===i)continue;
 const p=frisbeeHost(i);if(p.x<camera.x-20||p.x>camera.x+WORLD.viewWidth+20)continue;
-beachPerson(p.x,p.y,'#9dad79',i%2?'#c9916c':'#efc897');
-if(FRISBEE_HOSTS.includes(i)){
-ctx.strokeStyle=i%2?'#c9916c':'#efc897';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x+4,p.y-10);ctx.lineTo(p.x+8,p.y-8);ctx.stroke();drawFrisbeeDisc(p.x+10,p.y-8,p.color,frame*.02);
+drawStrollingVisitor(p);
+if(p.color){
 if(nearbyFrisbeeHost()===i){ctx.fillStyle='#765735';ctx.font='bold 7px monospace';ctx.textAlign='center';ctx.fillText('X · PLAY FRISBEE',p.x,p.y-27);}
 }
 }
@@ -6914,6 +7126,8 @@ for(const [offset,alpha] of [[0,.34],[.115,.34],[.14,0],[.86,0],[.885,.34],[1,.3
 ctx.fillStyle=gradient;ctx.fillRect(camera.x,camera.y,WORLD.viewWidth,WORLD.viewHeight);
 }
 function draw(){
+if(redlineRace){drawRedlineRace();return;}
+if(bajaRace){drawBajaRace();return;}
 if(yachtSession&&yachtSession.phase!=='cruise'){frame++;drawYachtSlide();return;}
 if(rocketSession&&!['boarding','egress'].includes(rocketSession.phase)){frame++;drawRocketGame();return;}
 if(surfSession&&surfSession.phase!=='paddling'){frame++;drawSurfGame();return;}
@@ -6925,7 +7139,8 @@ drawBeachWaves();
 drawWakeboardWake();
 crossings.forEach(drawTimberShadow);activePiers().forEach(drawTimberShadow);
 if(state.upgrades.includes('bridge'))drawTimberShadow(woodlandBridge);
-islandPolys.forEach((poly,i)=>{if(allIslands[i].mainland||!islandInView(allIslands[i]))return;polygon(poly,'#4d9d9e',11);polygon(poly,'#e0ce95',5);polygon(poly,'#e7d7a2');const l=allIslands[i];polygon(poly.map(([x,y])=>[x+(x<l.x?7:-7),y+(y<l.y?7:-7)]),(l.boatOnly?l.color:null)||['#9bb96b','#93bda0','#adc77e','#7ca276','#9ba995'][i%5]);});
+islandPolys.forEach((poly,i)=>{if(allIslands[i].mainland||!islandInView(allIslands[i]))return;polygon(poly,'#4d9d9e',11);polygon(poly,'#e0ce95',5);polygon(poly,'#e7d7a2');const l=allIslands[i];polygon(poly.map(([x,y])=>[x+(x<l.x?7:-7),y+(y<l.y?7:-7)]),(l===bajaLand||l===redlineLand||l.boatOnly?l.color:null)||['#9bb96b','#93bda0','#adc77e','#7ca276','#9ba995'][i%5]);});
+if(camera.y+WORLD.viewHeight>=1615-SURF_SWELL_START)drawIslandShoreBreak();
 // Water occupants and their splashes pass beneath timber decks and boat hulls.
 const airborneDive=swimming&&diveAnimation&&diveAnimation.elapsed<434;
 drawLochDragon();drawBlueMarlins();drawSharkFins();drawFloatingSurfboard();if(swimming&&!airborneDive&&!windsurfSession)swimmerArt();
@@ -6938,7 +7153,7 @@ islandPolys.forEach((poly,i)=>{const l=allIslands[i];if(l.mainland||!islandInVie
 rect(207,146,14,99,'#d2bc83');house();
 ellipse(480,188,29,17,'#ddd6a2');ellipse(480,186,25,14,'#76b8bb');rect(462,183,18,1,'#b4ded0');
 for(let r=0;r<3;r++)for(let c=0;c<5;c++){let x=733+c*10,y=198+r*9;rect(x,y,8,6,'#8c7550');if(state.upgrades.includes('garden')){rect(x+3,y-4,2,7,'#608750');rect(x+1,y-6,5,3,['#f0c883','#d88d84','#e5e2ae'][(r+c)%3]);}}
-drawIslandTrees();drawBoatIslandDetails();drawRocketWorld();drawRocketSplash();drawMainlandBeach();drawSurfOcean();drawSurfShack();
+drawIslandTrees();drawBoatIslandDetails();drawBajaHut();drawBajaQuestionHut();drawRedlineCoast();drawRocketWorld();drawRocketSplash();drawMainlandBeach();drawSurfOcean();drawSurfShack();
 polygon([[710,423],[716,392],[737,369],[755,383],[770,423]],'#778675');rect(731,405,19,27,'#374b46');
 activePiers().forEach(p=>drawRaisedTimber(p));
 drawDockSign({x:fishingDock.x,y:fishingDock.y+17},'FISHING');drawCarnivalYacht();drawDockSign(YACHT_DOCK,'CARNIVAL YACHT');drawDockSign(dock,'FERRY');drawDockSign(farDock,'FERRY');drawDockSign(WATERSPORTS_DOCK,'WATERSPORTS');drawDockSign(SAILING_DOCK,'SAILING');
@@ -6981,6 +7196,9 @@ const pier=activePiers().some(p=>(!p.dock.islandId||state.boatIsland===p.dock.is
 if(allIslands[island]?.boatOnly&&!swimLanding&&(swimming||state.boatIsland!==allIslands[island].id))return false;
 
 if(island<0&&!crossing&&!pier)return false;
+if(redlineBuildingBlocks(x,y))return false;
+if(Math.abs(x-bajaLand.x)<23&&y>bajaLand.y-26&&y<bajaLand.y+3)return false;
+if(Math.abs(x-bajaQuestionHut.x)<21&&y>bajaQuestionHut.y-24&&y<bajaQuestionHut.y+1)return false;
 if(BEACH_DISCOVERIES.some(b=>x>b.x-43&&x<b.x+43&&y>b.y-36&&y<b.y))return false;
 if(x>187&&x<241&&y>93&&y<148)return false;
 if(((x-480)/25)**2+((y-186)/14)**2<1)return false;
@@ -6989,15 +7207,15 @@ if(fixedWalkingObstacleAt(x,y))return false;
 if(!overLowObstacle&&lowWalkingObstacleAt(x,y))return false;
 return true;
 }
-function nearby(){if(nearFloatingSurfboard())return 110;if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(Math.hypot(player.x-dock.x,player.y-dock.y)<35||Math.hypot(player.x-farDock.x,player.y-farDock.y)<35)return 5;const outer=boatIslands.findIndex(l=>state.boatIsland===l.id&&inside(player.x,player.y,islandPolys[locations.length+boatIslands.indexOf(l)])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
-function interact(){if(near===110){remountSurfboard();return;}if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
-let last=0;function tick(t){const dt=Math.min(40,t-last||16);last=t;if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();$('#interaction').innerHTML=near>=0&&near!==6&&near!==101?`<button id="interactBtn">${suggestionMarkup(near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';if(near>=0&&near!==6&&near!==101)$('#interactBtn').onclick=interact;$('#region').textContent=rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
-window.addEventListener('keydown',e=>{if(yachtKey(e)||rocketKey(e))return;if(document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase();if(activeMapPanel==='ferry'&&(k==='enter'||k==='e')){e.preventDefault();if(!e.repeat)confirmFerryBoarding();return;}if(activeMapPanel==='ferry'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))closeMapPanel();if(k==='escape'&&(activeMapPanel||activeSubmenu)){e.preventDefault();closeMapPanel();keys.clear();canvas.focus({preventScroll:true});return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName)||e.target?.isContentEditable)return;
+function nearby(){if(bajaRace||redlineRace)return -1;const redline=nearRedlineSite();if(redline)return redline.prompt;if(nearBajaQuestionHut())return 112;if(nearBajaHut())return 111;if(nearFloatingSurfboard())return 110;if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(Math.hypot(player.x-dock.x,player.y-dock.y)<35||Math.hypot(player.x-farDock.x,player.y-farDock.y)<35)return 5;const outer=boatIslands.findIndex(l=>state.boatIsland===l.id&&inside(player.x,player.y,islandPolys[locations.length+boatIslands.indexOf(l)])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
+function interact(){if(near===113||near===114){visitRedlineSite(near);return;}if(near===112){visitBajaQuestionHut();return;}if(near===111){startBajaRace();return;}if(near===110){remountSurfboard();return;}if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
+let last=0;function tick(t){const dt=Math.min(40,t-last||16);last=t;if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();$('#interaction').innerHTML=near>=0&&near!==6&&near!==101?`<button id="interactBtn">${suggestionMarkup(near===114?'E · Visit Learning Center':near===113?(currentProfile().dirtBike?'E · Race your dirt bike':'E · Buy dirt bike & race · 50 ◆'):near===112?'E · Answer questions for crystals':near===111?(currentProfile().quad?'E · Race your quad':'E · Buy quad & race · 50 ◆'):near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':rocketFireLaunchElapsed!==null?'Rocket launching…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';if(near>=0&&near!==6&&near!==101)$('#interactBtn').onclick=interact;$('#region').textContent=rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
+window.addEventListener('keydown',e=>{if(redlineKey(e)||bajaKey(e)||yachtKey(e)||rocketKey(e))return;if(document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase();if(activeMapPanel==='ferry'&&(k==='enter'||k==='e')){e.preventDefault();if(!e.repeat)confirmFerryBoarding();return;}if(activeMapPanel==='ferry'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))closeMapPanel();if(k==='escape'&&(activeMapPanel||activeSubmenu)){e.preventDefault();closeMapPanel();keys.clear();canvas.focus({preventScroll:true});return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName)||e.target?.isContentEditable)return;
 if(windsurfSession&&['x','escape','e','f','q','t',' '].includes(k)){e.preventDefault();if(!e.repeat){if(k===' ')jumpWindsurfer();else if(k==='t')trimWindsurfer();else if(k==='e')remountWindsurfer();else if(['x','escape'].includes(k))finishWindsurfing();}return;}
 if(k==='e'&&canCallWatersportsBoat()){e.preventDefault();if(!e.repeat)callWatersportsBoat();return;}
 if(nearWatersportsDock()&&((k==='e'&&state.wakeboard)||(k==='r'&&state.waterskis))){e.preventDefault();if(!e.repeat)startWakeboarding(k==='r'?'waterskis':'wakeboard');return;}
 if(e.target?.tagName==='BUTTON')return;
-if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='escape')leaveFrisbee();else frisbeeAction();}return;}if(k==='x'&&nearbyFrisbeeHost()>=0){e.preventDefault();if(!e.repeat)startFrisbee();return;}if(volleyball&&[' ','enter','x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='x'||k==='escape')leaveVolleyball();else hitVolleyball();}return;}if(k===' '&&boating&&!fishingActive){e.preventDefault();if(!e.repeat)cycleBoatTrim();return;}if(k==='q'&&boating){e.preventDefault();if(!e.repeat)anchorBoatAtBeach();return;}if(k==='x'&&wakeboardRide){e.preventDefault();if(!e.repeat)finishWakeboarding();return;}if(k==='x'&&dragonFlight){e.preventDefault();if(!e.repeat)landPetDragon();return;}if(k==='x'&&sharkRide){e.preventDefault();if(!e.repeat)dismountShark();return;}if(k==='x'&&!swimming&&!voyage&&!fishingActive){e.preventDefault();if(!e.repeat){if(boating)exitBoat();else diveFromIsland();}return;}if(k==='f'&&!swimming&&(boating||fishingActive||canFishAtDock())){e.preventDefault();if(!e.repeat){if(fishingActive)stopFishing();else openFishing();}return;}if(k==='e'&&sponsored()&&canFishAtDock()){e.preventDefault();if(!e.repeat)launchBoat();return;}if(fishingActive){if(k==='r'){e.preventDefault();if(!e.repeat)reelFishing();}return;}if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e'].includes(k)){e.preventDefault();keys.add(k);if(k==='e'&&near>=0&&!e.repeat)interact();}});window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());save();});window.addEventListener('blur',()=>{keys.clear();save();});document.addEventListener('visibilitychange',()=>{keys.clear();save();});document.querySelectorAll('[data-dir]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.dir);};b.onpointerup=b.onpointercancel=()=>{keys.delete(b.dataset.dir);save();};});canvas.onclick=e=>{if(yachtSession||rocketSession||document.querySelector('dialog[open]'))return;const spaceSite=nearSpaceSite();if(spaceSite===108){openSpaceMuseum();return;}if(spaceSite===107){useRocket();return;}if(windsurfSession)return;if(frisbeeGame){frisbeeAction();return;}if(volleyball){hitVolleyball();canvas.focus({preventScroll:true});return;}if(voyage||shoreRecovery||dragonFlight||wakeboardRide)return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*WORLD.viewWidth+camera.x,y=(e.clientY-r.top)/r.height*WORLD.viewHeight+camera.y;if(fishingActive){fishingAim={x,y};castFishing(x,y);return;}const discovery=nearbyBeachDiscovery();if(discovery>=0){const b=BEACH_DISCOVERIES[discovery];if(Math.abs(x-b.x)<50&&y>b.y-65&&y<b.y+32){visitBeachDiscovery(discovery);return;}}if(nearYachtDock()&&Math.hypot(x-YACHT_DOCK.x,y-YACHT_DOCK.y)<45){boardYacht();return;}if(Math.hypot(x-SURF_SHACK.x,y-SURF_SHACK.y)<45){openSurfShack();return;}const court=nearbyVolleyballCourt();if(court>=0){const c=VOLLEYBALL_COURTS[court];if(x>=c.x&&x<=c.x+c.w&&y>=c.y&&y<=c.y+c.h){startVolleyball(court);return;}}if(Math.hypot(x-WATERSPORTS_DOCK.x,y-WATERSPORTS_DOCK.y)<30){openWatersports();return;}if(canMountPetDragon()&&Math.hypot(x-petDragonPosition.x,y-petDragonPosition.y)<30){mountPetDragon();return;}if(swimming){if(Math.hypot(x-boatPosition.x,y-boatPosition.y)<30)boardOwnBoat();return;}if(Math.hypot(x-SAILING_DOCK.x,y-SAILING_DOCK.y)<32){useSailingDock();return;}if(Math.hypot(x-JETSKI_DOCK.x,y-JETSKI_DOCK.y)<32){useJetskiDock();return;}if(speedboatUnlocked()&&Math.hypot(x-SPEEDBOAT_DOCK.x,y-SPEEDBOAT_DOCK.y)<32){launchSpeedboat();return;}if(Math.hypot(x-fishingDock.x,y-fishingDock.y)<28){openFishing();return;}if([dock,farDock].some(d=>Math.hypot(d.x+30-x,d.y-y)<48)){openFerry();return;}const outer=boatIslands.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(outer>=0){visitBoatIsland(outer);return;}const i=locations.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(i>=0)visit(i);else{canvas.focus({preventScroll:true});toast('Walk across the islands, use your field journal to visit, or board the ferry at the main dock.');}};
+if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='escape')leaveFrisbee();else frisbeeAction();}return;}if(k==='x'&&nearbyFrisbeeHost()>=0){e.preventDefault();if(!e.repeat)startFrisbee();return;}if(volleyball&&[' ','enter','x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='x'||k==='escape')leaveVolleyball();else hitVolleyball();}return;}if(k===' '&&boating&&!fishingActive){e.preventDefault();if(!e.repeat)cycleBoatTrim();return;}if(k==='q'&&boating){e.preventDefault();if(!e.repeat)anchorBoatAtBeach();return;}if(k==='x'&&wakeboardRide){e.preventDefault();if(!e.repeat)finishWakeboarding();return;}if(k==='x'&&dragonFlight){e.preventDefault();if(!e.repeat)landPetDragon();return;}if(k==='x'&&sharkRide){e.preventDefault();if(!e.repeat)dismountShark();return;}if(k==='x'&&!swimming&&!voyage&&!fishingActive){e.preventDefault();if(!e.repeat){if(boating)exitBoat();else diveFromIsland();}return;}if(k==='f'&&!swimming&&(boating||fishingActive||canFishAtDock())){e.preventDefault();if(!e.repeat){if(fishingActive)stopFishing();else openFishing();}return;}if(k==='e'&&sponsored()&&canFishAtDock()){e.preventDefault();if(!e.repeat)launchBoat();return;}if(fishingActive){if(k==='r'){e.preventDefault();if(!e.repeat)reelFishing();}return;}if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e'].includes(k)){e.preventDefault();keys.add(k);if(k==='e'&&near>=0&&!e.repeat)interact();}});window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());save();});window.addEventListener('blur',()=>{keys.clear();save();});document.addEventListener('visibilitychange',()=>{keys.clear();save();});document.querySelectorAll('[data-dir]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.dir);};b.onpointerup=b.onpointercancel=()=>{keys.delete(b.dataset.dir);save();};});canvas.onclick=e=>{if(redlineRace||bajaRace||yachtSession||rocketSession||document.querySelector('dialog[open]'))return;const spaceSite=nearSpaceSite();if(spaceSite===108){openSpaceMuseum();return;}if(spaceSite===107){useRocket();return;}if(windsurfSession)return;if(frisbeeGame){frisbeeAction();return;}if(volleyball){hitVolleyball();canvas.focus({preventScroll:true});return;}if(voyage||shoreRecovery||dragonFlight||wakeboardRide)return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*WORLD.viewWidth+camera.x,y=(e.clientY-r.top)/r.height*WORLD.viewHeight+camera.y;const redline=nearRedlineSite();if(redline&&Math.abs(x-redline.x)<30&&y>redline.y-38&&y<redline.y+24){visitRedlineSite(redline.prompt);return;}if(nearBajaQuestionHut()&&Math.abs(x-bajaQuestionHut.x)<26&&y>bajaQuestionHut.y-38&&y<bajaQuestionHut.y+24){visitBajaQuestionHut();return;}if(nearBajaHut()&&Math.hypot(x-bajaLand.x,y-bajaLand.y+10)<38){startBajaRace();return;}if(fishingActive){fishingAim={x,y};castFishing(x,y);return;}const discovery=nearbyBeachDiscovery();if(discovery>=0){const b=BEACH_DISCOVERIES[discovery];if(Math.abs(x-b.x)<50&&y>b.y-65&&y<b.y+32){visitBeachDiscovery(discovery);return;}}if(nearYachtDock()&&Math.hypot(x-YACHT_DOCK.x,y-YACHT_DOCK.y)<45){boardYacht();return;}if(Math.hypot(x-SURF_SHACK.x,y-SURF_SHACK.y)<45){openSurfShack();return;}const court=nearbyVolleyballCourt();if(court>=0){const c=VOLLEYBALL_COURTS[court];if(x>=c.x&&x<=c.x+c.w&&y>=c.y&&y<=c.y+c.h){startVolleyball(court);return;}}if(Math.hypot(x-WATERSPORTS_DOCK.x,y-WATERSPORTS_DOCK.y)<30){openWatersports();return;}if(canMountPetDragon()&&Math.hypot(x-petDragonPosition.x,y-petDragonPosition.y)<30){mountPetDragon();return;}if(swimming){if(Math.hypot(x-boatPosition.x,y-boatPosition.y)<30)boardOwnBoat();return;}if(Math.hypot(x-SAILING_DOCK.x,y-SAILING_DOCK.y)<32){useSailingDock();return;}if(Math.hypot(x-JETSKI_DOCK.x,y-JETSKI_DOCK.y)<32){useJetskiDock();return;}if(speedboatUnlocked()&&Math.hypot(x-SPEEDBOAT_DOCK.x,y-SPEEDBOAT_DOCK.y)<32){launchSpeedboat();return;}if(Math.hypot(x-fishingDock.x,y-fishingDock.y)<28){openFishing();return;}if([dock,farDock].some(d=>Math.hypot(d.x+30-x,d.y-y)<48)){openFerry();return;}const outer=boatIslands.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(outer>=0){visitBoatIsland(outer);return;}const i=locations.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(i>=0)visit(i);else{canvas.focus({preventScroll:true});toast('Walk across the islands, use your field journal to visit, or board the ferry at the main dock.');}};
 
 function resizeMap(){
 const width=window.innerWidth||960,height=window.innerHeight||600,dpr=Math.min(window.devicePixelRatio||1,3);
@@ -7009,4 +7227,7 @@ window.addEventListener('resize',resizeMap);
 for(const group of RAIL_GROUPS)$('#'+group+'MenuBtn').onclick=()=>toggleSubmenu(group);
 document.querySelectorAll('[data-submenu-close]').forEach(button=>button.onclick=closeSubmenu);
 for(const id of ['stashBtn','journalBtn','exploreBtn']){const button=$('#'+id),action=button.onclick;button.onclick=()=>{closeMapPanel();keys.clear();action();};}
+$('#redlineRemount').onclick=remountRedline;
+$('#redlineLeave').onclick=()=>{leaveRedlineRace();canvas.focus();};
+$('#bajaLeave').onclick=()=>{leaveBaja();canvas.focus();};
 restoreBeachAnchor();restoreDockedFerryBerth();initSurfing();initRocket();initYacht();if(!canWalk(player.x,player.y)){player.x=230;player.y=176;}if(state.ferryAboard&&state.ferryPose&&Number.isFinite(state.ferryPose.x)&&Number.isFinite(state.ferryPose.y)){activeVessel='ferry';boating=true;swimming=false;boatPosition={x:state.ferryPose.x,y:state.ferryPose.y};player.x=boatPosition.x;player.y=boatPosition.y;boatMotion.heading=state.ferryPose.heading||0;startBoatEngines();}resizeMap();update();checkSponsorship();requestAnimationFrame(tick);

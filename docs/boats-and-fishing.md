@@ -38,8 +38,9 @@ boat anchors; the beach pass still gates going ashore.
 ## Ferry
 
 A ferry waits at the main island dock. A 25-crystal ticket buys one five-minute ride, consumed on
-boarding. Fishing & travel uses a title and purchase or use button for each item, without descriptive
-subtext or a Go fishing navigation link. Ferry Pass switches from purchase to boarding controls after purchase. Buying a pass here does not move the player or start the timer.
+boarding. Fishing & Travel groups its purchase and ownership buttons under Fishing supplies,
+Passes, and Watersports. The jet ski button includes its dock location. Ferry Pass switches from purchase to boarding after purchase.
+Buying a pass here does not move the player or start the timer.
 E at the dock shows a compact map confirmation: Enter/E uses the ticket (or buys and
 boards for 25 crystals), and Escape cancels. The upper-right countdown matches the speed and trim
 instruments. Time pauses during fishing and question dialogs, but continues ashore; reboard the
@@ -79,10 +80,10 @@ resets, and reloads; existing saves with 100 earned crystals or a balance of at 
 qualify, including admin grants. Launch with E at the dock or tap the dock. Fishing & travel
 provides supplies, beach pass, ferry pass, and watersports purchases.
 The teal-and-white speedboat has three outboards with
-coordinated steering, exhaust, wakes, and trim spray. Its forward acceleration and top speed are 25%
-above the fishing boat, with quicker steering response and a tighter turning circle even at full
-speed. Its top speed advantage applies at every matching trim setting (175 versus 140 at neutral
-trim; 206.5 versus 165.2 at trim 4). Fishing, anchoring at the beach, outer-island docking, saved
+coordinated steering, exhaust, wakes, and trim spray. Its forward acceleration and untrimmed top
+speed are 25% above the fishing boat, with quicker steering response and a tighter turning circle
+even at full speed. At 80% trim (4 of 5), the speedboat reaches 297.36 world pixels per second.
+Fishing, anchoring at the beach, outer-island docking, saved
 parking, reboarding, and dragon-fire explosions work with the speedboat.
 
 ## Jet ski
@@ -104,14 +105,14 @@ renderer: after takeoff the raised nozzle expels its remaining water for up to 4
 fading as it drains, then refills on landing. Droplets retain their launch elevation and
 fall to the water independently. Stopping, fishing, anchoring, fuel exhaustion and boat
 motion resets stop emission; already emitted droplets finish their arcs. Its fixed top speed is
-250 world pixels/second, above every other vessel at every trim setting, with 1.8× fishing
+250 world pixels/second, with 1.8× fishing
 boat acceleration, 3.5 radian/second steering and quicker turn response. Beach wave launch
 impulse is twice the neutral fishing boat impulse, exceeding even fully trimmed boats.
 It has no trim setting, trim action, trim instrument, or Space trim effect.
 
 Docking, offshore anchors, beach passes, fishing, outer-island parking/reload and reboarding
 use the shared boat flows. Its separate persistent fuel tank follows the owned-boat fuel
-and reserve rules. Deep ocean access remains exclusive to the speedboat. Dragon fire and
+and reserve rules. Dragon fire and
 free repairs use its home dock with 15 seconds of construction.
 
 ## Automatic boat repairs
@@ -168,12 +169,17 @@ Boat driving: Up/W applies forward thrust, Down/S brakes before reversing, and L
 steers smoothly relative to travel. The steering wheel and outboards keep the same input direction
 while reversing; hull rotation reverses so the stern follows that input when backing up.
 Turning follows actual velocity, including coasting and braking before a direction change.
+During a jet ski jump, Left/A and Right/D spin the ski while it carries its takeoff speed
+and direction. On splashdown, the water absorbs sideways momentum. A stern-first landing
+also sheds most of the backward speed, leaving a shorter slide before forward thrust can
+accelerate the ski again.
 The vessels accelerate gradually, coast when released, and stop their momentum on collision.
 
 Press Space while driving a boat to trim the outboard motors: five separate presses raise trim from
 0 to 5, then five lower it back to 0. Trim positions 1–4 widen the spray and add up to 18% forward
-speed, with position 4 the fastest. At position 5 the props are nearly out of the water: the boat
-slows to 75% of its untrimmed top speed while throwing larger twin rooster tails. Starting from rest
+speed before the speedboat's additional boost at position 4, the fastest setting. At position 5
+the props are nearly out of the water, so the boat slows to 75% of its untrimmed top speed while
+throwing larger twin rooster tails. Starting from rest
 at maximum trim takes about 11 seconds to reach its reduced forward top speed. The maximum-trim
 rooster tail stays full-sized under forward throttle even from a standstill. Lowering back to 4
 restores propulsion; spray fades after releasing the throttle. Holding Space does not repeat trim
@@ -198,12 +204,13 @@ new wake emitted while airborne. These effects are session-only and reset with b
 
 ## Fuel and fishing
 
-Owned fishing boats and speedboats start with separate full tanks. Each tank supplies five minutes
+Fishing boats, speedboats, and jet skis start with separate full tanks. Each tank supplies five minutes
 at maximum speed; consumption is proportional to speed, including reverse, and stops while fishing
 or with engines off. Empty boats stop and can still fish to recover gas. Catches refill the current
 owned boat up to 100%; catches from shore or the ferry build a reserve that transfers into the next
 owned boat boarded, retaining any overflow. Tanks and reserve belong to the explorer and persist
-across age levels, resets, and reloads. Relaunching never grants free gas.
+across age levels, resets, and reloads. Relaunching never grants free gas. The Settings admin
+override refills all three tanks and pauses gas consumption for the admin session.
 
 Fishing takes place directly on the map, without a fishing panel or distance labels. Buy supplies
 in the left Fishing & travel submenu. Start fishing from the dock or boat actions, or with F. Five crystals buys five bait; lures
@@ -215,8 +222,9 @@ lifetime species counts and total, across ages and adventures. Feedback appears 
 map actions; Reel appears when a fish is hooked, and Stop fishing remains available throughout.
 Click/tap water to cast, use arrows to aim, Enter/Space to cast, R to reel, and Escape to stop.
 There is no separate tackle selector, shop popup, or catch log inside the fishing activity. From any boat in shallow water, bait or lure
-catches Tarpon, Wahoo, and Kingfish (+10–15%). Other boats show a hint as they approach the
-deep-water boundary. Only the speedboat can enter the darker outer ocean, where it catches Tuna,
+catches Tarpon, Wahoo, and Kingfish (+10–15%). The small fishing boat warns the player before its hull reaches the
+deep-water boundary and must stay in shallow water. Every other boat can enter the darker
+outer ocean. Fishing there yields Tuna,
 Blue-ringed Octopus, and Shark (+10–15%). Lead moving fish with a 0.9-second cast; tap R six times
 to reel, with no two-second pauses. Catch badges show lifetime counts for the explorer across age
 levels, adventure resets, and reloads. Existing counts migrate once into lifetime totals.

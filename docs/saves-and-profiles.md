@@ -19,9 +19,9 @@ origin retains access to saves; a different origin has separate storage. Failed 
 | Legacy explorer age saves | `skyseed-v1` for 11–12; `skyseed-v1-${age}` for other ages |
 | Other explorer age saves | `skyseed-profile-${id}-${age}` |
 | Legacy age preference | `skyseed-age`; selected age is also kept in each profile |
-| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, permanent rocket ticket and earned launch fuel |
+| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, permanent rocket ticket and earned launch fuel |
 | Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, island visits, space museum exhibit cursor, and saved travel state |
-| Session only | Active mini-game simulation, creature rides, effects, admin unlimited-energy mode |
+| Session only | Active mini-game simulation, creature rides, effects, admin mode with unlimited energy and boat gas |
 
 Some profile-wide values are mirrored into `state` for runtime use. Field location alone does
 not establish ownership: inspect normalization and `save()` too. Travel state includes a
@@ -34,10 +34,11 @@ Create a profile, rename it, or switch players from the saved profile picker. Ch
 while walking, boating, diving, and swimming. Each profile saves its own selected age level and
 independent progress for all four age levels, including crystals, collections, trading tickets,
 upgrades, and fish. Existing browser progress belongs to the initial Explorer profile and can be
-renamed. Profiles use browser localStorage; no account or backend. In Settings, Manage selected
-profile offers Reset profile to zero (clears all four math levels, permanent gear, lifetime fish,
-records, and reserve gas while keeping the name, character, and selected level) and Delete profile
-(removes the player and every age save). Both require a confirmation naming the player. Full resets
+renamed. Profiles use browser localStorage; no account or backend. In Settings, the compact
+profile grid keeps the edit fields and actions together. Reset profile clears all four math
+levels, permanent gear, lifetime fish, records, and reserve gas while keeping the name,
+character, and selected level. Delete profile
+removes the player and every age save. Both require a confirmation naming the player. Full resets
 restore starting energy and fuel; deleting the last player creates a fresh Explorer. The journal’s
 Start again option still resets only the current adventure.
 
@@ -78,20 +79,21 @@ age, and adventure/full-profile resets. See [boats and fishing](boats-and-fishin
 
 ## Admin override
 
-Settings → Admin override accepts password `12346` to unlock admin mode without adding crystals.
-Once unlocked, a separate Crystals to add input accepts a positive whole number and the Add crystals
-button grants that amount to the active explorer’s current age level. Grants save immediately and
-leave discovery progress and lifetime earned rewards unchanged. Invalid amounts and totals beyond
-the safe integer range are rejected. Exiting admin mode hides and clears the amount input; unlocking
-again requires the password.
+Settings → Admin override accepts password `12346`. Unlocking sets the active explorer’s current
+math level to 100,000 crystals and grants all crystal purchases without charging the balance.
+The current level receives all island upgrades, a surfboard rental, one ferry ticket, five bait,
+lures, a windsurfer, a wakeboard, and waterskis. The explorer receives the beach pass, jet ski,
+permanent rocket ticket, and Carnival Yacht pass. The balance also unlocks the speedboat.
+The grants save immediately under their normal ownership and reset rules. Unlocking leaves the
+explorer in place and preserves any running ferry timer.
 
-The password-protected Settings admin override refills and saves the explorer’s normal energy to
-100, and also enables session-only unlimited energy for the selected explorer and age level. The
-saved refill survives a page refresh. The meter stays at 100% during all activities. Exit admin mode restores normal energy drain. Changing player or age, resetting
-the adventure, or reloading ends admin mode. Crystal grants are available only while admin mode is active.
+Unlocking admin mode refills and saves the explorer’s energy and all three boat gas tanks at 100%.
+Energy and boat gas stay full while admin mode is active. Exiting admin mode, changing player or age,
+resetting the adventure, or reloading resumes normal consumption. The saved refills survive a page
+refresh. Unlocking again requires the password.
 
-The password is a client-side convenience control in this browser-local game. Admin grants do
-not increase `earnedCrystals` or discovery progress, but can qualify for the speedboat unlock.
+The password is a client-side convenience control in this browser-local game. Discoveries, lifetime
+crystal rewards, fishing sponsorship, and rocket launch fuel follow their ordinary earning rules.
 
 ## Verification
 

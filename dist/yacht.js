@@ -131,15 +131,7 @@ for(const side of [-1,1]){
 const along=-65-95*u,across=side*(12+9*u)+Math.sin(pulse*.8+side)*u*7;
 const x=pose.x+along*c-across*s,y=pose.y+along*s+across*c;
 ctx.save();ctx.translate(x,y);ctx.rotate(pose.heading);
-ctx.globalAlpha=(1-u)*.48;
-characterEllipse(0,0,8+u*12,4+u*10,'#4da8a9');
-characterEllipse(1,Math.sin(pulse)*3,6+u*7,3+u*6,'#b7e9de');
-ctx.globalAlpha=(1-u)*.9;
-for(let j=0;j<4;j++){
-const eddy=pulse*1.74+j*2.4+side;
-const spread=3+u*12;
-characterEllipse(Math.cos(eddy)*spread,Math.sin(eddy*.7)*spread,2.8+Math.sin(eddy),1.4+Math.cos(eddy)*.6,'#f0ffef');
-}
+drawJetWashFoam(u,pulse,side);
 ctx.restore();
 }
 }
@@ -268,7 +260,8 @@ return project(surface(d,side));
 }
 return {pos,end,floorPoint,surface,project,f,heelDepth,bank:slideBank(pos+heelDepth)};
 }
-function drawFlume(view,elapsed){
+function drawFlume(view,s){
+const elapsed=s.progress;
 const {pos,end,floorPoint}=view;
 function ring(z){return Array.from({length:25},(_,i)=>floorPoint(z-pos,Math.sin((i/24-.5)*Math.PI)));}
 // Gloss along the sunlit rim, reflected sky on the shaded wall, and a
@@ -276,20 +269,29 @@ function ring(z){return Array.from({length:25},(_,i)=>floorPoint(z-pos,Math.sin(
 const finish=[[0,'#ffedbb'],[.015,'#d7f7eb'],[.05,'#88d6ce'],[.12,'#4ab5b3'],[.19,'#91e1d4'],[.24,'#c5f4dd'],[.29,'#66c8bc'],[.35,'#249d9d'],[.41,'#257d87'],[.425,'#b9f2dd'],[.445,'#55bdc6'],[.50,'#479faf'],[.55,'#89d6d8'],[.575,'#d1f3dd'],[.59,'#418d92'],[.69,'#318e92'],[.79,'#429fa1'],[.88,'#65bbc0'],[.94,'#97d4cd'],[.98,'#d3e7cd'],[1,'#fff1d0']];
 const far=Math.min(end,pos+42);
 if(far<=pos+.5)return;
-let previous=ring(far);
+// Paint the seated rider between the distant channel and the nearer walls.
+const riderZ=pos+view.heelDepth-1.4;
+let previous=ring(far),previousZ=far;
 if(far===end)yachtLine(previous,'#ed8651',Math.min(14,80/(end-pos)));
 for(let z=Math.floor(far*1.5)/1.5;z>pos-.2;z-=2/3){
 const next=ring(Math.max(pos+.42,z));
 const left=(previous[0][0]+next[0][0])/2,right=(previous[24][0]+next[24][0])/2;
 const sheen=ctx.createLinearGradient(left,0,right,0);
 for(const [at,color] of finish)sheen.addColorStop(at,color);
+if(previousZ>=riderZ&&z<riderZ){
+const seatRing=ring(riderZ);
+polygon([...previous,...seatRing.slice().reverse()],sheen);
+for(const i of [0,24])yachtLine([previous[i],seatRing[i]],'#fff0c3',Math.min(7,21/(riderZ-pos)));
+drawSlideRider(view,s);
+previous=seatRing;
+}
 polygon([...previous,...next.slice().reverse()],sheen);
 if(Math.round(z*1.5)%6===0)yachtLine(next,'#e8fff56b',Math.min(2,7/Math.max(1,z-pos)));
 for(const i of [0,24])yachtLine([previous[i],next[i]],'#fff0c3',Math.min(7,21/Math.max(1,z-pos)));
 for(const i of [9,11,14]){
 if(Math.sin(z*2+i+elapsed*.002)>.2)yachtLine([previous[i],next[i]],'#c4fff2aa',Math.min(3,6/Math.max(1,z-pos)));
 }
-previous=next;
+previous=next;previousZ=z;
 }
 }
 function drawSlideRider(view,s){
@@ -486,7 +488,7 @@ function drawYachtSlide(){
 const s=yachtSession,w=WORLD.viewWidth,h=WORLD.viewHeight;
 const air=s.phase==='air',slide=s.phase==='slide',u=air?Math.min(1,s.elapsed/AIR_TIME):0;
 ctx.save();slideLandscape(w,h,h*(slide?.34:.32+.09*4*u*(1-u)),s.clock,slide?Math.sin(s.elapsed*.0012)*w*.08:0);
-if(slide){const view=slideView(w,h,s.progress,s.lane);drawFlume(view,s.progress);drawSlideRider(view,s);}
+if(slide){const view=slideView(w,h,s.progress,s.lane);drawFlume(view,s);}
 if(air)drawYachtTrickRider(w,h,s,u);
 if(s.phase==='splash'||s.phase==='score')drawYachtLanding(w,h,s);
 ctx.restore();

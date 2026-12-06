@@ -188,7 +188,7 @@ and pause in dialogs. Drawing does not advance their clocks.
 ## Beach volleyball
 
 Mainland Beach spans the southern edge of the map, with colorful umbrellas, sunbathers, strolling
-visitors, and three volleyball courts. Walk up to any court and press E / Play volleyball to join a
+visitors, and three volleyball courts. Walk up to any intact court and press E / Play volleyball to join a
 doubles match with your selected character and an AI beach teammate against two beach players.
 WASD/arrows move, Space / Enter / Hit times a return, and X / Escape leaves. A landing ring guides
 returns, ball arcs and the net affect play, and the first team to five wins. Matches can be replayed
@@ -196,9 +196,13 @@ and preserve access to your anchored boat. A compact top-center scoreboard shows
 scores; play and leave actions remain in the bottom controls. Game messages are announced to
 screen readers without a persistent instruction panel.
 
+If dragon fire burns through a net, the four players switch to beach soccer on that court
+and pass a ball between two small goals. Other courts keep playing volleyball. The net
+returns when the dragon scenery resets or the game reloads.
+
 ## Frisbee
 
-Some Mainland Beach walkers carry frisbees. Stand near one and press X to play catch. Move with
+Mainland Beach walkers face their direction of travel and turn at either end of their stroll. Some carry frisbees. Stand near one and press X to play catch. Move with
 WASD/arrows, press X to throw or catch a nearby disc, and Esc to leave. The compact top-center
 scoreboard shows the current catch streak and best streak, with play and leave actions below.
 
@@ -230,7 +234,11 @@ explorer, reuses `createBoatBlast()` / `drawBoatExplosions()` artwork, and start
 crew rebuild. Its independent clock does not register or damage a boat. The pad blocks boarding
 until rebuilding completes; the ticket remains owned, and the failed launch uses its fuel.
 
-Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship with a telegraphed beam. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use.
+Dragon fire can launch the unoccupied rocket from the map. This launch uses no ticket, fuel, or
+rocket activity energy. Boarding is unavailable during the countdown, ascent, and twelve-second
+rebuild. The launch clears on reload, profile or age change, and adventure reset.
+
+Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship that sights the ship’s position with a dim targeting ray for one second before firing a bright laser along that path. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use.
 
 Comet tails use the shared `drawDragonFlame()` animation and point back along the figure eight. Shot impacts spark on surviving targets. Destroyed targets shed fragments and a fading shockwave, with a larger blast for the flagship that continues into the checkpoint.
 
@@ -257,10 +265,43 @@ Press E to buy it and board, or to reboard with an existing pass. The captain cr
 sheltered loop automatically. W selects Waterslides and X returns to the dock. The same
 actions have onscreen buttons. Twin waterjets leave a turbulent trail that follows the turn. Cruising costs no energy.
 
-A raised chase camera follows just behind the seated explorer, keeping the rider and upcoming turns in view. The rider sits feet-first with bent knees and leans from the hips as the flume banks. The flume takes 20 seconds at cruising speed. Hold the left or right arrow, A/D, or the onscreen arrows to steer. Release to drift back toward the middle. Banking high on the outside wall of a bend builds speed, widening the wake and throwing more spray off the rider’s feet and calves. A faster exit sends the rider higher, with extra height for a timed Space jump. At the lip the rider unfolds from the seated pose. Spins and flips tuck at the hips and knees. A missed jump pitches the rider chest-first with arms spread, and that pose continues into the splash. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
+A raised chase camera follows just behind the seated explorer, keeping the rider and upcoming turns in view. The near flume wall hides any part of the rider it passes in front of. The rider sits feet-first with bent knees and leans from the hips as the flume banks. The flume takes 20 seconds at cruising speed. Hold the left or right arrow, A/D, or the onscreen arrows to steer. Release to drift back toward the middle. Banking high on the outside wall of a bend builds speed, widening the wake and throwing more spray off the rider’s feet and calves. A faster exit sends the rider higher, with extra height for a timed Space jump. At the lip the rider unfolds from the seated pose. Spins and flips tuck at the hips and knees. A missed jump pitches the rider chest-first with arms spread, and that pose continues into the splash. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
 up to three arrow presses in the air. Left and right spin, up and down flip. Consecutive
 identical inputs count once. An early, late, or missed press sends the rider flailing into a bellyflop with a wider splash and locks out tricks for that run. Judges give two landing points, two for jumping, one per trick,
 and one per distinct trick, up to ten. Each point earns two crystals. X on the scorecard
 starts an ordinary swim back to Whispering Island. Waterslides use watersports effort and
 exhaustion returns the rider to the pier. See `dist/yacht.js` for activity input, route,
 simulation, scoring and rendering.
+
+## Baja Bonanza quad racing
+
+Swim ashore at the northwest mainland and walk to the quad hut. The first race costs 50
+crystals and buys a permanent quad for the explorer. Return to the hut for free replays.
+Each race randomly selects one of five dirt circuits. The entire circuit stays in view.
+The orange quad with the white marker is yours. The HUD shows speed as a percentage of
+full throttle speed and your current place.
+Use Up or W for gas, Down or S to brake, and Left/Right or A/D to steer relative to your
+heading. Touch players can hold gas and steering together. Dirt allows sideways slip,
+banked turns give extra grip, and the ridges launch a fast quad into the air. Mesa Oval and
+Copper Canyon each have a tabletop with a takeoff ramp, a flat deck, and a landing slope.
+On jumps, the front wheels rise first. The quad tips forward in the air and touches down
+on its front tires before the rear settles.
+
+Beat three rivals over three laps to earn 10 crystals for the current adventure.
+Racing uses moderate energy. The Esc button, Escape key, or exhaustion ends the race at the
+hut. Reloading returns the explorer there. The race simulation lives in `dist/baja.js`.
+
+## Redline Ridge motocross
+
+Swim ashore in the northeast and walk to the bike shop. A dirt bike costs 50 crystals
+and belongs to the explorer across age levels. Each free replay randomly selects one of
+five side-scrolling courses. Each course has three equal-length sections with different jump
+sequences and gravel lanes. Race three computer riders to the finish. First place awards
+10 crystals. The neighboring Learning Center offers discovery crystals and restores energy.
+
+Press Right or D for gas and Up/Down or W/S to change lanes on the ground. Release gas
+to coast. Opening the throttle briefly bogs the motor before it pulls hard. A standing start
+produces a series of bright exhaust bursts and a puff of smoke. In the air, Left or A leans back to lift the nose and Right leans forward to lower it. Hold Space to boost with a flickering exhaust flame and build engine
+heat. Each bike leaves a slightly uneven tire track through lane changes and over slopes, with gaps at jumps. Faster riding throws more dirt from the rear tire. Tracks last for the race. Dark gravel patches slow grounded bikes. Change lanes to pass them. Release boost to cool the bike and avoid overheating. An overheated bike trails dark exhaust smoke that thins as the engine cools. The fork and rear shock absorb landings independently. Land rear-wheel first on a downslope
+for extra speed. Landing too far back causes a wipeout. Press E or tap Remount to get up, lift the bike, and swing back onto the seat. An early press queues the remount until the rider settles. Touch buttons provide all five inputs. Race at moderate energy cost and
+return to the shop with Esc or on exhaustion. The simulation lives in `dist/redline.js`.

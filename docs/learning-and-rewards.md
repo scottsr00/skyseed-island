@@ -30,6 +30,13 @@ money, elapsed time, missing numbers, and rounding. Ages 11–12 balance whole-n
 negative numbers, fractions/decimals/percentages, comparisons, ratios/rates, equations, sequences,
 area/perimeter, volume, and angles.
 
+## Education help
+
+Times tables shows products from 1 × 1 through 12 × 12. Metrics Guide sits directly below it
+and pairs unit conversions for length, mass, and liquid volume with illustrated examples.
+Money Guide follows Metrics Guide and shows the values of U.S. pennies, nickels, dimes,
+quarters, half dollars, and a dollar bill, with examples of how coins add up.
+
 ## Discoveries and upgrades
 
 Five crystals per first completion; repeat practice earns crystals after all 200 discoveries are
@@ -62,6 +69,14 @@ restores 50 energy (including repeat practice), so an exhausted explorer can rec
 leaving the beach. `visitBeachDiscovery()` requires the explorer to be ashore nearby; it does not
 teleport from the journal or bypass the beach pass. Next discovery stays at the same building;
 Keep exploring closes the dialog at the entrance. No extra saved fields are needed.
+
+Baja Bonanza has a Learning Center beside the quad shop. Walk to the entrance and press E,
+tap the building, or use the interaction button. The Learning Center offers the full question bank for the
+active age level, prioritizes unsolved questions, and follows the usual crystal and energy
+rules. Next discovery stays at the hut. Ten new discoveries earn enough crystals for a quad.
+
+The Redline Learning Center uses the same age-level question bank and rewards as the Baja
+Learning Center. Press E or tap the building once ashore. The bike costs 50 crystals.
 
 ## Collection and trading
 

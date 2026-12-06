@@ -28,7 +28,7 @@ changes to shared state, persistence, activity dispatch, or script loading.
 ## Harness and coverage
 
 `game(saved, stored, renderTools)` in `tests/game-harness.cjs` creates a Node VM context with a minimal DOM, storage,
-Canvas substitute, and captured event listeners. It evaluates `yacht.js`, `rocket.js`, then `surfing.js`, before `app.js`,
+Canvas substitute, and captured event listeners. It evaluates `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, then `surfing.js`, before `app.js`,
 matching the HTML script order. It returns `run()` for evaluating game expressions, `node()`
 for accessing stub UI nodes, and `snapshot()` for reload tests. Interactive workbench rendering
 is replaced by default; tests may opt into `renderTools`.

@@ -98,12 +98,19 @@ to head-only treading, and existing wave clipping, underwater layers, arm stroke
 ## Boat motors and spray
 
 `drawJetskiHandlebars()` and `jetskiHandleGrip()` share grip positions with the seated
-rider’s hands. The jet ski rider straddles the seat with feet outside `drawJetskiHood()`;
-the solid raised hood draws in front when facing the camera and behind when facing away.
+rider’s hands. The jet ski rider straddles the seat with both feet planted on the deck just behind the hood.
+The solid raised hood draws in front when facing the camera and behind when facing away.
 Other vessels retain the wheel and seated leg pose.
 
-Jet skis use a larger center wash in `drawBoatWake()` and an engine-fed center rooster
-tail from `advanceJetskiJet()`, without motor trim. The jet draws through the shared
+The jet ski’s single stern trail and the yacht’s twin trails use `drawJetWashFoam()`
+for spreading patches of foam and eddies. Side spray rises at the ski’s hull contact and falls into each spreading wake crest as short-lived foam.
+Each side crest curls outward in tapered patches that break at different times.
+More droplets lift off along the hull as speed rises, spreading aft and outward before landing.
+As a turn tightens, the outside edge sheds extra droplets. A full-speed hard turn
+throws nearly four times as many droplets from its outside edge as a straight run at the same speed.
+The jet ski also has an engine-fed center
+rooster tail from `advanceJetskiJet()` that shoots aft on a low arc without motor trim. The visible outlet and newly emitted droplets share the raised mounting height, pivot, and direction from `jetskiNozzlePose()`.
+During an airborne spin, droplets inherit the ski’s takeoff velocity while the nozzle rotates with the hull. The jet draws through the shared
 `drawBoatTrimSpray()` passes. Spray particles may carry an initial `z` elevation;
 rendering and swept scenery reactions use it consistently. Airborne jet water drains
 for 450 ms and droplets fall from the raised nozzle to the water. All jet clocks and
@@ -201,6 +208,15 @@ resetting the adventure. After burning down, trees gradually grow from a small s
 original size over five minutes of active play, while the ash fades. Regrowth pauses for dialogs
 too.
 
+On Moonstone Island, a direct hit on the idle rocket starts a three-second countdown. The booster
+erupts in a fireball and sends smoke rolling across the pad. As the rocket clears the pad, the
+fireball fades into a downward exhaust plume. The rocket makes a half turn around its upright
+axis, carrying the window, vents, panels, and fins around with it. The opaque hull hides details
+as they pass behind it. The smoke trail disperses after liftoff.
+`checkRocketDragonFireHit()` uses the same plume samples as the boat and scenery reactions,
+including the dragon's heading and altitude.
+Dialogs pause the launch.
+
 Beach sunbathers use tapered swimwear, rounded articulated limbs, varied hair and sunglasses.
 Resting poses vary between relaxed arms and hands behind the head, with occasional bent knees.
 `drawSunbatherHead()` and `drawSunbatherTorso()` keep their appearance consistent while resting,
@@ -286,8 +302,8 @@ then dig and shovel sand into a growing castle for 20 seconds of active play.
 `lifeguardDigPose()` eases a 2.6-second reach/plant/press/scoop/lift/throw/recover cycle.
 `drawDiggingLifeguard()` keeps staggered feet planted while knees, hips, torso and head follow
 the effort; articulated elbows keep both hands on one rigid shovel. Sand stays on the blade
-until the throw, then arcs onto the growing castle. Head, shoulders, and feet turn toward the
-castle during the lift and throw, then ease back toward the excavation for the next scoop.
+until the throw, then arcs onto the growing castle. The guard faces the castle throughout, bends at the hips and knees to dig,
+and straightens to toss the sand forward.
 All poses use active simulation time.
 `advanceLifeguardRebuild()` then sends them up the sand steps over 1.5 seconds to sit facing
 the ocean. `lifeguardStation()` makes the finished castle their new lookout, so warnings and

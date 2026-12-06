@@ -95,8 +95,8 @@ g.run("switchAge('9-10')");assert.equal(g.run('state.solved.length'),1);assert.e
 g.run("switchAge('invalid')");assert.equal(g.run('ageLevel'),'9-10');
 });
 
-test('world has seventeen islands plus mainland beach and allows cavern access without a permanent pass',()=>{
-const g=game();assert.equal(g.run('WORLD.width*WORLD.height'),960*600*20);assert.equal(g.run('islandPolys.length'),18);
+test('world has seventeen islands plus Mainland Beach, Baja Bonanza, and Redline Ridge and allows cavern access without a permanent pass',()=>{
+const g=game();assert.equal(g.run('WORLD.width*WORLD.height'),960*600*20);assert.equal(g.run('islandPolys.length'),20);
 assert.equal(g.run('canWalk(740,483)'),true);g.run('state.ferryTicket=true');assert.equal(g.run('canWalk(740,483)'),true);
 assert.equal(g.run('canWalk(600,350)'),false);
 // Trace the eastern island walkways and the shorter southern ferry pier.
@@ -1804,32 +1804,59 @@ test('surfing leaves an anchored ferry and the return-to-boat route intact',()=>
 const g=game();g.run('state.ferryTicket=true;state.crystals=70;buyBeachPass();boardFerry();player.x=SURF_SHACK.x;player.y=beachShoreY(player.x)-50;anchorBoatAtBeach();if(boatAnchorCasting())advanceSwimming(FISH_CAST_DURATION);advanceSwimming(900);rentSurfboard();startSurfing();keys.add("up");advanceSurfing(1000);stopSurfing()');assert.equal(g.run('onMainlandBeach()'),true);assert.equal(g.run('canReturnToAnchoredBoat()'),true);assert.equal(g.run('state.surfRental'),true);g.run('returnToAnchoredBoat();advanceSwimming(900)');assert.equal(g.run('boating'),true);assert.equal(g.run('activeVessel'),'ferry');
 });
 
-test('admin unlock separates authentication from custom crystal grants',()=>{
-const g=game();g.run('state.crystals=30;state.earnedCrystals=50;save()');
-g.node('#adminCrystalAmount').value='25';g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),30);
+test('authenticated admin unlock sets the crystal balance and grants every purchase',()=>{
+const g=game({crystals:30,earnedCrystals:50,solved:[],upgrades:['cottage']});
 for(const password of ['', '11111', '1234', '12345', '12346 ']){
-g.node('#adminPassword').value=password;g.run('applyAdminOverride()');assert.equal(g.run('adminMode'),false);assert.equal(g.run('state.crystals'),30);assert.match(g.node('#adminFeedback').textContent,/Incorrect password/);
+g.node('#adminPassword').value=password;g.run('applyAdminOverride()');
+assert.equal(g.run('adminMode'),false);assert.equal(g.run('state.crystals'),30);
+assert.equal(g.run('state.upgrades.length'),1);assert.equal(g.run('rocketAccess()'),false);
+assert.match(g.node('#adminFeedback').textContent,/Incorrect password/);
 }
-let prevented=false;g.node('#adminPassword').value='12346';g.node('#adminOverrideForm').onsubmit({preventDefault(){prevented=true;}});
-assert.equal(prevented,true);assert.equal(g.run('state.crystals'),30);assert.equal(g.node('#adminPassword').value,'');assert.equal(g.node('#adminCrystalsForm').hidden,false);assert.equal(g.node('#adminOverrideForm').hidden,true);
-for(const amount of ['', '0', '-1', '1.5', 'nope', 'Infinity', '9007199254740992']){
-g.node('#adminCrystalAmount').value=amount;g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),30,amount);
+const position=g.run('JSON.stringify([player.x,player.y])');
+let prevented=false;g.node('#adminPassword').value='12346';
+g.node('#adminOverrideForm').onsubmit({preventDefault(){prevented=true;}});
+assert.equal(prevented,true);assert.equal(g.node('#adminPassword').value,'');
+assert.equal(g.node('#adminOverrideForm').hidden,true);
+assert.doesNotMatch(fs.readFileSync('dist/index.html','utf8'),/adminCrystalsForm|adminCrystalAmount/);
+const checkPurchases=session=>{
+assert.equal(session.run('state.crystals'),100000);
+assert.equal(session.run('state.upgrades.join(",")'),'cottage,garden,bridge');
+for(const key of ['beachPass','jetski','windsurfer','wakeboard','waterskis','surfRental','ferryTicket','fishingLure']){
+assert.equal(session.run(`state.${key}`),true,key);
 }
-g.node('#adminCrystalAmount').value='275';g.node('#adminCrystalsForm').onsubmit({preventDefault(){}});
-assert.equal(g.run('state.crystals'),305);assert.equal(g.run('state.earnedCrystals'),50);assert.equal(g.run('state.solved.length'),0);assert.match(g.node('#adminFeedback').textContent,/Added 275 crystals/);
-g.node('#adminCrystalAmount').value='9007199254740991';g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),305);
-g.node('#adminCrystalAmount').value='5';g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),310);
-assert.equal(game(null,g.snapshot()).run('state.crystals'),310);
-g.run('exitAdminMode()');assert.equal(g.node('#adminCrystalsForm').hidden,true);assert.equal(g.node('#adminCrystalAmount').value,'');assert.equal(g.node('#adminCrystalAmount').disabled,true);
-g.node('#adminCrystalAmount').value='10';g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),310);
+assert.equal(session.run('state.bait'),5);
+assert.equal(session.run('speedboatUnlocked() && rocketAccess() && currentProfile().yachtPass'),true);
+assert.equal(session.run('state.earnedCrystals'),50);
+assert.equal(session.run('state.solved.length'),0);
+assert.equal(session.run('totalCatches()'),0);
+assert.equal(session.run('currentProfile().rocketFuel'),0);
+assert.equal(session.run('state.ferryRemaining'),0);
+};
+checkPurchases(g);
+assert.equal(g.run('JSON.stringify([player.x,player.y])'),position);
+assert.equal(g.run('Boolean(boating||surfSession||rocketSession||yachtSession)'),false);
+assert.match(g.node('#adminFeedback').textContent,/100,000 crystals/);
+g.node('#exitAdminMode').onclick();
+assert.equal(g.node('#adminOverrideForm').hidden,false);
+checkPurchases(g);
+const restored=game(null,g.snapshot());
+assert.equal(restored.run('adminMode'),false);
+checkPurchases(restored);
 });
 
-test('admin crystals apply only to the selected profile and age, and password clears on switching',()=>{
-const g=game();g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');g.node('#adminCrystalAmount').value='1000';g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),1000);
-g.node('#adminPassword').value='12346';g.run("switchAge('5-6')");assert.equal(g.node('#adminPassword').value,'');assert.equal(g.node('#adminCrystalsForm').hidden,true);assert.equal(g.node('#adminCrystalAmount').value,'');assert.equal(g.run('state.crystals'),0);
-g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');g.node('#adminCrystalAmount').value='1000';g.run('addAdminCrystals()');assert.equal(g.run('state.crystals'),1000);
-g.node('#profileName').value='Another explorer';g.run('createProfile()');assert.equal(g.run('state.crystals'),0);assert.equal(g.node('#adminPassword').value,'');
-g.run("switchProfile('legacy');switchAge('11-12')");assert.equal(g.run('state.crystals'),1000);
+test('admin balance and rentals belong to the selected age while permanent gear follows the explorer',()=>{
+const g=game();g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');
+g.node('#adminPassword').value='12346';g.run("switchAge('9-10')");
+assert.equal(g.node('#adminPassword').value,'');assert.equal(g.node('#adminOverrideForm').hidden,false);
+assert.equal(g.run('state.crystals'),0);
+assert.equal(g.run('state.surfRental||state.ferryTicket||state.windsurfer||state.wakeboard||state.waterskis||state.fishingLure'),false);
+assert.equal(g.run('state.beachPass&&state.jetski&&speedboatUnlocked()&&rocketAccess()&&currentProfile().yachtPass'),true);
+g.node('#profileName').value='Another explorer';g.run('createProfile()');
+assert.equal(g.run('state.crystals'),0);assert.equal(g.node('#adminPassword').value,'');
+assert.equal(g.run('Boolean(state.beachPass||state.jetski||speedboatUnlocked()||rocketAccess()||currentProfile().yachtPass)'),false);
+g.run("switchProfile('legacy');switchAge('11-12')");
+assert.equal(g.run('state.crystals'),100000);
+assert.equal(g.run('state.surfRental&&state.ferryTicket'),true);
 });
 
 test('surf keyboard input catches waves, carves, pauses, and exits before normal map shortcuts run',()=>{
@@ -2449,7 +2476,7 @@ g.run(`boatMotion.trimStep=5;angles=[];legHeights=[];drawOutboardMotors(${JSON.s
 
 test('islands have equal ocean margins and western ocean supports travel and the minimap',()=>{
 const g=game();
-const margins=JSON.parse(g.run(`JSON.stringify((()=>{const xs=islandPolys.slice(0,-1).flatMap(p=>p.map(v=>v[0]));return {west:Math.min(...xs)-WORLD.left,east:WORLD.right-Math.max(...xs)};})())`));
+const margins=JSON.parse(g.run(`JSON.stringify((()=>{const xs=islandPolys.filter((_,i)=>!allIslands[i].mainland&&allIslands[i]!==bajaLand&&allIslands[i]!==redlineLand).flatMap(p=>p.map(v=>v[0]));return {west:Math.min(...xs)-WORLD.left,east:WORLD.right-Math.max(...xs)};})())`));
 assert.equal(margins.west,margins.east);
 g.run('swimming=true;player.x=-1000;player.y=900;draw()');assert.equal(g.run('sharkWater(player.x,player.y)'),true);
 assert.equal(g.run("boatPoseClear(-1000,900,0,'fishing')"),false);g.run('moveExplorer(-2,0)');assert.equal(g.run('player.x'),-1002);
@@ -2871,6 +2898,25 @@ assert.equal(g.run('waterMask.rule'),'evenodd');
 g.run(`const coastOrder=[];drawBeachWaves=()=>coastOrder.push('waves');const coastPolygon=polygon;polygon=(...args)=>{coastOrder.push('land');coastPolygon(...args)};drawLochDragon=()=>coastOrder.push('swimmer');drawMainlandBeach=()=>coastOrder.push('beach');draw()`);
 assert.equal(g.run("coastOrder.filter(x=>x==='waves').length"),1);
 for(const layer of ['land','swimmer','beach'])assert.ok(g.run(`coastOrder.indexOf('waves')<coastOrder.indexOf('${layer}')`));
+});
+
+test('Driftwood Isle breaks the swell at its exposed shore and shelters water behind it',()=>{
+const g=game();
+const shore=g.run('islandSwellCrossings(650)[0].north');
+assert.ok(shore>1170&&shore<1190);
+assert.equal(g.run('islandSwellCrossings(810).length'),0);
+assert.equal(g.run("boatWaveContact(650,1320,0,'fishing',0,0,0)"),null);
+assert.ok(g.run("islandSwellStrength(650,1420)>0 && islandSwellStrength(650,1420)<1"));
+assert.equal(g.run("islandSwellStrength(650,beachShoreY(650)-20)"),1);
+assert.ok(g.run("boatWaveContact(650,1500,0,'fishing',0,0,0)"));
+assert.ok(g.run("boatWaveContact(810,1420,0,'fishing',0,0,0)"));
+g.run(`camera.x=650;camera.y=1100;state.surfRental=true;
+const impactTime=(islandSwellCrossings(650)[0].north-beachShoreY(650)+SURF_SWELL_START)*SURF_SWELL_PERIOD/SURF_SWELL_TRAVEL;
+let fringe=[];rect=(x,y,w,h,color)=>{if(x===650&&color==='#f0fff0')fringe.push(y);};
+surfClock=impactTime;drawIslandShoreBreak();`);
+assert.ok(g.run('fringe.some(y=>Math.abs(y-islandSwellCrossings(650)[0].north)<8)'));
+g.run('fringe=[];surfClock+=1600;drawIslandShoreBreak()');
+assert.equal(g.run('fringe.length'),0);
 });
 
 test('beach shore wash advances onto sand and recedes continuously after the wave wraps',()=>{
@@ -3716,11 +3762,12 @@ assert.equal(g.run('state.speedboat'),true);assert.equal(g.run('state.crystals')
 const legacy=game({solved:Array.from({length:100},(_,i)=>i),upgrades:[],crystals:0});assert.equal(legacy.run('speedboatUnlocked()'),true);
 });
 
-test('speedboat has three outboards and exactly 25 percent more speed at every trim',()=>{
+test('speedboat has three outboards and reaches 297.36 pixels per second at trim 4',()=>{
 const g=game();
 for(let trim=0;trim<=5;trim++){
-g.run(`activeVessel='fishing';const fishingSpeed${trim}=boatTopSpeed(${trim});activeVessel='speedboat'`);
-assert.ok(Math.abs(g.run(`boatTopSpeed(${trim})/fishingSpeed${trim}`)-1.25)<1e-12);
+const fishingSpeed=g.run(`boatTopSpeed(${trim},'fishing')`);
+const speedboatSpeed=g.run(`boatTopSpeed(${trim},'speedboat')`);
+assert.ok(Math.abs(speedboatSpeed/fishingSpeed-(trim===4?1.8:1.25))<1e-12);
 }
 g.run("let scales=0;ctx.scale=()=>scales++;drawOutboardMotors('speedboat',false)");assert.equal(g.run('scales'),3);
 const distances=[];
@@ -3729,6 +3776,10 @@ g.run(`activeVessel='${vessel}';boating=true;state.ferryRemaining=FERRY_RIDE_DUR
 distances.push(g.run('player.x+400'));
 }
 assert.ok(Math.abs(distances[1]/distances[0]-1.25)<1e-8);
+g.run('player.x=-400;player.y=1200;resetBoatMotion();for(let i=0;i<4;i++)cycleBoatTrim();driveBoat(4000,1,0);updateWaterControls()');
+assert.equal(g.node('#boatTrimValue').textContent,'4 / 5');
+assert.equal(g.node('#boatSpeedValue').textContent,'100%');
+assert.ok(Math.abs(g.run('boatMotion.velocity')-297.36)<1e-8);
 });
 
 test('speedboat dock is accessible, launches clear of obstacles, and permits returning and reboarding',()=>{
@@ -3772,7 +3823,7 @@ g.run('state.crystals=0;save()');assert.equal(game(undefined,g.snapshot()).run('
 });
 
 test('admin crystal grants unlock the speedboat without awarding lifetime squishies',()=>{
-const g=game();g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');g.node('#adminCrystalAmount').value='1000';g.run('addAdminCrystals()');
+const g=game();g.node('#adminPassword').value='12346';g.run('applyAdminOverride()');
 assert.equal(g.run('speedboatUnlocked()'),true);assert.equal(g.run('state.earnedCrystals'),0);assert.equal(g.run('earnedSquishies()'),0);
 
 });
@@ -3973,6 +4024,30 @@ g.run('switchAge("9-10")');assert.equal(g.run('currentProfile().fuel.fishing'),g
 g.node('#resetBtn').onclick();g.node('#confirmReset').onclick();assert.equal(g.run('currentProfile().fuel.fishing'),gas);
 });
 
+test('admin mode refills saved gas tanks and pauses gas use until exit',()=>{
+const g=game();
+g.run('Object.assign(currentProfile().fuel,{fishing:0,speedboat:23,jetski:45});state.catches={bass:5};state.sponsorshipAnnounced=true;launchBoat();currentProfile().reserveGas=12;currentProfile().rocketFuel=2;state.ferryRemaining=3000');
+const tanks=session=>Array.from(session.run('Object.values(currentProfile().fuel)'));
+g.node('#adminPassword').value='wrong';g.run('applyAdminOverride()');
+assert.deepEqual(tanks(g),[0,23,45]);
+g.node('#adminPassword').value='12346';g.node('#adminOverrideForm').onsubmit({preventDefault(){}});
+assert.deepEqual(tanks(g),[100,100,100]);
+assert.equal(g.run('currentProfile().reserveGas'),12);
+assert.equal(g.run('currentProfile().rocketFuel'),2);
+assert.equal(g.run('state.ferryRemaining'),3000);
+const restored=game(null,g.snapshot());
+assert.deepEqual(tanks(restored),[100,100,100]);
+assert.equal(restored.run('adminMode'),false);
+
+g.run('advanceSwimming(600);player.x=-400;player.y=900;boatPosition={x:player.x,y:player.y};boatMotion.trimStep=4;boatMotion.velocity=boatTopSpeed();driveBoat(1000,1,0);updateBoatInstruments()');
+assert.equal(g.run('boatMotion.engineStage'),'running');
+assert.equal(g.node('#boatFuelValue').textContent,'100%');
+assert.deepEqual(tanks(g),[100,100,100]);
+g.node('#exitAdminMode').onclick();
+g.run('driveBoat(1000,1,0)');
+assert.ok(g.run('currentProfile().fuel.fishing')<100);
+});
+
 test('empty boat stops but fishing restores its tank; ferry catches build reserve',()=>{
 const g=game();g.run('state.catches={bass:5};state.sponsorshipAnnounced=true;launchBoat();advanceSwimming(600);player.x=-400;player.y=900;boatPosition={x:player.x,y:player.y};currentProfile().fuel.fishing=.001;boatMotion.velocity=140;driveBoat(1000,1,0)');
 assert.equal(g.run('currentProfile().fuel.fishing'),0);assert.equal(g.run('boatMotion.engineStage'),'off');const x=g.run('player.x'),y=g.run('player.y');g.run('driveBoat(1000,1,1)');assert.equal(g.run('player.x'),x);
@@ -3987,7 +4062,7 @@ g.run('state.catches={bass:5};state.sponsorshipAnnounced=true;currentProfile().f
 g.run('returnBoat();state.speedboat=true;currentProfile().fuel.speedboat=10;launchSpeedboat()');assert.equal(g.run('currentProfile().fuel.speedboat'),10+reserve-1);assert.equal(g.run('currentProfile().reserveGas'),0);
 });
 
-test('fish depend on location rather than tackle, with speedboat-only deep access',()=>{
+test('fish depend on location, and only the small fishing boat is blocked from deep water',()=>{
 const g=game();
 for(const [setup,expected] of [
 ['boating=false;state.fishingLure=false',['bass','salmon','catfish']],
@@ -3995,10 +4070,12 @@ for(const [setup,expected] of [
 ['boating=true;activeVessel="ferry";player.x=600;player.y=350',['tarpon','wahoo','kingfish']],
 ['boating=true;activeVessel="fishing";player.x=600;player.y=350',['tarpon','wahoo','kingfish']],
 ['boating=true;activeVessel="speedboat";player.x=600;player.y=350',['tarpon','wahoo','kingfish']],
+['boating=true;activeVessel="ferry";player.x=-1200;player.y=900',['tuna','octopus','shark']],
+['boating=true;activeVessel="jetski";player.x=-1200;player.y=900',['tuna','octopus','shark']],
 ['boating=true;activeVessel="speedboat";player.x=-1200;player.y=900',['tuna','octopus','shark']]]){
 g.run(setup);assert.deepEqual(JSON.parse(g.run('JSON.stringify(fishingTargets().map(f=>f.id))')),expected);
 }
-for(const x of [-1200,4500])for(const vessel of ['ferry','fishing','speedboat'])assert.equal(g.run(`boatPoseClear(${x},900,0,'${vessel}')`),vessel==='speedboat');
+for(const x of [-1200,4500])for(const vessel of ['ferry','fishing','speedboat','jetski','tow'])assert.equal(g.run(`boatPoseClear(${x},900,0,'${vessel}')`),vessel!=='fishing');
 g.run('activeVessel="fishing";player.x=WORLD.left+WORLD.width*.14+40;player.y=900;state.ferryRemaining=0;boating=true;resetBoatMotion();moveExplorer(-200,0)');assert.ok(g.run('player.x')>g.run('WORLD.left+WORLD.width*.14'));
 });
 
@@ -4039,14 +4116,18 @@ g.run('openFerry();confirmFerryBoarding();confirmFerryBoarding()');assert.equal(
 const poor=game();poor.run('state.crystals=24;openFerry();confirmFerryBoarding()');assert.equal(poor.run('state.crystals'),24);assert.equal(poor.run('boating'),false);assert.equal(poor.node('#buyTicket').hidden,true);
 });
 
-test('restricted boats hint before deep water, avoid repeated hints, and hint again after retreating',()=>{
-for(const vessel of ['fishing','ferry'])for(const side of [-1,1]){
-const g=game();g.run(`boating=true;activeVessel='${vessel}';state.ferryRemaining=FERRY_RIDE_DURATION;player.x=${side<0?'WORLD.left+WORLD.width*.14+90':'WORLD.left+WORLD.width*.86-90'};player.y=900;boatPosition={x:player.x,y:player.y};resetBoatMotion();moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);
-assert.match(g.node('#toast').textContent,/speedboat or windsurfer/);
+test('the fishing boat warns once per deep-water approach on either coast',()=>{
+for(const side of [-1,1]){
+const g=game();g.run(`boating=true;activeVessel='fishing';player.x=${side<0?'WORLD.left+WORLD.width*.14+90':'WORLD.left+WORLD.width*.86-90'};player.y=900;boatPosition={x:player.x,y:player.y};resetBoatMotion();moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);
+assert.match(g.node('#toast').textContent,/small fishing boat/);
 g.node('#toast').textContent='Another hint';g.run(`moveBoat(${side*2},0,${side<0?'Math.PI':'0'})`);assert.equal(g.node('#toast').textContent,'Another hint');
-g.run(`player.x=0;moveBoat(2,0,0);player.x=${side<0?'WORLD.left+WORLD.width*.14+90':'WORLD.left+WORLD.width*.86-90'};moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);assert.match(g.node('#toast').textContent,/speedboat or windsurfer/);
+g.run(`player.x=0;moveBoat(2,0,0);player.x=${side<0?'WORLD.left+WORLD.width*.14+90':'WORLD.left+WORLD.width*.86-90'};moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);assert.match(g.node('#toast').textContent,/small fishing boat/);
 }
-const g=game();g.run('boating=true;activeVessel="speedboat";player.x=WORLD.left+WORLD.width*.14+80;player.y=900;resetBoatMotion();moveBoat(-20,0,Math.PI)');assert.doesNotMatch(g.node('#toast').textContent,/Deep water ahead/);
+for(const vessel of ['ferry','speedboat','jetski']){
+const g=game();g.run(`boating=true;activeVessel='${vessel}';state.ferryRemaining=FERRY_RIDE_DURATION;player.x=WORLD.left+WORLD.width*.14+80;player.y=900;resetBoatMotion();boatMotion.heading=Math.PI;moveBoat(-160,0,Math.PI)`);
+assert.equal(g.run('deepWater(player.x,player.y)'),true,vessel);
+assert.doesNotMatch(g.node('#toast').textContent,/Deep water ahead/);
+}
 });
 
 test('boarding either owned boat at its dock hints when tank and reserve are empty',()=>{
@@ -4698,6 +4779,21 @@ g.run('advancePetDragonFire(TREE_REGROW_DURATION);petDragonFire={elapsed:200,dur
 assert.equal(g.run('umbrella.burnAge'),4200);assert.equal(g.run('umbrella.regrowAge'),0);
 });
 
+test('fire at the end of a volleyball net switches only that court to soccer until scenery resets',()=>{
+const g=game();g.run(`const c=VOLLEYBALL_COURTS[1],net=volleyballNets[1];
+player.x=c.x+20;player.y=c.y+40;startVolleyball(1);
+petDragonPosition={x:c.x+c.w-20,y:net.y-65};petDragonFire={elapsed:200,duration:850};advancePetDragonFire(16)`);
+assert.equal(g.run('volleyball.index'),1);assert.equal(g.run('net.burnAge'),null);
+g.run('petDragonPosition={x:c.x+c.w-35,y:net.y-10};advancePetDragonFire(16)');
+assert.equal(g.run('volleyball'),null);assert.equal(g.run('nearbyVolleyballCourt()'),-1);
+assert.deepEqual(JSON.parse(g.run('JSON.stringify(volleyballNets.map(n=>n.burnAge))')),[null,0,null]);
+g.run(`let soccerDraws=0;const drawSoccer=drawBeachSoccer;
+drawBeachSoccer=(...args)=>{soccerDraws++;drawSoccer(...args)};
+drawBeachVolleyball(c.x,c.y,1);advancePetDragonFire(TREE_BURN_DURATION);drawBeachVolleyball(c.x,c.y,1)`);
+assert.equal(g.run('soccerDraws'),1);
+g.run('resetPetDragon()');assert.equal(g.run('nearbyVolleyballCourt()'),1);
+});
+
 test('umbrella fire follows the visible plume heading and altitude, including offscreen umbrellas',()=>{
 for(const heading of [0,Math.PI/2,Math.PI,-Math.PI/2]){
 const g=game();g.run(`const umbrella=[...burnableUmbrellas.values()].at(-1),heading=${heading};
@@ -4735,10 +4831,10 @@ const x=g.run('player.x'),y=g.run('player.y'),power=g.run('state.power');
 g.node('#answer').value='incorrect';g.run('checkAnswer()');assert.equal(g.run('state.power'),power);
 g.node('#answer').value=g.run("Array.isArray(questions[active].answer)?questions[active].answer.join(','):String(questions[active].answer)");g.run('checkAnswer();checkAnswer()');
 assert.equal(g.run('state.power'),Math.min(100,power+50));
-const crystals=g.run('state.crystals');g.run('openQuestion(active,activeBeachDiscovery)');
+const crystals=g.run('state.crystals');g.run('openQuestion(active,activeDiscoverySite)');
 g.node('#answer').value=g.run("Array.isArray(questions[active].answer)?questions[active].answer.join(','):String(questions[active].answer)");g.run('checkAnswer()');
 assert.equal(g.run('state.crystals'),crystals);assert.equal(g.run('state.power'),Math.min(100,power+100));
-g.node('#nextQuestion').onclick();assert.equal(g.run('activeBeachDiscovery'),index);
+g.node('#nextQuestion').onclick();assert.equal(g.run('BEACH_DISCOVERIES.indexOf(activeDiscoverySite)'),index);
 assert.equal(g.run(`BEACH_DISCOVERIES[${index}].ids.includes(active)`),true);
 g.node('#challenge').close();assert.equal(g.run('player.x'),x);assert.equal(g.run('player.y'),y);
 g.run('draw()');
@@ -5270,13 +5366,44 @@ g.run('draw();advanceSwimming(600);exitBoat()');assert.equal(g.run('boating'),fa
 g.run('boardOwnBoat()');assert.equal(g.run('boating'),true);assert.equal(g.run('activeVessel'),'jetski');
 g.run('returnBoat()');assert.equal(g.run('player.x'),g.run('JETSKI_DOCK.x'));
 });
-test('jet ski is fastest with tighter turning, biggest beach wave impulse and no trim',()=>{
+test('jet ski has a fixed top speed, tighter turning, biggest beach wave impulse and no trim',()=>{
 const g=game();
-for(const vessel of ['ferry','fishing','speedboat','tow'])for(let trim=0;trim<=5;trim++)assert.ok(g.run('boatTopSpeed(0,"jetski")')>g.run(`boatTopSpeed(${trim},'${vessel}')`));
+for(let trim=0;trim<=5;trim++)assert.equal(g.run(`boatTopSpeed(${trim},'jetski')`),250);
 g.run("state.jetski=true;activeVessel='jetski';boating=true;player.x=1300;player.y=1400;boatPosition={x:1300,y:1400};resetBoatMotion();boatMotion.engineStage='running';boatMotion.velocity=200;driveBoat(500,1,1);cycleBoatTrim();updateWaterControls();updateFerryPassUI();draw()");
 assert.ok(g.run('boatMotion.turnRate')>3.4);assert.equal(g.run('boatMotion.trimStep'),0);assert.equal(g.node('#mapBoatTrim').hidden,true);assert.equal(g.node('#boatTrimInstrument').hidden,true);
 for(const vessel of ['ferry','fishing','speedboat'])assert.ok(g.run('boatWaveImpulse(1,-Math.PI/2,150,"jetski")')>g.run(`boatWaveImpulse(1,-Math.PI/2,150,'${vessel}')*1.6`));
 assert.ok(g.run('boatMotion.wake.length')>0);assert.ok(g.run('boatMotion.wake.every(w=>w.scale===.6)'));
+});
+test('airborne jet ski spins both ways while carrying takeoff momentum until splashdown',()=>{
+for(const direction of [-1,1])for(const speed of [-50,150]){
+const g=game();
+g.run(`state.jetski=true;activeVessel='jetski';boating=true;resetBoatMotion();player.x=1300;player.y=1400;
+boatMotion.velocity=${speed};boatMotion.waveHeight=25;driveBoat(300,-1,${direction})`);
+assert.ok(g.run('boatMotion.heading')*direction>1.4);
+assert.ok(Math.abs(g.run('player.x')-(1300+speed*.3))<.00001);
+assert.equal(g.run('player.y'),1400);
+assert.equal(g.run('boatMotion.velocity'),speed);
+const alongHull=speed*Math.cos(g.run('boatMotion.heading'));
+g.run('boatMotion.waveHeight=.1;boatMotion.waveVelocity=-30;advanceBoatWaves(16)');
+assert.equal(g.run('boatMotion.velocity'),alongHull<0?alongHull*.4:alongHull);
+assert.equal(g.run('boatMotion.flightHeading'),null);
+}
+});
+test('a backward jet ski landing sheds most of its speed and allows a quick forward recovery',()=>{
+const g=game();
+g.run(`state.jetski=true;activeVessel='jetski';boating=true;resetBoatMotion();player.x=1150;player.y=1400;
+boatMotion.velocity=200;boatMotion.waveHeight=25;driveBoat(550,1,1);
+boatMotion.waveHeight=.1;boatMotion.waveVelocity=-30;advanceBoatWaves(16);`);
+const landingX=g.run('player.x'),landingSpeed=g.run('boatMotion.velocity');
+assert.ok(landingSpeed>=-80&&landingSpeed<-78,'splashdown sheds most of the speed');
+g.run('driveBoat(40,0,0);driveBoat(40,-1,0);driveBoat(40,1,0)');
+assert.ok(g.run('player.x')>landingX+8,'ski continues along the takeoff path');
+assert.ok(g.run('boatMotion.velocity')<-65,'throttle inputs do not snap momentum to the reverse limit');
+g.run('driveBoat(500,1,0)');
+assert.ok(g.run('boatMotion.velocity')<0,'forward thrust is still braking');
+g.run('const turnaroundX=player.x;driveBoat(400,1,0)');
+assert.ok(g.run('boatMotion.velocity')>0);
+assert.ok(g.run('player.x')<g.run('turnaroundX'),'the ski moves toward its bow after braking');
 });
 test('jet ski keeps its vessel and fuel through outer island parking and reload',()=>{
 const g=game();g.run("state.crystals=150;buyJetski();player.x=JETSKI_DOCK.x;player.y=JETSKI_DOCK.y;launchJetski();advanceSwimming(600);player.x=1300;player.y=800;boatPosition={x:1300,y:800};driveBoat(1000,1,0);state.boatIsland='palm-cove';save()");
@@ -5294,14 +5421,30 @@ const g=game();g.run("state.jetski=true;activeVessel='jetski';boating=true;playe
 assert.ok(g.run('boatMotion.spray.filter(p=>p.jet).length')>=10,'idle engine has a continuous tail');
 assert.equal(g.run('boatMotion.trimStep'),0);
 g.run('boatMotion.throttle=1;boatMotion.velocity=200;advanceBoatSpray(24)');
-assert.ok(g.run('boatMotion.spray.filter(p=>p.jet).every(p=>p.x===player.x-18&&p.y===player.y)'), 'one central stern nozzle');
+assert.ok(g.run('boatMotion.spray.filter(p=>p.jet).every(p=>p.x===player.x-20&&p.y===player.y)'), 'one central stern nozzle');
 g.run("recordHullWake(boatMotion,{x:1250,y:1300},player,0,'jetski');const before=JSON.stringify(boatMotion);jetskiArt(player.x,player.y);drawBoatTrimSpray(player.x,player.y,0,'jetski',true)");
 assert.equal(g.run('JSON.stringify(boatMotion)'),g.run('before'),'rendering never emits or ages jet water');
 assert.ok(g.run('boatMotion.wake.length>0&&boatMotion.wake.every(w=>w.jet&&w.scale===.6)'));
 });
+test('stern spray leaves the turned nozzle along its axis, including during an airborne spin',()=>{
+const g=game();
+g.run("boating=true;activeVessel='jetski';resetBoatMotion();boatMotion.velocity=150;boatMotion.heading=.8");
+for(const steer of [-.58,.58])for(const airborne of [false,true]){
+g.run(`boatMotion.steering=${steer};boatMotion.waveHeight=${airborne?12:0};boatMotion.flightHeading=${airborne?-.3:'null'};
+boatMotion.jetWaterRemaining=450;boatMotion.spray=[];advanceJetskiJet(12)`);
+assert.ok(g.run(`(()=>{
+const nozzle=jetskiNozzlePose(player.x,player.y,boatMotion.heading,boatMotion.steering);
+const travel=boatMotion.flightHeading??boatMotion.heading;
+return boatMotion.spray.length>0&&boatMotion.spray.every(p=>{
+const vx=p.vx-150*Math.cos(travel),vy=p.vy-150*Math.sin(travel);
+return p.x===nozzle.x&&p.y===nozzle.y&&p.z===boatMotion.waveHeight+nozzle.height&&Math.abs(Math.atan2(vy*nozzle.dx-vx*nozzle.dy,vx*nozzle.dx+vy*nozzle.dy))<.08;
+});
+})()`));
+}
+});
 test('jet ski briefly expels elevated water after takeoff, drains in air, and resumes on landing',()=>{
 const g=game();g.run("state.jetski=true;activeVessel='jetski';boating=true;player.x=1300;player.y=1300;resetBoatMotion();boatMotion.engineStage='running';boatMotion.velocity=200;boatMotion.throttle=1;advanceBoatSpray(24);boatMotion.spray=[];boatMotion.waveHeight=30;advanceBoatSpray(24)");
-assert.ok(g.run('boatMotion.spray.some(p=>p.jet&&p.z===32)'), 'airborne droplets start at the raised nozzle');
+assert.ok(g.run('boatMotion.spray.some(p=>p.jet&&p.z===34)'), 'airborne droplets start at the raised nozzle');
 assert.ok(g.run('boatMotion.spray.every(p=>Math.abs(p.z+p.vz*p.life-p.gravity*p.life*p.life/2)<.00001)'), 'life ends at the water surface');
 g.run('for(let i=0;i<30;i++)advanceBoatSpray(16)');assert.equal(g.run('boatMotion.jetWaterRemaining'),0);
 const count=g.run('boatMotion.spraySerial');g.run('advanceBoatSpray(32)');assert.equal(g.run('boatMotion.spraySerial'),count);
@@ -5310,14 +5453,21 @@ g.run("boatMotion.engineStage='off';advanceBoatSpray(24)");const stopped=g.run('
 g.run('resetBoatMotion()');assert.equal(g.run('boatMotion.spray.length'),0);assert.equal(g.run('boatMotion.jetWaterRemaining||0'),0);
 });
 
-test('jet ski riders grip handlebars, straddle the hood, and never draw a steering wheel',()=>{
+test('jet ski riders grip handlebars, plant both feet on the deck, and never draw a steering wheel',()=>{
 for(const heading of [0,Math.PI/2,Math.PI,-Math.PI/2]){
 const g=game();g.run(`state.jetski=true;activeVessel='jetski';boating=true;player.x=1300;player.y=1300;boatPosition={...player};resetBoatMotion();boatMotion.heading=${heading};boatMotion.steering=.4;
 drawBoatSteeringWheel=()=>{throw Error('Jet skis use handlebars')};const shoes=[];const limb=characterLimb;characterLimb=(points,color,width)=>{if(color==='#293e43')shoes.push(points);limb(points,color,width)};
 const before=JSON.stringify(boatMotion);jetskiArt(player.x,player.y);`);
 assert.equal(g.run('JSON.stringify(boatMotion)'),g.run('before'));
 assert.equal(g.run('shoes.length'),2);
-if(heading===Math.PI/2)assert.equal(g.run('shoes.every(points=>points.every(p=>Math.abs(p[0]-player.x)>7))'),true,'both feet extend outside the solid front hood');
+const shoesOnDeck=g.run(`const projectDeck=boatHullProjection(boatMotion.heading,boatMotion.roll);
+const deck=[[-16,-6],[0,-7],[12,-5],[19,0],[12,5],[0,7],[-16,6]].map(p=>projectDeck(...p));
+shoes.every(shoe=>shoe.every(([x,y])=>deck.every(([ax,ay],i)=>{
+const [bx,by]=deck[(i+1)%deck.length];
+const dx=bx-ax,dy=by-ay;
+return dx*(y-player.y-ay)-dy*(x-player.x-ax)>=1.4*Math.hypot(dx,dy);
+})))`);
+assert.ok(shoesOnDeck,'both shoes fit within the deck including their rounded ends');
 g.run('boating=false;jetskiArt(player.x,player.y)');
 }
 });
@@ -5758,6 +5908,51 @@ assert.ok(g.run('Math.hypot(...ordered[1].hip3.map((v,i)=>v-ordered[1].foot3[i])
 
 function rocketGame(){const g=game();g.run("state.boatIsland='moonstone';player.x=ROCKET_SAFE.x;player.y=ROCKET_SAFE.y;state.crystals=500");return g;}
 function launchTestRocket(g){g.run('currentProfile().rocketPass=true;currentProfile().rocketFuel=2;useRocket();advanceRocket(2200);keys.add(" ");advanceRocket(16)');}
+test('dragon fire steeply above the rocket misses, but a direct hit launches it once and the pad rebuilds',()=>{
+const g=rocketGame();
+g.run('dragonFlight={stage:"flying",heading:Math.PI,altitude:180};player.x=ROCKET_BASE.x+60;player.y=ROCKET_BASE.y;petDragonFire={elapsed:200,duration:850};advancePetDragonFire(16)');
+assert.equal(g.run('rocketFireLaunchElapsed'),null);
+g.run('dragonFlight.altitude=30;advancePetDragonFire(16);advanceRocket(1000);checkRocketDragonFireHit()');
+assert.equal(g.run('rocketFireLaunchElapsed'),1000);
+g.run('$("#spaceMuseum").showModal();advanceRocket(4000)');
+assert.equal(g.run('rocketFireLaunchElapsed'),1000);
+g.run('$("#spaceMuseum").close();dragonFlight=null;player.x=ROCKET_SAFE.x;player.y=ROCKET_SAFE.y;useRocket()');
+assert.equal(g.run('rocketAccess()'),false);
+assert.equal(g.run('rocketSession'),null);
+g.run('camera.x=2700;camera.y=100;let launchLabel,rocketY,rocketTurn,directionalJets=0;ctx.fillText=text=>{launchLabel=text};rocketArt=(x,y,scale,build,turn)=>{rocketY=y;rocketTurn=turn};const drawJet=drawDragonFlame;drawDragonFlame=(...args)=>{directionalJets++;drawJet(...args)};drawRocketWorld()');
+assert.equal(g.run('launchLabel'),'LAUNCH IN 2');
+assert.equal(g.run('rocketY'),g.run('ROCKET_BASE.y'));
+assert.equal(g.run('rocketTurn'),0);
+assert.equal(g.run('directionalJets'),0);
+g.run('advanceRocket(3500);drawRocketWorld()');
+assert.equal(g.run('launchLabel'),'LIFTOFF!');
+assert.ok(g.run('rocketY<ROCKET_BASE.y-60'));
+assert.ok(g.run('directionalJets>0'));
+assert.ok(g.run('rocketTurn>0&&rocketTurn<Math.PI'));
+g.run('advanceRocket(400);drawRocketWorld()');
+assert.equal(g.run('rocketTurn'),Math.PI);
+g.run('advanceRocket(1099)');
+assert.equal(g.run('rocketRepair'),null);
+g.run('advanceRocket(1)');
+assert.equal(g.run('rocketFireLaunchElapsed'),null);
+assert.equal(g.run('rocketRepair.elapsed'),10000);
+g.run('checkRocketDragonFireHit();advanceRocket(12000);useRocket()');
+assert.equal(g.run('rocketRepair'),null);
+assert.equal(g.run('rocketAccess()'),true);
+assert.equal(g.run('currentProfile().rocketFuel'),0);
+});
+test('dragon fire leaves an occupied rocket alone and an active countdown is transient',()=>{
+const g=rocketGame();
+g.run('currentProfile().rocketPass=true;currentProfile().rocketFuel=2;useRocket();petDragonPosition={x:ROCKET_BASE.x-55,y:ROCKET_BASE.y-30};petDragonFire={elapsed:200,duration:850};checkRocketDragonFireHit()');
+assert.equal(g.run('rocketFireLaunchElapsed'),null);
+g.run('advanceRocket(2200);returnRocket();checkRocketDragonFireHit();save()');
+assert.equal(g.run('rocketFireLaunchElapsed'),0);
+const reload=game(null,g.snapshot());
+assert.equal(reload.run('rocketFireLaunchElapsed'),null);
+assert.equal(reload.run('currentProfile().rocketFuel'),2);
+g.run('resetRocket()');
+assert.equal(g.run('rocketFireLaunchElapsed'),null);
+});
 test('rocket permanent ticket, fuel, energy and explorer persistence',()=>{
 const g=rocketGame();g.run('useRocket();useRocket()');assert.equal(g.run('rocketAccess()'),true);assert.equal(g.run('state.crystals'),250);assert.equal(g.run('rocketSession'),null);
 g.run('currentProfile().rocketFuel=2;state.power=0;useRocket()');assert.equal(g.run('rocketSession'),null);
@@ -5798,6 +5993,34 @@ const g=rocketGame();g.run('ctx.createLinearGradient=ctx.createRadialGradient=()
 for(const phase of ['ready','launch','fall','space','return','reentry','splash'])g.run(`rocketSession.phase='${phase}';rocketSession.elapsed=900;rocketSession.launch=.6;draw()`);
 g.run('crashRocket();drawRocketWorld();advanceRocket(14000);drawRocketWorld();resetRocket();drawRocketSplash()');assert.equal(g.run('boatExplosions.size'),0);
 });
+test('rocket spin hides the far fin behind the hull and swaps visible body details',()=>{
+const g=rocketGame();
+g.run('let paint=[],farFin;polygon=(points,color)=>{paint.push(color);if(color==="#c75843")farFin=points};ellipse=(x,y,rx,ry,color)=>paint.push(color);rect=(x,y,w,h,color)=>paint.push(color);rocketArt(0,0,1,1,Math.PI/4)');
+assert.ok(g.run('paint.indexOf("#c75843")<paint.indexOf("#e6e8df")'));
+assert.equal(g.run('paint.includes("#8cd7dd")'),true);
+assert.equal(g.run('paint.includes("#4c6375")'),false);
+g.run('paint=[];rocketArt(0,0,1,1,Math.PI/2)');
+assert.ok(g.run('farFin.every(([x])=>Math.abs(x)<12)&&paint.indexOf("#c75843")<paint.indexOf("#e6e8df")'));
+g.run('paint=[];rocketArt(0,0,1,1,Math.PI)');
+assert.equal(g.run('paint.includes("#8cd7dd")'),false);
+assert.equal(g.run('paint.includes("#4c6375")'),true);
+});
+test('dragon lands on Moonstone on a first visit and can fly home again',()=>{
+const g=game();
+g.run('mountPetDragon();advanceSwimming(650);player.x=ROCKET_SAFE.x;player.y=ROCKET_SAFE.y');
+g.node('#mapDragonLand').onclick();
+assert.equal(g.run('dragonFlight.stage'),'landing');
+assert.equal(g.run('state.boatIsland'),null);
+g.run('advanceSwimming(500)');
+assert.equal(g.run('nearSpaceSite()'),107);
+assert.equal(g.run("state.boatIslandsVisited.filter(id=>id==='moonstone').length"),1);
+const loaded=game(null,g.snapshot());
+assert.equal(loaded.run('nearSpaceSite()'),107);
+g.run('mountPetDragon();advanceSwimming(650);returnPetDragonHome();advanceSwimming(500)');
+assert.equal(g.run('state.boatIsland'),null);
+assert.equal(g.run('canWalk(player.x,player.y)'),true);
+});
+
 test('a first-time swimmer can climb onto Moonstone and visit the space museum after reload',()=>{
 const g=game();g.run('swimming=true;player.x=3010;player.y=240;moveExplorer(-4,0)');
 assert.equal(g.run("shoreClimb?.islandId"),'moonstone');assert.equal(g.run('state.boatIsland'),null);
@@ -6340,4 +6563,171 @@ test('rocket patrol scores diving drones, saves a local best and continues after
   assert.equal(g.run('patrol.score'),200);assert.equal(g.run('currentProfile().rocketFuel'),1);
   g.run('patrolHit(patrol);patrolHit(patrol)');assert.equal(g.run('patrol.shields'),2);
   g.run('patrol.immune=0;patrolHit(patrol);patrol.immune=0;patrolHit(patrol)');assert.equal(g.run('rocketSession.phase'),'return');
+});
+
+test('Baja hut sells a permanent quad, pays first place once, and returns exhausted racers to land',()=>{
+  const g=game();
+  g.run('player.x=bajaLand.x;player.y=bajaLand.y+12;state.crystals=49;near=nearby();interact()');
+  assert.equal(g.run('near'),111);
+  assert.equal(g.run('bajaRace'),null);
+  g.run('state.crystals=50;interact();bajaRace.countdown=0;keys.add("up");advanceSwimming(40)');
+  assert.equal(g.run('state.crystals'),0);
+  assert.ok(g.run('bajaRace.cars[0].vx>0'));
+  g.run('const racer=bajaRace.cars[0];Object.assign(racer,bajaRace.track.point(0),{index:3*bajaRace.track.line.length-1});advanceSwimming(16);advanceSwimming(16)');
+  assert.equal(g.run('state.crystals'),10);
+  const loaded=game(null,g.snapshot());
+  assert.equal(loaded.run('currentProfile().quad && nearBajaHut()'),true);
+  loaded.run('startBajaRace();bajaRace.countdown=0;state.power=.001;advanceSwimming(40)');
+  assert.equal(loaded.run('state.crystals'),10);
+  assert.equal(loaded.run('bajaRace'),null);
+  assert.equal(loaded.run('nearBajaHut()&&canWalk(player.x,player.y)'),true);
+});
+
+test('Baja Question Hut earns a quad through ten discoveries without leaving the mainland',()=>{
+  const g=game();
+  g.run('player.x=bajaQuestionHut.x;player.y=bajaQuestionHut.y+12;state.power=0;near=nearby();interact()');
+  assert.equal(g.node('#challenge').open,true);
+  assert.ok(g.node('#challengeCategory').textContent.startsWith(g.run('bajaQuestionHut.name')));
+  for(let count=1;count<=10;count++){
+    g.node('#answer').value=g.run('String(questions[active].answer)');
+    g.run('checkAnswer()');
+    assert.equal(g.run('state.crystals'),count*5);
+    if(count<10)g.node('#nextQuestion').onclick();
+  }
+  assert.equal(g.run('player.x===bajaQuestionHut.x && player.y===bajaQuestionHut.y+12'),true);
+  assert.equal(g.run('state.power'),100);
+  g.node('#backIsland').onclick();
+  g.run('player.x=bajaLand.x;player.y=bajaLand.y+12;near=nearby();interact()');
+  assert.equal(g.run('!!bajaRace && currentProfile().quad && state.crystals===0'),true);
+});
+
+test('Baja selects all five circuits and rivals finish three laps on each',()=>{
+  const g=game();
+  g.run('currentProfile().quad=true;player.x=bajaLand.x;player.y=bajaLand.y+12');
+  assert.equal(g.run('bajaTracks.length'),5);
+  for(let i=0;i<5;i++){
+    g.run(`Math.random=()=>${(i+.5)/5};startBajaRace();bajaRace.countdown=0`);
+    assert.equal(g.run(`bajaRace.track===bajaTracks[${i}]`),true);
+    assert.equal(g.node('#bajaTrackTitle').textContent,g.run('bajaRace.track.name'));
+    g.run('for(let step=0;step<5000&&bajaRace.finishers<3;step++)advanceBaja(16)');
+    assert.equal(g.run('bajaRace.cars.slice(1).every(rival=>rival.finished&&rival.progress>=3*bajaRace.track.line.length)'),true);
+    g.run('leaveBaja()');
+  }
+});
+
+test('Baja tabletops support a slow crossing and launch a faster quad',()=>{
+  const g=game();
+  assert.equal(g.run('bajaTracks.filter(track=>track.tabletop).map(track=>track.name).join(", ")'),'Mesa Oval, Copper Canyon');
+  g.run('currentProfile().quad=true;player.x=bajaLand.x;player.y=bajaLand.y+12');
+  for(const selection of [.3,.7]){
+    g.run(`Math.random=()=>${selection};startBajaRace()`);
+    for(const speed of [30,105]){
+      const outcome=JSON.parse(g.run(`JSON.stringify((()=>{
+        const car=bajaRace.cars[0],table=bajaRace.track.tabletop;
+        const dx=Math.cos(table.angle),dy=Math.sin(table.angle);
+        Object.assign(car,{x:table.x-24*dx,y:table.y-24*dy,heading:table.angle,
+          vx:${speed}*dx,vy:${speed}*dy,index:4,z:0,lift:0,airborne:false});
+        let peak=0,launched=false;
+        for(let step=0;step<180;step++){
+          if(${speed}>65||Math.hypot(car.vx,car.vy)<29)keys.add('up');else keys.delete('up');
+          bajaDrive(car,.016);
+          peak=Math.max(peak,car.z);launched||=car.airborne;
+          if(table.distance(car)>table.landing+8&&!car.airborne&&!car.landing)break;
+        }
+        return {launched,aboveDeck:peak>table.height,landed:!car.airborne&&car.z===0&&table.distance(car)>51};
+      })())`));
+      assert.deepEqual(outcome,{launched:speed>65,aboveDeck:speed>65,landed:true});
+    }
+    g.run('leaveBaja()');
+  }
+});
+
+test('Baja quad pivots on the rear at takeoff and on the front at touchdown',()=>{
+  const g=game();
+  const outcome=g.run(`(()=>{
+    const car={z:0,pitch:0,lift:0,takeoff:0,landing:0,airborne:false};
+    const wheelHeight=axle=>car.z+axle*Math.sin(car.pitch);
+    advanceBajaJump(car,.016,null,0,80);
+    const rearStartsPlanted=Math.abs(wheelHeight(BAJA_REAR_AXLE))<1e-9;
+    const frontLiftsFirst=wheelHeight(BAJA_FRONT_AXLE)>0&&!car.airborne;
+    while(car.takeoff)advanceBajaJump(car,.016,null,0,0);
+    while(car.airborne)advanceBajaJump(car,.016,null,0,0);
+    const frontLandsFirst=Math.abs(wheelHeight(BAJA_FRONT_AXLE))<1e-9&&wheelHeight(BAJA_REAR_AXLE)>0;
+    while(car.landing)advanceBajaJump(car,.016,null,0,0);
+    return rearStartsPlanted&&frontLiftsFirst&&frontLandsFirst&&car.z===0&&car.pitch===0;
+  })()`);
+  assert.equal(outcome,true);
+});
+
+test('Redline Ridge learning funds a permanent bike and exhaustion returns the rider to shore',()=>{
+  const g=game();
+  g.run('player.x=redlineShop.x;player.y=redlineShop.y+12;state.crystals=49;near=nearby();interact()');
+  assert.equal(g.run('redlineRace'),null);
+  g.run('player.x=redlineSchool.x;player.y=redlineSchool.y+12;state.power=0;near=nearby();interact()');
+  assert.match(g.node('#challengeCategory').textContent,/Redline Learning Center/);
+  g.node('#answer').value=g.run('String(questions[active].answer)');
+  g.run('checkAnswer()');
+  assert.equal(g.run('state.power'),50);
+  g.node('#backIsland').onclick();
+  g.run('player.x=redlineShop.x;player.y=redlineShop.y+12;near=nearby();interact()');
+  assert.equal(g.run('!!redlineRace&&currentProfile().dirtBike&&state.crystals===4'),true);
+  const reload=game(null,g.snapshot());
+  assert.equal(reload.run('redlineRace===null&&nearRedlineSite()===redlineShop'),true);
+  reload.run('startRedlineRace();redlineRace.countdown=0;state.power=.001;advanceSwimming(40)');
+  assert.equal(reload.run('redlineRace===null&&currentProfile().dirtBike&&state.crystals===4&&canWalk(player.x,player.y)'),true);
+});
+
+test('Redline Ridge selects five courses with jumps, rivals and boost heat',()=>{
+  const g=game();
+  g.run('currentProfile().dirtBike=true;player.x=redlineShop.x;player.y=redlineShop.y+12');
+  assert.deepEqual(Array.from(g.run('redlineTracks.map(track=>track.finish-REDLINE_START_X)')),[2161,2192,2087,2275,2178].map(distance=>3*distance));
+  for(let i=0;i<5;i++){
+    g.run(`Math.random=()=>${(i+.5)/5};startRedlineRace();redlineRace.countdown=0`);
+    assert.equal(g.run(`redlineRace.track===redlineTracks[${i}]`),true);
+    assert.ok(g.run(`(()=>{
+      const bike=redlineRace.riders[0];
+      keys.add('right');keys.add(' ');
+      let jumped=false,overheated=false;
+      for(let step=0;step<5400&&!redlineRace.result;step++){
+        if(bike.overheated){overheated=true;keys.delete(' ');}
+        advanceRedline(16);jumped||=bike.airborne;
+      }
+      return jumped&&overheated&&bike.finish>0&&redlineRace.riders.slice(1).every(rider=>rider.x>redlineRace.track.finish*.7);
+    })()`));
+    g.run('leaveRedlineRace()');
+  }
+});
+
+test('Redline rewards rear-wheel downslope contact and requires remount after a tail-heavy landing',()=>{
+  const g=game();
+  g.run(`player.x=redlineShop.x;player.y=redlineShop.y+12;currentProfile().dirtBike=true;startRedlineRace();
+    const bike=redlineRace.riders[0];redlineRace.track={ground:[[0,60],[150,60],[250,20],[600,20]],finish:570,rough:[]};
+    function dropBike(pitch){
+      Object.assign(bike,{x:190,z:42,vy:-65,speed:120,pitch,pitchRate:0,airborne:true,wiped:false});
+      keys.clear();advanceRedlineRider(bike,0,.016,redlineRace);
+    }`);
+  g.run('dropBike(.12)');
+  assert.ok(g.run('!bike.airborne&&!bike.wiped&&bike.speed>120&&bike.rearShock.travel>bike.frontShock.travel'));
+  g.run('dropBike(1.15);keys.add("right");for(let i=0;i<80;i++)advanceRedlineRider(bike,0,.016,redlineRace)');
+  assert.ok(g.run('bike.wiped&&bike.speed===0'));
+  g.run('redlineKey({key:"e",preventDefault(){}})');
+  assert.ok(g.run('bike.wiped&&bike.crash.remount'));
+  g.run('for(let i=0;i<125;i++)advanceRedlineRider(bike,0,.016,redlineRace);keys.add("right");advanceRedlineRider(bike,0,.016,redlineRace)');
+  assert.ok(g.run('!bike.wiped&&bike.speed>0'));
+});
+
+test('Redline lean-back input only acts in the air',()=>{
+  const g=game();
+  g.run('player.x=redlineShop.x;player.y=redlineShop.y+12;currentProfile().dirtBike=true;startRedlineRace()');
+  const run=(inputs,airborne=false)=>g.run(`(()=>{
+    const bike=JSON.parse(JSON.stringify(redlineRace.riders[0]));
+    Object.assign(bike,{speed:100,z:${airborne?50:0},airborne:${airborne}});
+    keys.clear();for(const key of ${JSON.stringify(inputs)})keys.add(key);
+    advanceRedlineRider(bike,0,.04,redlineRace);
+    return [bike.speed,bike.pitch];
+  })()`);
+  for(const input of ['arrowleft','a','left']){
+    for(const throttle of [[],['right'],[' ']])assert.deepEqual(run([...throttle,input]),run(throttle));
+    assert.ok(run([input],true)[1]>run([],true)[1]);
+  }
 });

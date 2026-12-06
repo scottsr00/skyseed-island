@@ -1,7 +1,7 @@
 # Skyseed Island
 
 A dependency-free, browser-local pixel-art math adventure for ages 5–6, 7–8, 9–10, and 11–12.
-Explore seventeen islands and Mainland Beach, solve 200 challenges per age level, collect treasures,
+Explore seventeen islands and the coasts of Mainland Beach, Baja Bonanza, and Redline Ridge, solve 200 challenges per age level, collect treasures,
 and play fishing, boating, surfing, and beach activities. Progress saves in this browser; no account
 or backend is required.
 

@@ -7,6 +7,8 @@
 | `dist/index.html` | Static page, canvas, HUD, panels, dialogs, touch controls; script order |
 | `dist/style.css` | Layout, responsive UI, controls, CSS collection artwork |
 | `dist/app.js` | Shared state, persistence, curriculum, world, most activities, input, Canvas rendering |
+| `dist/redline.js` | Redline Ridge coast, bike shop, learning center and motocross |
+| `dist/baja.js` | Baja Bonanza coast, quad shop, race physics, rivals and circuit rendering |
 | `dist/yacht.js` | Carnival Yacht cruise, waterslide controls, judging and chase-camera rendering |
 | `dist/rocket.js` | Space Museum questions, rocket launch, Star Patrol, cockpit exploration, recovery and rendering |
 | `dist/surfing.js` | Surf rental/session, coastal waves, surfing physics and rendering |
@@ -20,7 +22,7 @@ installation, or generated build output. The ZIP is a separate snapshot; the run
 
 ## Initialization and shared state
 
-`index.html` loads `yacht.js`, `rocket.js`, then `surfing.js`, before `app.js`, as classic scripts. Their top-level bindings
+`index.html` loads `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, then `surfing.js`, before `app.js`, as classic scripts. Their top-level bindings
 share a global lexical environment. Surf functions reference app bindings such as `state`,
 `player`, `keys`, `ctx`, and activity flags; these dependencies are resolved when functions run.
 This is a file separation, not an isolated module boundary.

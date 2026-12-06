@@ -27,7 +27,7 @@ recedes across damp sand. It draws above the beach surface and beneath beach occ
 `beachWaveWashProfile()` keeps the retreat continuous when the offshore wave cycle wraps.
 The upward drifting spray
 starts beside the mouth's top edge, where the lip meets the curl, with three lines fanning left.
-Crumbling foam follows island coastlines; offshore waves clip to water beneath land. Renting adds
+As a southbound swell meets an island, its exposed shore flashes with foam that runs a few pixels onto the sand and fades. The crest continues around the flanks and gradually rebuilds behind the island. `islandSwellStrength()` scales crest height, foam visibility, and boat impacts with distance from the far shore. Narrower flanks recover first, and the reformed swell carries wash onto the mainland. Renting adds
 crests in the local break. Coastal wave height increases with distance from shore: the outer break
 at 560 world units retains the original full-size wave, while every nearer wave is smaller.
 Every sixth incoming crest (about every 25 seconds) starts growing above regular size at 476 units and reaches its full 45% boost at 560 units. It follows the usual path and tapers to regular size before

@@ -41,6 +41,8 @@ sponsorship is required. Swimmers and swimming mounts pass underneath bridges, d
 hulls, with their bodies and splashes hidden by the structures above. Swim onto land to reach onto
 the beach and pull yourself up before walking again; Crystal Cavern no longer requires a ferry pass.
 The swimming action list has no Return to dock shortcut; swim ashore or reboard a nearby boat.
+Baja Bonanza occupies the northwest corner. Redline Ridge sits in the northeast corner.
+Swim ashore and approach either shop on foot. The Redline Learning Center is next to the bike shop.
 The compact, text-free miniature chart shows the islands, crossings, docks, your position, and
 the camera footprint.
 
@@ -61,7 +63,7 @@ Walking, standing on land, and all boat travel are free and remain available at 
 | Activity | Energy / second | Full meter |
 | --- | --- | --- |
 | Frisbee (light) | 0.417 | 4 minutes |
-| Fishing, fish/sea creature rides, pet dragon swimming or flying (moderate) | 0.556 | 3 minutes |
+| Fishing, fish/sea creature rides, pet dragon swimming or flying, Baja racing, Redline motocross (moderate) | 0.556 | 3 minutes |
 | Swimming, volleyball, surfing, wakeboarding, waterskiing (strenuous) | 0.833 | 2 minutes |
 
 `advancePower()` runs once at the start of the activity dispatcher, before early returns.
@@ -109,7 +111,7 @@ with WASD/arrows. It flaps its wings, casts a ground shadow, and flies over land
 descends onto clear accessible island ground or splashes down in open water. In water the dragon
 folds its wings, paddles, and leaves a wake; X takes off again, and swimming toward an unlocked
 beach climbs ashore. Swimming uses the rider’s energy; Return to cottage brings the rider home.
-Boat-only island gates remain in effect. Flight saves use the last safe takeoff point, and
+Moonstone also accepts dragon landings on clear ground or from its open shoreline. Touchdown records the visit and gives the rider walking access to the spaceport. Other boat-only islands still require a boat arrival. Flight saves use the last safe takeoff point, and
 the pet returns to the cottage on profile/age changes or reload.
 
 ## Verification
