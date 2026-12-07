@@ -97,10 +97,10 @@ function startRedlineRace(){
   }
   const track=redlineTracks[Math.floor(Math.random()*redlineTracks.length)];
   const riders=['#ef662f','#31a9ae','#e2b847','#ad87e3'].map((color,index)=>({
-    trail:[],trailBreak:true,color,x:REDLINE_START_X-index%2*13,lane:index,targetLane:index,speed:0,z:0,vy:0,pitch:0,
+    skids:[],trail:[],trailBreak:true,color,x:REDLINE_START_X-index%2*13,lane:index,targetLane:index,speed:0,z:0,vy:0,pitch:0,
     boosting:false,throttleOpen:false,bog:0,exhaust:null,airborne:false,wiped:false,pitchRate:0,frontShock:{travel:0,rate:0},rearShock:{travel:0,rate:0},pumpTime:0,heat:0,overheated:false,finish:0
   }));
-  redlineRace={track,riders,heatSmoke:[],countdown:2.7,time:0,result:''};
+  redlineRace={track,riders,lap:1,overheats:0,blastAge:null,heatSmoke:[],countdown:3,time:0,result:''};
   $('#redlineTitle').textContent=track.name;
   $('#redlineRemount').hidden=true;keys.clear();closeMapPanel();$('.map-stage').inert=true;$('#redlineScreen').hidden=false;
   $('#redlineLeave').focus();update();
@@ -125,17 +125,26 @@ function remountRedline(){
   rider.crash.remount=true;
   keys.clear();$('#redlineRemount').hidden=true;
 }
-const REDLINE_FALL_END=1.05,REDLINE_MOUNT_END=2.95;
+const REDLINE_FALL_END=1.05,REDLINE_WALK_START=1.65,REDLINE_MOUNT_END=2.95;
+function redlineRecoveryPoseTime(crash){
+  return crash.time-redlineLimit(crash.time-REDLINE_WALK_START,0,crash.walkDuration);
+}
 function advanceRedlineCrash(rider,dt,track){
   const crash=rider.crash;
-  crash.time=Math.min(crash.remount?REDLINE_MOUNT_END:REDLINE_FALL_END,crash.time+dt);
+  crash.time=Math.min(crash.remount?REDLINE_MOUNT_END+crash.walkDuration:REDLINE_FALL_END,crash.time+dt);
   const coast=Math.min(1,crash.time/.72);
-  rider.x=Math.min(track.finish-.01,crash.startX+crash.slide*(1-(1-coast)**2));
+  const slide=1-(1-coast)**2;
+  rider.x=Math.min(track.finish-.01,crash.startX+crash.slide*slide);
+  rider.lane=crash.startLane+crash.sideways*slide*slide;
+  rider.targetLane=Math.round(rider.lane);
   const slope=redlineGround(track,rider.x);
   const fall=Math.min(1,crash.time/.65);
   rider.pitch=crash.impactPitch+(Math.atan(slope.slope)-crash.impactPitch)*fall;
   rider.z=slope.height+Math.abs(Math.sin(rider.pitch-Math.atan(slope.slope)))*12.87;
-  if(crash.time>=REDLINE_MOUNT_END){
+  const mark=rider.skids.at(-1),y=redlineLaneY(rider.lane)-slope.height;
+  const last=mark.at(-1);
+  if(!last||Math.hypot(rider.x-last[0],y-last[1])>=1)mark.push([rider.x,y]);
+  if(crash.time>=REDLINE_MOUNT_END+crash.walkDuration){
     rider.wiped=false;rider.crash=null;rider.pitchRate=0;rider.pumpTime=0;
   }
 }
@@ -147,12 +156,30 @@ function advanceRedlineShock(shock,load,dt){
 function advanceRedlineRider(rider,index,dt,race){
   const track=race.track;
   if(rider.wiped){advanceRedlineCrash(rider,dt,track);return;}
-  if(rider.finish)return;
+  if(rider.finish){
+    rider.heat=Math.max(0,rider.heat-.48*dt);
+    if(rider.heat<=.33)rider.overheated=false;
+    if(!rider.speed)return;
+    const coastTime=Math.min(dt,rider.speed/150);
+    rider.x+=(rider.speed-75*coastTime)*coastTime;
+    rider.speed=Math.max(0,rider.speed-150*dt);
+    recordRedlineTread(rider,track,rider.x,rider.lane,rider.pitch,race.time);
+    return;
+  }
   const playerBike=index===0;
   const gas=playerBike?redlineHeld('right','d','arrowright'):true;
   const boost=playerBike&&redlineHeld(' ','redlineBoost')&&!rider.overheated;
   rider.heat=redlineLimit(rider.heat+(boost?.55:-.48)*dt,0,1);
-  if(rider.heat>=1)rider.overheated=true;
+  if(rider.heat>=1&&!rider.overheated){
+    rider.overheated=true;
+    race.overheats++;
+    if(race.overheats===3){
+      rider.boosting=false;rider.speed=0;
+      race.blastAge=0;
+      race.result='Bike exploded · Race over';
+      return;
+    }
+  }
   if(rider.heat<=.33)rider.overheated=false;
   rider.boosting=boost&&!rider.overheated;
   rider.pumpTime=Math.max(0,rider.pumpTime-dt);
@@ -212,9 +239,20 @@ function advanceRedlineRider(rider,index,dt,race){
       const impact=redlineLimit(Math.abs(rider.vy)*.58,9,72);
       (rearFirst?rider.rearShock:rider.frontShock).rate+=impact;
       rider.airborne=false;rider.vy=0;rider.pitchRate=0;
-      if(playerBike&&rearFirst&&(rider.pitch>1.02||angle>1&&rider.pitch>.5)){
+      const tailHeavy=rearFirst&&(rider.pitch>1.02||angle>1&&rider.pitch>.5);
+      const noseHeavy=!rearFirst&&(rider.pitch< -1.02||angle< -1&&rider.pitch< -.5);
+      if(playerBike&&(tailHeavy||noseHeavy)){
         rider.crash={time:0,remount:false,startX:rider.x,impactPitch:rider.pitch,
-          slide:redlineLimit(rider.speed*.17,12,35)};
+          forward:noseHeavy,startLane:rider.lane,slide:rider.speed*(noseHeavy?.21:.32),
+          throwDistance:rider.speed*(noseHeavy?.53:.14),
+          sideways:(rider.lane<1.5?1:-1)*Math.min(.8,rider.speed/265*.8)};
+        const crash=rider.crash;
+        const stoppedX=Math.min(track.finish-.01,crash.startX+crash.slide);
+        const walkX=stoppedX-12-(crash.startX+crash.throwDistance);
+        const distance=Math.hypot(walkX,crash.sideways*31);
+        crash.steps=Math.max(2,Math.ceil(distance/7));
+        crash.walkDuration=crash.steps*.16;
+        rider.skids.push([]);rider.boosting=false;
         rider.wiped=true;rider.speed=0;rider.throttleOpen=false;rider.bog=0;rider.exhaust=null;advanceRedlineCrash(rider,0,track);
         $('#redlineRemount').hidden=false;
       }else if(rearFirst&&rear.slope<-.14&&angle>.07&&angle<.9){
@@ -237,7 +275,10 @@ function advanceRedlineRider(rider,index,dt,race){
   const bumps=slowed?Math.sin(rider.x*.38)*.8:0;
   advanceRedlineShock(rider.frontShock,rider.airborne?-1:1+bumps,dt);
   advanceRedlineShock(rider.rearShock,rider.airborne?-1:1-bumps+(gas?.45:0),dt);
-  if(rider.x>=track.finish)rider.finish=race.time-dt*(rider.x-track.finish)/(rider.x-start);
+  if(rider.x>=track.finish){
+    rider.finish=race.time-dt*(rider.x-track.finish)/(rider.x-start);
+    rider.boosting=false;rider.throttleOpen=false;rider.exhaust=null;
+  }
 }
 function recordRedlineTread(rider,track,center,lane,pitch,time){
   const x=center-12.87*Math.cos(pitch),y=redlineLaneY(lane)-redlineGround(track,x).height;
@@ -250,12 +291,15 @@ function recordRedlineTread(rider,track,center,lane,pitch,time){
 }
 function advanceRedline(ms){
   const race=redlineRace;
-  if(race.result)return;
   const dt=ms/1000;
+  if(race.blastAge!==null){race.blastAge=Math.min(2,race.blastAge+dt);return;}
   if(race.countdown>0){race.countdown-=dt;return;}
   race.time+=dt;
   race.riders.forEach((rider,index)=>advanceRedlineRider(rider,index,dt,race));
   const bike=race.riders[0],smoke=race.heatSmoke;
+  if(race.blastAge!==null)return;
+  const lap=Math.min(3,1+Math.floor(3*(bike.x-REDLINE_START_X)/(race.track.finish-REDLINE_START_X)));
+  if(lap>race.lap){race.lap=lap;race.overheats=0;}
   while(smoke.length&&race.time-smoke[0].born>=.75)smoke.shift();
   const lastPuff=smoke.at(-1);
   if(bike.overheated&&!bike.wiped&&!bike.finish&&(!lastPuff||race.time-lastPuff.born>.055+.09*(1-bike.heat))){
@@ -263,7 +307,7 @@ function advanceRedline(ms){
     const y=redlineLaneY(bike.lane)-bike.z-6.4+13*Math.sin(bike.pitch)-5*Math.cos(bike.pitch);
     smoke.push({x,y,born:race.time,heat:bike.heat});
   }
-  if(!race.riders[0].finish)return;
+  if(!bike.finish||race.result)return;
   const place=1+race.riders.slice(1).filter(rider=>rider.finish&&
     rider.finish<race.riders[0].finish).length;
   race.result=['','1st place · +10 crystals','2nd place','3rd place','4th place'][place];
@@ -384,13 +428,56 @@ const redlineCrashPoses=[
   [2.52,-2, 20,32,  72,-35, 76,-64, 46,76],
   [2.95,-1, 19,19,  48,-28, 46,-30, 45,64]
 ];
+function drawRedlineWalk(g,rider,track,cameraX){
+  const crash=rider.crash,startX=crash.startX+crash.throwDistance;
+  const dx=rider.x-12-startX,dy=redlineLaneY(rider.lane)-redlineLaneY(crash.startLane);
+  const stepTime=(crash.time-REDLINE_WALK_START)/.16;
+  const step=Math.min(crash.steps-1,Math.floor(stepTime)),phase=stepTime-step;
+  const progress=stepTime/crash.steps,facing=dx<0?-1:1;
+  const floor=t=>redlineLaneY(crash.startLane)+dy*t-redlineGround(track,startX+dx*t).height;
+  const feet=[0,1].map(side=>{
+    // One boot holds its foothold while the other passes it and lands ahead.
+    const swing=side===step%2;
+    const from=Math.max(0,step-1),to=Math.min(crash.steps,step+1);
+    const smooth=phase*phase*(3-2*phase);
+    const t=(swing?from+(to-from)*smooth:step)/crash.steps;
+    return [facing*dx*(t-progress),floor(t)-1.3-(swing?4*Math.sin(Math.PI*phase):0)];
+  });
+  const hipY=Math.max(floor(progress)-12.5-.65*Math.sin(Math.PI*phase),
+    ...feet.map(([x,y])=>y-Math.sqrt(Math.max(0,14*14-x*x))));
+  g.save();g.translate(startX+dx*progress-cameraX,hipY);g.scale(facing,1);
+  g.lineJoin='round';g.lineCap='round';
+  for(const [side,[x,y]] of feet.entries()){
+    const boot=[x,y-hipY],length=Math.max(.01,Math.hypot(...boot));
+    const bend=Math.sqrt(Math.max(0,49-length*length/4));
+    const knee=[x/2+bend*boot[1]/length,boot[1]/2-bend*x/length];
+    redlineLine(g,[[0,0],knee,boot],side?'#293d48':'#63717a',3);
+    redlineLine(g,[boot,[x+2.7,boot[1]]],side?'#604d40':'#887563',2.6);
+  }
+  const swing=Math.cos(Math.PI*stepTime)*3;
+  redlineLine(g,[[1,-7],[1-swing,-3],[-swing,0]],'#93573e',2.6);
+  redlineLine(g,[[0,0],[1,-7]],rider.color,5.4);
+  redlineLine(g,[[1,-7],[1+swing,-3],[3+swing,-1]],rider.color,2.8);
+  redlineOval(g,3+swing,-1,1.4,1.2,'#35454a');
+  g.translate(1.5,-11);drawRedlineHelmet(g,rider.color);g.restore();
+}
 function drawRedlineCrashRider(g,rider,track,cameraX){
-  const time=rider.crash.time;
+  const crash=rider.crash,time=redlineRecoveryPoseTime(crash);
+  if(crash.time>=REDLINE_WALK_START&&crash.time<REDLINE_WALK_START+crash.walkDuration){
+    drawRedlineWalk(g,rider,track,cameraX);return;
+  }
   const end=redlineCrashPoses.findIndex(p=>p[0]>=time);
   const b=redlineCrashPoses[Math.max(0,end)],a=redlineCrashPoses[Math.max(0,end-1)];
   const t=b===a?0:(time-a[0])/(b[0]-a[0]);
   const blend=t*t*(3-2*t);
-  const [,offset,height,lean,thigh,shin,farThigh,farShin,arm,forearm]=a.map((v,i)=>v+(b[i]-v)*blend);
+  const [,poseOffset,height,poseLean,thigh,shin,farThigh,farShin,arm,forearm]=a.map((v,i)=>v+(b[i]-v)*blend);
+  const returnToBike=crash.time>=REDLINE_WALK_START+crash.walkDuration?1:0;
+  const travel=1-(1-Math.min(time/.72,1))**2;
+  const thrownX=crash.startX+crash.throwDistance*travel;
+  const worldX=thrownX+(rider.x+poseOffset-thrownX)*returnToBike;
+  const offset=worldX-rider.x;
+  const lane=crash.startLane+(rider.lane-crash.startLane)*returnToBike;
+  const lean=crash.forward?poseLean*(2*returnToBike-1):poseLean;
   const joint=([x,y],length,degrees)=>{
     const angle=degrees*Math.PI/180;
     return [x+Math.sin(angle)*length,y+Math.cos(angle)*length];
@@ -400,11 +487,10 @@ function drawRedlineCrashRider(g,rider,track,cameraX){
   const farKnee=joint(hip,7,farThigh),farBoot=joint(farKnee,7,farShin);
   let elbow=joint(shoulder,6,arm),hand=joint(elbow,6,forearm);
   const farElbow=joint(shoulder,6,arm-16),farHand=joint(farElbow,6,forearm-12);
-  const worldX=rider.x+offset;
-  const floor=dx=>redlineLaneY(rider.lane)-redlineGround(track,worldX+dx).height;
+  const floor=dx=>redlineLaneY(lane)-redlineGround(track,worldX+dx).height;
   const clearance=Math.min(...[boot,farBoot,knee,farKnee,hand,farHand,hip].map(([x,y])=>floor(x)-y-1.5),floor(head[0])-head[1]-4);
   const hipY=Math.min(floor(0)-height,clearance);
-  if(time>1.60){
+  if(returnToBike&&time>1.60){
     // Reach for the rising handlebar, bending the elbow while preserving both arm lengths.
     const grip=redlineLimit((time-1.60)/.28,0,1);
     const lay=redlineLimit((2.22-time)/.55,0,1);
@@ -428,10 +514,17 @@ function drawRedlineCrashRider(g,rider,track,cameraX){
   redlineLine(g,[shoulder,elbow,hand],rider.color,3);
   redlineOval(g,...hand,1.6,1.4,'#35454a');
   g.translate(...head);g.rotate(lean*Math.PI/180*.7);
-  redlineOval(g,0,0,4.3,4,'#fff0d0');
-  redlineShape(g,[[-3,-1],[0,-3.6],[4,-2.8],[6,-1.3],[2,-1.6]],rider.color);
-  redlineRect(g,1,-1.4,3.6,1.7,'#36545c');
+  drawRedlineHelmet(g,rider.color);
   g.restore();
+}
+function drawRedlineHelmet(g,color){
+  // The peak, goggle opening and projecting chin bar define the full-face profile.
+  redlineShape(g,[[-4,-1],[-3,-3.5],[0,-4.4],[3.2,-3.4],[4,-1.5],[3,.3],
+    [4.6,1],[4.1,2.9],[1,3.8],[-2.8,2.4],[-4,1]],'#f6e9cf');
+  redlineShape(g,[[-3.6,-1.8],[-1.5,-3.7],[1,-3.9],[3,-3],[6.6,-2.4],[5.7,-1.6],[2,-2]],color);
+  redlineShape(g,[[-3.8,-.6],[.3,-1],[1,-1.8],[4.1,-1.6],[3.5,.2],[.8,.7],[0,0],[-3.7,.6]],'#243945');
+  redlineLine(g,[[1.3,-1],[3.3,-1.2]],'#94d0d7',.7);
+  redlineShape(g,[[-1,1],[1,1.7],[4.4,1],[4,2.6],[1.7,3.4]],color);
 }
 function drawRedlineLaunchSmoke(g,exhaust,track,cameraX){
   const tailX=exhaust.x-cameraX-13;
@@ -456,6 +549,43 @@ function drawRedlineHeatSmoke(g,puffs,time,cameraX){
     g.globalAlpha=(1-age/.75)*(.48+.42*puff.heat);
     redlineOval(g,x,y,size*1.2,size,'#514e50');
     redlineOval(g,x-size*.48,y-size*.34,size*.83,size*.75,'#777478');
+  }
+  g.restore();
+}
+function drawRedlineExplosion(g,bike,track,cameraX,age){
+  const x=bike.x-cameraX,laneY=redlineLaneY(bike.lane),y=laneY-bike.z-7;
+  g.save();
+  const spread=12+47*(1-Math.exp(-age*5)),rise=age*28;
+  g.globalAlpha=Math.max(0,1-age/2);
+  for(let i=0;i<11;i++){
+    const angle=i*2.4,size=.55+(i*7%11)*.105;
+    const radius=(16+age*12)*size;
+    const drift=spread*(1.28-.28*size);
+    const dx=Math.cos(angle)*drift,dy=Math.sin(angle)*drift*.67-rise;
+    redlineOval(g,x+dx,y+dy,radius,radius*.91,i%2?'#625454':'#51494a');
+  }
+  const burn=Math.max(0,1-age/.85);
+  if(burn>0){
+    g.globalAlpha=1;
+    for(let i=0;i<11;i++){
+      const angle=i*2.4,radius=(13+16*Math.sin(Math.PI*burn))*burn;
+      const dx=Math.cos(angle)*spread*.79,dy=Math.sin(angle)*spread*.57-rise;
+      redlineOval(g,x+dx,y+dy,radius,radius*.92,'#ee602c');
+      redlineOval(g,x+dx*.86,y+dy+2,radius*.8,radius*.73,'#ffac41');
+    }
+    redlineOval(g,x,y-rise,32*burn,24*burn,'#ffe6a0');
+  }
+  g.globalAlpha=1;
+  for(let i=0;i<7;i++){
+    const vx=Math.sin(i*2.4+1)*84,vy=57+i%3*15;
+    const t=Math.min(age,.85),dx=vx*t;
+    const floor=laneY-redlineGround(track,bike.x+dx).height;
+    const debrisY=Math.min(floor-2,y-vy*age+105*age*age);
+    g.save();g.translate(x+dx,debrisY);g.rotate(t*(i+2));
+    if(i<2){
+      redlineOval(g,0,0,5,5,'#303033');redlineOval(g,0,0,2.7,2.7,'#82766a');
+    }else redlineRect(g,-3,-1.5,6,3,i%2?bike.color:'#524a46');
+    g.restore();
   }
   g.restore();
 }
@@ -488,44 +618,64 @@ function drawRedlineRider(g,rider,track,cameraX,time){
   g.save();g.translate(x,y-rider.z-6.4+compression*1.17);g.rotate(-chassisPitch);
   if(rider.wiped){
     // Foreshorten the bike as it falls onto its side and is lifted by the bars.
-    const lay=Math.min(1,rider.crash.time/.65)*redlineLimit((2.22-rider.crash.time)/.55,0,1);
-    g.translate(0,4*lay);g.transform(1,0,.28*lay,1-.57*lay,0,0);
+    const lay=Math.min(1,rider.crash.time/.65)*redlineLimit((2.22-redlineRecoveryPoseTime(rider.crash))/.55,0,1);
+    g.translate(0,4*lay);g.rotate(lay*Math.sign(rider.crash.sideways)*.31);g.transform(1,0,.28*lay,1-.57*lay,0,0);
   }
   g.scale(1.17,1.17);
   drawRedlineExhaustFlame(g,rider,time);
   for(const dx of [-11,11]){
     g.save();g.translate(0,-(dx<0?rider.rearShock:rider.frontShock).travel);
-    redlineOval(g,dx,0,5.6,5.6,'#282e31');
-    redlineOval(g,dx,0,3.4,3.4,'#635858');
-    for(let spoke=0;spoke<6;spoke++){
-      const angle=rider.x/5.6+spoke*Math.PI/3,c=Math.cos(angle),s=Math.sin(angle);
-      redlineLine(g,[[dx,0],[dx+3.5*c,3.5*s]],'#cfc6ad',.55);
-      redlineLine(g,[[dx+4.7*c,4.7*s],[dx+5.65*c,5.65*s]],'#514e4a',.85);
+    const spin=rider.x/5.6;
+    for(let lug=0;lug<12;lug++){
+      const angle=spin+lug*Math.PI/6;
+      g.save();g.translate(dx+5.35*Math.cos(angle),5.35*Math.sin(angle));g.rotate(angle);
+      redlineRect(g,-.65,-1,.95,1.8,'#282829');g.restore();
     }
-    redlineOval(g,dx,0,1.2,1.2,'#dfc0a5');g.restore();
+    redlineOval(g,dx,0,5.45,5.45,'#303133');
+    g.beginPath();g.arc(dx,0,3.7,0,Math.PI*2);g.strokeStyle='#c8bfab';g.lineWidth=.7;g.stroke();
+    for(let spoke=0;spoke<6;spoke++){
+      const angle=spin+spoke*Math.PI/3;
+      redlineLine(g,[[dx,0],[dx+3.6*Math.cos(angle),3.6*Math.sin(angle)]],'#978e81',.52);
+    }
+    redlineOval(g,dx,0,1.25,1.25,'#ddd1af');g.restore();
   }
-  redlineLine(g,[[-11,-rider.rearShock.travel],[-3,-7],[5,-7],[0,0],[-11,-rider.rearShock.travel]],'#ebc8a6',1.6);
-  redlineLine(g,[[11,-rider.frontShock.travel],[7,-8],[9,-12]],'#eee0ca',1.5);
-  redlineShape(g,[[-15,-7],[-6,-9],[1,-8],[7,-10],[14,-8],[15,-6],[7,-6],[3,-4],[-6,-5]],rider.color);
-  redlineShape(g,[[-3,-5],[4,-5],[2,0],[-2,1]],'#746a68');
-  for(let fin=0;fin<3;fin++)redlineLine(g,[[-2.3,-4.3+fin],[2.3,-4.6+fin]],'#c6b4a0',.5);
-  redlineLine(g,[[-12,-7.1],[-4,-7.5],[.5,-7.3]],'#35424a',1.65);
-  redlineLine(g,[[2,-3.4],[5,-1.5],[-6,-1.3],[-11,-4.3]],'#988473',1.2);
-  redlineShape(g,[[4,-8.3],[8.4,-8.8],[7,-5.5],[3.2,-5.3]],'#f9edcf');
+  const rearAxle=[-11,-rider.rearShock.travel],frontAxle=[11,-rider.frontShock.travel];
+  redlineLine(g,[rearAxle,[0,-2.2]],'#aca795',1.8);
+  redlineLine(g,[[-8,-7.7],[0,-2.2],[4,-1.5],[7,-9],[-2,-7.5]],'#e3d6b6',1.45);
+  redlineLine(g,[frontAxle,[6.6,-10.6]],'#c6c7bd',1.35);
+  redlineLine(g,[[9,-4.4],[6.4,-11]],'#cc984a',1.9);
+  redlineLine(g,[[6.5,-10.5],[7.2,-13],[9.4,-13]],'#363c40',1.1);
+  // Leave daylight above each tire and between the separate front and rear plastics.
+  redlineShape(g,[[-17,-11.6],[-12,-11],[-6,-9.7],[-2,-8.4],[-5,-6.7],[-11,-9.1]],rider.color);
+  redlineShape(g,[[7,-9.8],[12,-10.6],[16,-10.1],[17,-8.8],[11,-9],[7.2,-8]],rider.color);
+  redlineShape(g,[[-3,-6.7],[1,-7.3],[3.6,-5],[2.6,-1.7],[-.6,-1.1],[-3.4,-3.2]],'#635e57');
+  redlineLine(g,[[-1.9,-5.7],[1.4,-6]],'#c7bdac',.8);
+  redlineLine(g,[[2.4,-5],[4.7,-3.9],[4,-2.6],[-3,-2.5],[-9,-4.6]],'#9f8c73',1);
+  redlineLine(g,[[-6.5,-4.8],[-11.6,-5.5]],'#555c5e',1.9);
+  redlineShape(g,[[-8,-9.2],[-2,-8.8],[1,-10.3],[6,-10.8],[7.1,-8.7],[4.2,-5.2],
+    [1,-5.6],[2,-8],[-3,-6.1],[-7,-7]],rider.color);
+  redlineShape(g,[[-8.4,-10.9],[-6.6,-10.9],[-2.2,-9.2],[.4,-9.9],[-.6,-8.2],[-3.4,-7.9],[-8.5,-9.9]],'#2c3438');
+  redlineShape(g,[[-8.4,-8.5],[-4.1,-7.9],[-5.8,-5.6],[-9.7,-7]],'#eee4c9');
+  redlineShape(g,[[6.1,-12],[8,-11.8],[8.6,-9.5],[7.3,-9.2]],'#fff0d4');
   if(rider.wiped){
     g.restore();drawRedlineCrashRider(g,rider,track,cameraX);return;
   }
-  const crouch=rider.airborne?1.5:Math.min(1,rider.speed/170)*.6*(1+Math.sin(rider.x*.15));
-  g.translate(0,crouch);
-  redlineLine(g,[[-1,-10],[-5,-17],[0,-20],[4,-15],[8,-12]],rider.color,3.8);
-  redlineLine(g,[[-1,-11],[3,-7],[0,-2]],'#293d48',3);
-  redlineShape(g,[[-6,-17],[-1,-20],[2,-18],[0,-14],[-4,-12]],rider.color);
-  redlineLine(g,[[-5,-16.5],[-2,-18.4]],'#f8d7a7',1);
-  redlineLine(g,[[3,-6.6],[.6,-2],[3,-1.7]],'#514b49',2);
-  redlineOval(g,1,-21,4,3.7,'#fff0d0');
-  redlineShape(g,[[-2.5,-22],[.2,-24.3],[3.4,-23.7],[6.7,-22.4],[2,-22.2]],rider.color);
-  redlineShape(g,[[3,-23],[6,-22],[6,-20],[3,-20]],'#36545c');
-  if(rider===redlineRace.riders[0])redlineShape(g,[[-3,-31],[3,-31],[0,-27]],'#fff1bd');
+  const lift=rider.airborne?2.1:Math.min(1,rider.speed/170)*(.8+.45*Math.sin(rider.x*.12));
+  const hip=[-3,-10.7-lift],shoulder=[.5,-17.8-lift],knee=[2.4,-7.1-lift*.4];
+  g.lineJoin='round';g.lineCap='round';
+  redlineLine(g,[hip,[-.5,-6.4],[-2.7,-2.1]],'#3c4449',2.4);
+  redlineShape(g,[[hip[0]-1.3,hip[1]],[-4.6,-14.3-lift],[-1.6,-18.7-lift],
+    [1.7,-18.4-lift],[2,-16.5-lift],[-1.5,-12.4-lift],[-1.6,hip[1]+.5]],rider.color);
+  redlineLine(g,[[-3.7,-15.5-lift],[-1.2,-17.7-lift]],'#f4dfb5',1.2);
+  redlineLine(g,[hip,knee,[-.8,-2.4]],'#303e49',3.1);
+  redlineLine(g,[[1.4,-6.1],[-.8,-2.2],[1.8,-2]],'#e3ccb0',2.1);
+  redlineLine(g,[[-1.4,-1.4],[2.5,-1.4]],'#403e3b',.9);
+  const elbow=[3.1,-15.7-lift],hand=[8.8,-13];
+  redlineLine(g,[shoulder,elbow],rider.color,3);
+  redlineLine(g,[elbow,hand],'#c8ae92',1.9);
+  redlineOval(g,...hand,1.45,1,'#35424a');
+  g.save();g.translate(1.3,-21.5-lift);drawRedlineHelmet(g,rider.color);g.restore();
+  if(rider===redlineRace.riders[0])redlineShape(g,[[-3,-32-lift],[3,-32-lift],[0,-28-lift]],'#fff1bd');
   g.restore();
 }
 function drawRedlineTrack(g,race,cameraX,scale){
@@ -586,7 +736,7 @@ function drawRedlineRace(){
   const height=Math.round(width*350/720);
   if(surface.width!==width||surface.height!==height){surface.width=width;surface.height=height;}
   g.setTransform(width/720,0,0,height/350,0,0);
-  const playerBike=race.riders[0],cameraX=Math.max(0,playerBike.x-196);
+  const playerBike=race.riders[0],cameraX=Math.max(0,Math.min(playerBike.x-196,race.track.finish-215));
   drawRedlineBackdrop(g,cameraX);
   // Stakes and short pennants mark jump approaches at the far edge of the course.
   for(let i=1;i<race.track.ground.length;i++){
@@ -599,20 +749,41 @@ function drawRedlineRace(){
   }
   drawRedlineTrack(g,race,cameraX,width/720);
   for(const rider of race.riders)drawRedlineTread(g,rider,cameraX);
+  g.save();g.translate(-cameraX,0);g.lineCap='round';g.lineJoin='round';
+  for(const skid of playerBike.skids){
+    if(skid.length<2||skid.at(-1)[0]<cameraX-6||skid[0][0]>cameraX+726)continue;
+    redlineLine(g,skid,'#814e398f',5.5);
+    redlineLine(g,skid,'#633e32b3',2.6);
+  }
+  g.restore();
   for(const rider of [...race.riders].sort((a,b)=>a.lane-b.lane)){
+    if(rider===playerBike&&race.blastAge!==null){
+      drawRedlineExplosion(g,rider,race.track,cameraX,race.blastAge);continue;
+    }
     drawRedlineDirt(g,rider,cameraX,race.time);
     if(rider===playerBike)drawRedlineHeatSmoke(g,race.heatSmoke,race.time,cameraX);
     drawRedlineRider(g,rider,race.track,cameraX,race.time);
   }
 
   const place=race.place??(1+race.riders.slice(1).filter(rider=>rider.x>playerBike.x).length);
-  const status=race.result||(race.countdown>0?'Starting in '+Math.ceil(race.countdown):
-    playerBike.wiped?(playerBike.crash.remount?'Getting back on…':'Wipeout · E to remount'):playerBike.pumpTime>0?'Downslope momentum!':playerBike.overheated?'Engine cooling…':
+  const status=race.result||(race.countdown>0?'':
+    playerBike.wiped?(playerBike.crash.remount?'Returning to bike…':'Wipeout · E to remount'):playerBike.pumpTime>0?'Downslope momentum!':playerBike.overheated?'Engine cooling…':
     Math.min(100,Math.max(0,Math.round((playerBike.x-REDLINE_START_X)/(race.track.finish-REDLINE_START_X)*100)))+'% complete');
-  for(const [id,value] of [['redlineSpeed',Math.round(playerBike.speed/REDLINE_TOP_SPEED*100)+'%'],
-    ['redlinePlace',place+' / 4'],['redlineStatus',status]]){
+  const heat=Math.round(playerBike.heat*100),speed=Math.round(playerBike.speed/REDLINE_TOP_SPEED*100);
+  for(const [id,value] of [['redlineSpeed',speed+'%'],['redlineHeatValue',heat+'%'],
+    ['redlineHeatLabel','Lap '+race.lap+' · Overheats '+race.overheats+'/3'],
+    ['redlinePlace',race.blastAge!==null?'DNF':place+' / 4'],['redlineStatus',status]]){
     const node=$('#'+id);
     if(node.textContent!==value)node.textContent=value;
   }
-  $('#redlineHeat').value=playerBike.heat;
+  $('#redlineOverheats').setAttribute('aria-valuenow',String(race.overheats));
+  $('#redlineHeat').setAttribute('aria-valuenow',String(heat));
+  $('#redlineHeat > div').style.width=heat+'%';
+  $('#redlineSpeedGauge').setAttribute('aria-valuenow',String(speed));
+  $('#redlineSpeedGauge > div').style.width=(speed/145*100)+'%';
+  const countdown=$('#redlineCountdown'),number=Math.ceil(race.countdown);
+  const cue=number>0?String(number):race.time<.65?'GO!':'';
+  if(countdown.textContent!==cue)countdown.textContent=cue;
+  const elapsed=number>0?number-race.countdown:race.time/.65;
+  countdown.style.opacity=String(redlineLimit((1-elapsed)/.62,0,1));
 }

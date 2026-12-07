@@ -48,7 +48,7 @@ $('#profileAvatar').innerHTML=characterAvatar(profile.character);
 function applyAdminOverride(){
 const password=$('#adminPassword').value;$('#adminPassword').value='';
 const feedback=$('#adminFeedback');
-if(password!=='12346'){feedback.className='feedback error';feedback.textContent='Incorrect password.';return;}
+if(password!=='admin'){feedback.className='feedback error';feedback.textContent='Incorrect password.';return;}
 if(adminMode)return;
 const restartBoat=boating&&activeVessel!=='ferry'&&!vesselHasPower()&&!fishingActive&&!boatAnchorBusy();
 const profile=currentProfile();
@@ -2266,7 +2266,7 @@ drawWatersportsRider(ride,handle);
 $('#buyWakeboardDock').onclick=buyWakeboard;$('#buyWaterskisDock').onclick=buyWaterskis;$('#mapWaterskisStart').onclick=()=>startWakeboarding('waterskis');$('#mapWatersportsCall').onclick=callWatersportsBoat;$('#mapWakeboardStart').onclick=()=>startWakeboarding('wakeboard');$('#mapWakeboardStop').onclick=finishWakeboarding;
 const PET_DRAGON_HOME={x:268,y:174},FLYING_DRAGON_SPEED=.30,SWIMMING_DRAGON_SPEED=.11;
 let petDragonPosition={...PET_DRAGON_HOME},dragonFlight=null,petDragonPhase=0,petDragonFire=null,petDragonWet=null,playerHairEffect=null,nextPetDragonFire=2000+Math.random()*3000;
-function resetPetDragon(){for(const net of volleyballNets)net.burnAge=null;for(const vessel of new Set([...boatExplosions.keys(),...boatRepairs.keys()]))restoreRebuiltBoat(vessel);boatRepairs.clear();boatExplosions.clear();for(const t of [...burnableTrees.values(),...burnableUmbrellas.values(),...burnableLifeguardChairs.values()]){t.burnAge=null;t.regrowAge=0;}resetBeachLifeguards();for(const [i,r] of sunbatherReactions)if(r.kind==='fire')sunbatherReactions.delete(i);dragonFlight=null;petDragonPosition={...PET_DRAGON_HOME};petDragonPhase=0;petDragonFire=null;petDragonWet=null;playerHairEffect=null;nextPetDragonFire=2000+Math.random()*3000;}
+function resetPetDragon(){for(const net of volleyballNets)net.burnAge=null;for(const vessel of new Set([...boatExplosions.keys(),...boatRepairs.keys()]))restoreRebuiltBoat(vessel);boatRepairs.clear();boatExplosions.clear();for(const t of [...burnableTrees.values(),...burnableUmbrellas.values(),...burnableLifeguardChairs.values()]){t.burnAge=null;t.regrowAge=0;}resetBeachLifeguards();for(const [i,r] of sunbatherReactions)if(r.kind==='flee')sunbatherReactions.delete(i);dragonFlight=null;petDragonPosition={...PET_DRAGON_HOME};petDragonPhase=0;petDragonFire=null;petDragonWet=null;playerHairEffect=null;nextPetDragonFire=2000+Math.random()*3000;}
 function advancePetDragonWet(dt){
 if(!petDragonWet||dt<=0||document.querySelector('dialog[open]'))return;
 petDragonWet.elapsed+=dt;if(petDragonWet.elapsed>=2800)petDragonWet=null;
@@ -2557,13 +2557,13 @@ const settle=['takeoff','landing','splashdown'].includes(stage)?Math.min(1,drago
 return {water,air,overhead:dragonFlight?Math.sin(dragonFlight.heading)**2:0,breath:Math.sin(phase*.32)*.35,
 span:water?7+beat*.7:air?6+(4+(beat+1)*7)*settle:6+Math.sin(phase*.32)*.35,
 sweep:air?recovery*4:water?Math.sin(phase*.7):0,
-tail:Math.sin(phase*(water?.9:.55))* (water?5:air?3.5:2),
-tip:Math.sin(phase*(water?.9:.55)-.9)*(water?7:4),
+tailPhase:phase*(water?.9:.32),
+flightBeat:air?settle:0,
 tuck:air?settle:0,blink:phase%27>26.2,
 bob:air?Math.sin(phase-.5)*.6:water?Math.sin(phase*.7)*.4:0};
 }
 function drawPetDragonBody(pose,inWater,shadow=false){
-const {span,sweep,tail,tip,breath,tuck,blink,overhead}=pose;
+const {span,sweep,tailPhase,flightBeat,breath,tuck,blink,overhead}=pose;
 const viewY=(side,top)=>side+(top-side)*overhead;
 // Curves use consistent winding so the single filled shadow has no overlap seams.
 const shape=(color,trace)=>{if(!shadow){ctx.beginPath();ctx.fillStyle=color;}trace();ctx.closePath();if(!shadow)ctx.fill();};
@@ -2589,9 +2589,23 @@ line([[-7,side*3],wrist,[tipX,tipY]],'#b69bc9',1.2);
 for(const finger of [[-8+sweep,side*(span+6)],[2+sweep*.4,side*(span+1)],[8,side*7]])line([wrist,finger],'#8d6b63',.65);
 oval(wrist[0],wrist[1],1.4,1.2,'#a58abc');
 }
-shape('#796094',()=>{ctx.moveTo(-10,6);ctx.bezierCurveTo(-22,tail+5,-30,tip+4,-36,tip);ctx.bezierCurveTo(-26,tail-3,-23,-2,-10,-3);});
-line([[-16,1],[-25,tail+1],[-33,tip+1]],'#b292bc',1);
-poly([[-32,tip],[-37,tip-2],[-40,tip+2],[-35,tip+3]],'#d9bd7d');
+// Carry the body's violet back and gold crest into a taper anchored under the hips.
+const upper=[],lower=[],ridge=[];
+for(let i=0;i<=12;i++){
+const t=i/12,x=-11-32*t;
+const sway=Math.sin(tailPhase-2.4*t)*(inWater?6:2.5);
+const follow=Math.sin(petDragonPhase-2.4*t)*5*flightBeat;
+const y=t*t*(sway+follow)-Math.sin(Math.PI*t)*viewY(2,0);
+const radius=4.9*(1-t)**1.18;
+upper.push([x,y-radius]);lower.push([x,y+radius]);
+ridge.push([x,y-radius*viewY(.55,0)]);
+}
+poly(lower.concat(upper.slice().reverse()),'#75568f');
+if(!shadow)poly(upper.concat(ridge.slice().reverse()),'#ac8bc0');
+for(const i of [3,6,9]){
+const [x,y]=ridge[i],size=3.5*(1-i/14),slope=ridge[i+1][1]-y;
+poly([[x+1,y],[x-1.6*size,y+slope-viewY(size*1.5,.7)],[x-size,y+slope+.7]],'#dbc083');
+}
 // Bent haunches, ankles and small ivory claws replace rectangular feet.
 for(const side of [-1,1])for(const x of [-10,7]){
 const paddle=inWater?Math.sin(petDragonPhase+side+(x<0?1.5:0))*3:0;
@@ -4764,7 +4778,7 @@ return true;
 });
 if(hit){t.burnAge=0;
 if(net){volleySprayReactions.delete(t.index);if(volleyball?.index===t.index)leaveVolleyball();}
-if(t.kind==='umbrella')sunbatherReactions.set(t.sunbather,{kind:'fire',elapsed:0});if(t.kind==='lifeguardChair')igniteLifeguardChair(t);}
+if(t.kind==='umbrella')sunbatherReactions.set(t.sunbather,{kind:'flee',elapsed:0});if(t.kind==='lifeguardChair')igniteLifeguardChair(t);}
 }
 }
 function drawBurningTree(x,y){return drawBurningScenery(burnableTrees.get(`${x},${y}`));}
@@ -6330,7 +6344,7 @@ function fixedWalkingObstacleAt(x,y){
 if(Math.abs(x-SURF_SHACK.x)<36&&y>SURF_SHACK.y-31&&y<SURF_SHACK.y+7)return true;
 for(const p of beachSunbathers()){
 const reaction=sunbatherReactions.get(p.i);if(!reaction)continue;
-const pose=reaction.kind==='fire'?fleeingSunbatherPose(p,reaction.elapsed):{x:p.x,y:p.y+2};
+const pose=reaction.kind==='flee'?fleeingSunbatherPose(p,reaction.elapsed):{x:p.x,y:p.y+2};
 if(!pose.swimming&&Math.abs(x-pose.x)<10&&Math.abs(y-pose.y)<7)return true;
 }
 for(const t of burnableTrees.values()){
@@ -6634,7 +6648,7 @@ return Array.from({length:22},(_,i)=>({i,x:90+i*145,y:1750+i%2*20}))
 }
 function advanceSunbathers(dt){
 if(dt<=0||document.querySelector('dialog[open]'))return;
-for(const [i,reaction] of sunbatherReactions){reaction.elapsed+=dt;if(reaction.kind!=='fire'&&reaction.elapsed>=7200)sunbatherReactions.delete(i);}
+for(const [i,reaction] of sunbatherReactions){reaction.elapsed+=dt;if(reaction.kind!=='flee'&&reaction.elapsed>=7200)sunbatherReactions.delete(i);}
 }
 function spraySunbathers(spray){
 const people=beachSunbathers();
@@ -6697,7 +6711,7 @@ drawSunbatherHead(0,-13,i,skin);
 ctx.restore();
 return;
 }
-if(reaction.kind==='fire'){drawFleeingSunbather(p,skin,shirt,reaction.elapsed);return;}
+if(reaction.kind==='flee'){drawFleeingSunbather(p,skin,shirt,reaction.elapsed);return;}
 const age=reaction.elapsed,rise=age<650?age/650:age>6500?(7200-age)/700:1;
 const drying=age>=650&&age<5700,wipe=drying?Math.sin((age-650)/140):0;
 ellipse(x,y+3+4*(1-rise),6,2,'#a48e6344');
@@ -6711,7 +6725,7 @@ rect(-5,towelY-2,10,6,'#f5ebcf');rect(-5,towelY+2,10,1,'#85adb8');
 ctx.restore();
 if(age<1400)for(const side of [-1,1])ellipse(x+side*(5+age/180),y-10+age/180,1,1.8,'#dff8f3');
 }
-// Fire reactions finish in the sea and remain there until the beach resets.
+// Fleeing sunbathers finish in the sea and remain there until the beach resets.
 function fleeingSunbatherPose(p,elapsed){
 const targetY=beachShoreY(p.x)-22,distance=Math.max(0,p.y-targetY);
 const travel=Math.min(distance,Math.max(0,elapsed-1400)*.095);
@@ -6763,7 +6777,16 @@ Object.assign(guard,from);guard.rebuild={elapsed:0,from};guard.phase='jumping';g
 }
 function advanceLifeguardRebuild(guard,i,dt){
 const r=guard.rebuild,station=BEACH_LIFEGUARDS[i],site={x:station.x+48,y:station.y+4};
+const previousElapsed=r.elapsed;
 r.elapsed+=dt;
+if(previousElapsed<LIFEGUARD_JUMP_DURATION&&r.elapsed>=LIFEGUARD_JUMP_DURATION){
+for(const p of beachSunbathers()){
+// Compare the castle base with the reclining sunbather's visible bounds.
+if(Math.abs(p.x-site.x)<29&&site.y>=p.y-17&&site.y<=p.y+11&&sunbatherReactions.get(p.i)?.kind!=='flee'){
+sunbatherReactions.set(p.i,{kind:'flee',elapsed:0});
+}
+}
+}
 if(r.elapsed<LIFEGUARD_JUMP_DURATION){
 const t=r.elapsed/LIFEGUARD_JUMP_DURATION;
 guard.x=r.from.x+(site.x+24-r.from.x)*t;guard.y=r.from.y+(site.y-r.from.y)*t-Math.sin(t*Math.PI)*24;

@@ -174,12 +174,24 @@
 <section id="redlineScreen" hidden aria-label="Redline Ridge motocross race">
 <div class="baja-frame redline-frame surf-overlay">
 <header class="surf-scoreboard baja-scoreboard" aria-label="Motocross instruments">
-<div class="surf-speed-panel"><span class="surf-hud-label">Speed</span><strong id="redlineSpeed" class="redline-stat">0%</strong></div>
+<button id="redlineLeave" aria-label="Exit race (Esc)" aria-keyshortcuts="Escape">Exit <small>Esc</small></button>
 <div class="surf-trick-panel"><h2 id="redlineTitle">Redline Ridge</h2><strong id="redlineStatus" role="status"></strong></div>
 <div class="surf-points-panel"><span class="surf-hud-label">Place</span><strong id="redlinePlace" class="redline-stat">1 / 4</strong></div>
 </header>
+<div class="redline-view">
 <canvas id="redlineCanvas" width="720" height="350" aria-label="Side-view motocross race. You ride the orange bike with a white marker."></canvas>
-<div class="redline-heat"><label for="redlineHeat">Engine heat</label><meter id="redlineHeat" min="0" max="1" low=".45" high=".78" optimum="0" value="0"></meter><button id="redlineLeave" aria-label="Exit race (Esc)" aria-keyshortcuts="Escape">Exit <small>Esc</small></button></div>
+<div class="redline-instruments boat-instruments">
+<div class="boat-instrument"><div><div class="power-heading"><strong>SPEED</strong><span id="redlineSpeed">0%</span></div>
+<div id="redlineSpeedGauge" class="power-gauge discovery-gauge" role="meter" aria-label="Bike speed as a percentage of top speed" aria-valuemin="0" aria-valuemax="145" aria-valuenow="0"><div></div></div></div></div>
+<div class="boat-instrument"><div><div class="power-heading"><strong>BOOST HEAT</strong><span id="redlineHeatValue">0%</span></div>
+<div class="redline-boost-gauge">
+<div id="redlineHeat" class="power-gauge trim-gauge" role="meter" aria-label="Boost heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+<div id="redlineOverheats" role="meter" aria-label="Overheats this lap" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span></span><span></span><span></span></div>
+</div></div></div>
+</div>
+<span id="redlineHeatLabel">Lap 1 · Overheats 0/3</span>
+<div id="redlineCountdown" role="status"></div>
+</div>
 <footer class="surf-touch-controls baja-controls redline-controls" aria-label="Dirt bike controls">
 <div><button data-dir="up" aria-label="Move up one lane" aria-keyshortcuts="ArrowUp W">Lane up<small>↑ / W</small></button><button data-dir="down" aria-label="Move down one lane" aria-keyshortcuts="ArrowDown S">Lane down<small>↓ / S</small></button></div>
 <button data-dir="redlineBoost" aria-keyshortcuts="Space">Boost<small>Space</small></button>

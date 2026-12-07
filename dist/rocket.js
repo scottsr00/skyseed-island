@@ -637,7 +637,7 @@ function loadPatrolWave(p){
   p.stage=(p.wave-1)%4;
   p.sector=Math.floor((p.wave-1)/4)+1;
   p.speed=Math.min(2,1+(p.sector-1)*.16);
-  p.time=0;p.diveIn=3;p.boltIn=4;p.beam=null;p.beamIn=3;p.held=0;
+  p.time=0;p.diveIn=3;p.boltIn=4;p.beam=null;p.beamIn=3;p.fireballNext=true;p.held=0;
   p.shots=[];p.bolts=[];p.enemies=[];
   const count=[8,12,10,3][p.stage];
   for(let i=0;i<count;i++){
@@ -745,15 +745,26 @@ function advancePatrol(p,dt){
     p.boltIn=(ageLevel==='9-10'?2.1:1.45)/p.speed;
   }
   p.beamIn-=dt;
-  if(p.beamIn<=0&&formation.some(e=>e.boss)){p.beam={x:p.x,time:0};p.beamIn=4/p.speed;}
+  const flagship=formation.find(e=>e.boss);
+  if(p.beamIn<=0&&flagship){
+    if(p.fireballNext){
+      const y=flagship.y+14,heading=Math.atan2(PATROL_FLIGHT_Y-y,p.x-flagship.x);
+      p.bolts.push({x:flagship.x,y,fireball:true,vx:Math.cos(heading)*100,vy:Math.sin(heading)*100});
+    }else p.beam={x:p.x,time:0};
+    p.fireballNext=!p.fireballNext;
+    p.beamIn=4/p.speed;
+  }
   if(p.beam){
     p.beam.time+=dt;
     if(p.beam.time>=1&&p.immune<=0&&Math.abs(p.x-p.beam.x)<13){p.held=.4;patrolHit(p);}
     if(p.beam.time>=1.5)p.beam=null;
   }
   for(const bolt of p.bolts){
-    bolt.y+=dt*86*p.speed;
-    if(Math.abs(bolt.x-p.x)<9&&Math.abs(bolt.y-PATROL_FLIGHT_Y)<12){bolt.y=320;patrolHit(p);}
+    bolt.x+=dt*(bolt.vx??0)*p.speed;
+    bolt.y+=dt*(bolt.vy??86)*p.speed;
+    const hit=bolt.fireball?Math.hypot(bolt.x-p.x,bolt.y-PATROL_FLIGHT_Y)<19:
+      Math.abs(bolt.x-p.x)<9&&Math.abs(bolt.y-PATROL_FLIGHT_Y)<12;
+    if(hit){bolt.y=320;patrolHit(p);}
   }
   p.bolts=p.bolts.filter(b=>b.y<300);
   for(const e of p.enemies){
@@ -881,7 +892,16 @@ function drawPatrol(p,departureTime=null){
       }
       ctx.restore();
     }
-    for(const b of p.bolts){ellipse(b.x,b.y,2,4,'#ff987e');}
+    for(const b of p.bolts){
+      if(!b.fireball){ellipse(b.x,b.y,2,4,'#ff987e');continue;}
+      const speed=Math.hypot(b.vx,b.vy),dx=b.vx/speed,dy=b.vy/speed;
+      const flicker=Math.sin(clock*35)*2;
+      ellipse(b.x-dx*17,b.y-dy*17,9+flicker,9+flicker,'#fb582e55');
+      ellipse(b.x-dx*8,b.y-dy*8,11,11,'#fb582ea0');
+      ellipse(b.x,b.y,12,12,'#fa6539');
+      ellipse(b.x+dx*2,b.y+dy*2,9,9,'#ffb544');
+      ellipse(b.x+dx*4,b.y+dy*4,5,5,'#fff0a5');
+    }
     for(const s of p.shots){rect(s.x-2,s.y,4,8,'#72e9f666');rect(s.x-.75,s.y,1.5,7,'#d3fff2');}
     for(const burst of p.bursts)drawPatrolBurst(burst,aspect);
     ctx.restore();
