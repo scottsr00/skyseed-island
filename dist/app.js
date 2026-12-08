@@ -1241,7 +1241,9 @@ const turn=flip?(flip.to-flip.from)*spread-Math.sign(flip.to-flip.from)*Math.PI*
 const angle=flip?flip.from*spread+turn*swing:tack*spread;
 const flutter=Math.sin(clock*.009)*(.3+(flip?1.2:0));
 return {tack,progress,side,angle,flutter,frontHand:m?.frontHand??0,
-backHand:flip?.backHand??1,handSwap:flip?smooth((progress-.8)/.2):0,release:flip?smooth(progress/.16)*(1-smooth((progress-.8)/.2)):0,
+backHand:flip?.backHand??1-(m?.frontHand??0),
+letGo:smooth(progress/.16),catchFront:smooth((progress-.28)/.28),
+moveAft:smooth((progress-.60)/.34),release:flip?smooth(progress/.16)*(1-smooth((progress-.8)/.2)):0,
 phase:!flip?'sailing':progress<.16?'release':progress<.8?'swing':'regrip'};
 }
 function windsurferOnBeamReach(heading){return Math.abs(Math.cos(heading)*SAILING_WIND.x+Math.sin(heading)*SAILING_WIND.y)<=.2;}
@@ -1297,9 +1299,9 @@ if(touchdown>t)return;
 a.height=0;
 if(a.flipElapsed!==null&&a.flipElapsed<a.flipDuration-1e-6){crashWindsurfer(m,'unfinished-roll');return;}
 if(!windsurferClear(player.x,player.y,m.heading)){crashWindsurfer(m);return;}
-const impact=Math.min(1,Math.abs(a.velocity)/140);
-const peakHeight=a.peakHeight,strength=Math.min(1.4,.25+Math.sqrt(peakHeight/55)*.6+impact*.45),pitch=windsurferBoardPose(m,m.clock).pitch;
-m.landing={x:player.x,y:player.y,age:0,impact,peakHeight,strength,pitch,duration:200+strength*140,next:0};m.air=null;m.velocity*=.9;
+const impact=Math.min(1.3,Math.abs(a.velocity)/140);
+const peakHeight=a.peakHeight,strength=Math.min(1.6,.1+Math.sqrt(peakHeight/55)*.65+impact*.55),touchdownPose=windsurferBoardPose(m,m.clock);
+m.landing={x:player.x,y:player.y,age:0,impact,peakHeight,strength,pitch:touchdownPose.pitch,aftLean:touchdownPose.aftLean,duration:200+strength*140,next:0};m.air=null;m.velocity*=.9;
 advanceWindsurferLanding(m,0);
 for(const side of [-1,1])m.bowWake.push({x:player.x-Math.cos(m.heading)*14,y:player.y-Math.sin(m.heading)*14,
 heading:m.heading,side,age:0,scale:.42,wakeSize:1.3+impact,speed:1,velocity:m.velocity,breakBefore:true});
@@ -1313,8 +1315,9 @@ l.age+=dt;
 while(l.next<5&&l.next/4<=l.age/l.duration){
 const section=l.next++,along=-18+39*section/4,pitch=windsurferBoardPose(m,m.clock).pitch;
 const x=player.x+Math.cos(m.heading)*along*Math.cos(pitch),y=player.y+Math.sin(m.heading)*along*Math.cos(pitch);
-if(sharkWater(x,y))emitBoatWaveSpray(x,y,m.heading,(45+110*l.strength)*(1-section*.1),true,section,
-{...windsurferSprayEffect(m),scale:.35+.28*l.strength,perSection:Math.round(4+5*l.strength)});
+const force=l.strength*(1-section*.15);
+if(sharkWater(x,y))emitBoatWaveSpray(x,y,m.heading,30+125*force,true,section,
+{...windsurferSprayEffect(m),scale:.3+.4*force,perSection:Math.round(3+10*force)});
 }
 if(l.age>650)m.landing=null;
 }
@@ -1550,13 +1553,15 @@ function windsurferBoardPose(m,clock=0){
 const water=windsurferWaterPose(m?.velocity??70,clock),air=m?.air;
 if(air&&Number.isFinite(air.elapsed)){
 const peak=Math.max(air.peakHeight||0,air.height+Math.max(0,air.velocity||0)**2/360);
-const tailPitch=.14+.14*Math.min(1,Math.sqrt(peak/55));
+const jumpSize=Math.min(1,Math.sqrt(peak/55));
+const tailPitch=.29+.16*jumpSize;
 const rise=Math.max(0,air.velocity||0)/Math.max(1,air.launchVelocity||Math.sqrt(360*peak));
 const kick=Math.min(1,air.elapsed/120),ease=kick*kick*(3-2*kick);
 water.pitch=(air.launchPitch??water.pitch)+(tailPitch+.09*Math.min(1,rise)-(air.launchPitch??water.pitch))*ease;
-water.lift=0;
+water.aftLean=ease*(.75+.25*jumpSize);water.lift=0;
 }else if(m?.landing){
 const l=m.landing,t=Math.min(1,l.age/l.duration);
+water.aftLean=(l.aftLean||0)*(1-t)*(1-t);
 water.pitch+=(l.pitch-water.pitch)*(1-t)*(1-t);water.lift*=t*t*(3-2*t);
 }
 return water;
@@ -1684,27 +1689,41 @@ const speed=Math.min(1,(m?.velocity??70)/(WINDSURFER_MAX_SPEED*(1+WINDSURFER_TRI
 const load=speed*windsurfDrive(heading)*(1-release*.8);
 const flex=Math.sin(clock*.006)*.25*speed;
 const stance=windsurferFootPose(rig,m),{across,feet3}=stance;
-const rearLoad=speed*(1-release*.85);
-const hipHeight=10.1-load*.9-flex-release*.25-stance.crouch-speed*1.4;
+const aftLean=rig.water.aftLean||0,rearLoad=speed*(1-release*.85);
+const hipHeight=10.1-load*.9-flex-release*.25-stance.crouch-speed*1.4-aftLean*1.6;
 // Settle onto the tail foot under sail pressure, and return toward center to step.
-const carve=(m?.steering||0)*speed*.7,hip3=rig.world(-5+stance.weight-rearLoad*3,across+carve,hipHeight);
+const carve=(m?.steering||0)*speed*.7,hip3=rig.world(-5+stance.weight-rearLoad*3-aftLean*1.4,across+carve,hipHeight);
 hip3[0]-=wind.x*(.4+load*.8);hip3[1]-=wind.y*(.4+load*.8);
 // With sail pressure the rider sits out upwind; during a flip they stand taller
 // and bring the rig close. Feet stay planted and knees absorb the weight transfer.
-const lean=.8+load*2,shoulder3=[hip3[0]-wind.x*lean,hip3[1]-wind.y*lean,hip3[2]+9.1];
 const forward=[Math.cos(heading),Math.sin(heading),0];
+const lean=.8+load*2,shoulder3=[hip3[0]-wind.x*lean-forward[0]*4*aftLean,hip3[1]-wind.y*lean-forward[1]*4*aftLean,hip3[2]+9.1-aftLean];
 const shoulderAxis=[forward[1],-forward[0],0];
 const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
-const grips=[rig.grip3(.04),rig.grip3(.32)],targets=[];
+const targets=[];
 for(let hand=0;hand<2;hand++){
-const front=hand===sail.frontHand,target=lerp(grips[front?0:1],grips[front?1:0],sail.handSwap);
+const wasFront=hand===sail.frontHand;
+let target=rig.grip3(wasFront?.04:.32),gripping=true,front=wasFront;
+if(m?.flip){
+const {from,to}=m.flip;
+front=sail.catchFront===1?hand===sail.backHand:wasFront;
+if(wasFront){
+// Guide the sail by the mast until the other hand has secured the opposite rail.
+const guide=lerp(rig.rail3(.04,from),rig.boomStart3,sail.letGo);
+target=lerp(guide,rig.rail3(.32,to),sail.moveAft);
+// Lift the open hand away from the boom on its way to the new aft grip.
+target[2]+=2*Math.sin(Math.PI*sail.moveAft);
+gripping=sail.moveAft===0||sail.moveAft===1;
+}else{
 const free=[shoulder3[0]+shoulderAxis[0]*(hand?3:-3),shoulder3[1]+shoulderAxis[1]*(hand?3:-3),hip3[2]+2];
-targets.push({hand,front,gripping:front||release<.02,target:lerp(target,free,front?0:release)});
+target=lerp(lerp(rig.rail3(.32,from),free,sail.letGo),rig.rail3(.12-.08*sail.moveAft,to),sail.catchFront);
+gripping=sail.letGo===0||sail.catchFront===1;
 }
-// Fit the shoulder position to the held boom before solving arms. This moves the
-// body/rig relationship instead of silently lengthening an arm to reach a grip.
+}
+targets.push({hand,front,gripping,target});
+}
+// Fit the shoulder to the whole reach so opening or closing a hand never pops the pose.
 for(let pass=0;pass<8;pass++)for(const hand of targets){
-if(!hand.gripping)continue;
 const sign=hand.hand?1:-1,start=shoulder3.map((v,i)=>v+shoulderAxis[i]*sign*1.8);
 const delta=hand.target.map((v,i)=>v-start[i]),distance=Math.hypot(...delta),reach=11.5;
 if(distance>reach)for(let i=0;i<3;i++)shoulder3[i]+=delta[i]*(distance-reach)/distance;
@@ -1736,14 +1755,15 @@ const n=rig.sailNormal,delta=point.map((v,i)=>v-rig.tack3[i]);
 // Transform the toward-camera ray back through the forward loop for sail occlusion.
 return delta.reduce((sum,v,i)=>sum+v*n[i],0)*n.reduce((sum,v,i)=>sum+v*rig.cameraRay[i],0);
 }
-function withWindsurfSailOcclusion(rig,point,draw){
-ctx.save();
+function clipWindsurfSailOverlap(rig,point){
 if(windsurfSailSide(rig,point)<-1e-6){
 // Hide only the overlap with the opaque fabric, preserving the limb outside it.
 ctx.beginPath();ctx.rect(rig.mast[0]-10000,rig.mast[1]-10000,20000,20000);
 windsurferSailPath(rig);ctx.clip('evenodd');
 }
-draw();ctx.restore();
+}
+function withWindsurfSailOcclusion(rig,point,draw){
+ctx.save();clipWindsurfSailOverlap(rig,point);draw();ctx.restore();
 }
 function drawWindsurfLimb(rig,a,b,color,width){
 const sideA=windsurfSailSide(rig,a),sideB=windsurfSailSide(rig,b);
@@ -1761,6 +1781,9 @@ const chestWidth=2+Math.abs(Math.sin(pose.face))*1.5;
 const up=rig.project(pose.head3.map((v,i)=>v+(i===2?1:0))),ux=up[0]-head[0],uy=up[1]-head[1],ul=Math.hypot(ux,uy)||1;
 const cross=[-uy/ul,ux/ul],offset=(p,d)=>[p[0]+cross[0]*d,p[1]+cross[1]*d];
 ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+// Keep the entire mounted silhouette behind foreground fabric, including joints
+// that reach across its plane during the grip exchange.
+clipWindsurfSailOverlap(rig,poseOverride?pose.hip3:rig.grip3(.5));
 withWindsurfSailOcclusion(rig,pose.hip3,()=>{
 const legDepth=leg=>leg.hip3[1]+leg.knee3[1]+leg.foot3[1]+leg.hip3[2]+leg.knee3[2]+leg.foot3[2];
 for(const leg of [...pose.legs].sort((a,b)=>legDepth(a)-legDepth(b))){
@@ -1782,7 +1805,15 @@ ellipse(hand.point[0],hand.point[1],1.25,1.05,skin);
 if(!hand.gripping)for(let finger=0;finger<3;finger++)characterLimb([hand.point,[hand.point[0]-.8+finger*.7,hand.point[1]+1.6]],skin,.55);
 });
 };
-arm(pose.hands[0]);
+// Compare each reach with the shoulder along the board-plane view direction.
+// Height alone would bring a raised hand in front of a rider sailing away.
+const [viewX,viewY]=poseOverride?[0,1]:rig.cameraRay;
+const reaches=pose.hands.map(hand=>{
+const depth=[hand.start3,hand.elbow3,hand.hand3].reduce((sum,p)=>
+sum+(p[0]-pose.shoulder3[0])*viewX+(p[1]-pose.shoulder3[1])*viewY,0);
+return {hand,depth};
+}).sort((a,b)=>a.depth-b.depth);
+for(const reach of reaches)if(reach.depth<=0)arm(reach.hand);
 withWindsurfSailOcclusion(rig,pose.shoulder3,()=>{
 ellipse(hip[0],hip[1]+.5,3.4,1.8,pants);
 polygon([offset(hip,-2.8),offset(hip,2.8),offset(shoulder,chestWidth),offset(shoulder,-chestWidth)],colors.shirt);
@@ -1796,7 +1827,8 @@ drawBoatDriverFace(0,0,colors.hair||'#654a37',!uniform&&currentProfile().charact
 if(uniform?.hat){ellipse(0,-4.5,5.1,2.2,uniform.hat);characterLimb([[-4.8,-3.6],[4.8,-3.6]],uniform.hat,1.3);}
 ctx.restore();
 });
-arm(pose.hands[1]);ctx.restore();
+for(const reach of reaches)if(reach.depth>0)arm(reach.hand);
+ctx.restore();
 }
 function drawPlayerWindsurfer(){
 if(!windsurfSession)return;
@@ -3165,7 +3197,7 @@ for(const fin of sharkFins)drawWildSeaFish(fin,'shark');
 
 function formatRideTime(ms){const seconds=Math.ceil(Math.max(0,ms)/1000);return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;}
 function vesselHasPower(){return activeVessel==='ferry'?state.ferryRemaining>0:currentProfile().fuel[activeVessel]>0;}
-function stopBoatPropulsion(){boatMotion.velocity=0;boatMotion.turnRate=0;boatMotion.throttle=0;boatMotion.power=0;boatMotion.movingFor=0;boatMotion.engineStage='off';}
+function stopBoatPropulsion(){boatMotion.sternSlide=0;boatMotion.velocity=0;boatMotion.turnRate=0;boatMotion.throttle=0;boatMotion.power=0;boatMotion.movingFor=0;boatMotion.engineStage='off';}
 function showBoatBoardingHint(message){toast(activeVessel!=='ferry'&&!vesselHasPower()?'Out of gas! Press F to catch fish and refill your tank.':message);}
 function applyReserveGas(){
 if(activeVessel==='ferry')return;
@@ -3219,18 +3251,24 @@ const berth=dockedBoatPose(JETSKI_DOCK,'jetski');boatPosition={...berth};boatMot
 startBoatEngines();closeMapPanel();keys.clear();save();updateFishing();updateWaterControls();canvas.focus({preventScroll:true});
 showBoatBoardingHint('Jet ski! WASD steers · F fishes · X steps off. Hit beach waves for the biggest jumps!');
 }
+function jetskiSurfaceBounce(motion){
+if(motion.waveHeight>0)return 0;
+const speed=Math.min(1,Math.abs(motion.velocity)/boatTopSpeed(0,'jetski'));
+return (1-Math.cos(motion.bouncePhase||0))*1.1*speed**1.5;
+}
 function jetskiArt(x,y,rebuilding=false){
 if(!rebuilding&&boatUnderConstruction('jetski'))return;
 const burning=boatExplosions.get('jetski');if(burning){x=burning.x;y=burning.y;}
 const active=boating&&activeVessel==='jetski',heading=burning?.heading??vesselPose('jetski')[2],roll=active?boatMotion.roll||0:0;
 if(activeVessel==='jetski')drawBoatWake();
 drawBoatShadow(x,y,heading,'jetski');drawBoatBowWake(x,y,heading,'jetski');drawBoatTrimSpray(x,y,heading,'jetski');drawBoatWaveSplashes('jetski');
-if(active&&!burning)y-=boatMotion.waveHeight||0;
+if(active&&!burning)y-=(boatMotion.waveHeight||0)+jetskiSurfaceBounce(boatMotion);
 if(boatBuildPart(rebuilding,'deck')){
-const nozzle=jetskiNozzlePose(x,y,heading,active?boatMotion.steering:0);
-ctx.save();ctx.translate(nozzle.x,nozzle.y-nozzle.height);ctx.rotate(nozzle.angle);
-polygon([[-6,-2.4],[0,-1.6],[0,1.6],[-6,2.4]],boatBuildColor(rebuilding,'#48616a'));
-characterLimb([[0,-1.6],[0,1.6]],'#263f48',1);
+const nozzle=jetskiNozzlePose(x,y,heading,active?boatMotion.steering:0,roll);
+const exposure=active?Math.min(1,Math.abs(boatMotion.velocity)/boatTopSpeed(0,'jetski')+(boatMotion.waveHeight||0)/4):0;
+ctx.save();ctx.globalAlpha*=.18+.62*exposure;ctx.translate(nozzle.x,nozzle.y-nozzle.height);ctx.rotate(nozzle.angle);
+polygon([[-3,-1.3],[0,-.85],[0,.85],[-3,1.3]],boatBuildColor(rebuilding,'#48616a'));
+characterLimb([[0,-.85],[0,.85]],'#344f56',.75);
 ctx.restore();
 }
 beginBoatWavePose(x,y,heading,'jetski');beginBoatHull(x,y,heading,'jetski',roll);
@@ -3524,7 +3562,12 @@ if(throttle&&!previousThrottle&&Math.abs(boatMotion.velocity)<.15&&boatMotion.en
 boatMotion.throttle=throttle;
 const jetski=activeVessel==='jetski',speedboat=activeVessel==='speedboat'||jetski;
 const airSpin=jetski&&boatMotion.waveHeight>0;
-if(airSpin)boatMotion.flightHeading??=boatMotion.heading;
+if(airSpin&&boatMotion.flightHeading==null){
+const sliding=boatMotion.sternSlide;
+boatMotion.flightHeading=sliding?boatMotion.travelHeading:boatMotion.heading;
+if(sliding)boatMotion.velocity=boatMotion.slideTravelSpeed||0;
+boatMotion.sternSlide=0;
+}
 // Small time steps keep acceleration, braking, and swept hull checks consistent.
 for(let remaining=dt/1000;remaining>0;){
 const step=Math.min(.01,remaining);remaining-=step;
@@ -3537,14 +3580,26 @@ boatMotion.steering+=(motorTarget-boatMotion.steering)*(1-Math.exp(-step/(speedb
 // Use actual motion so braking does not flip the turn before the boat reverses.
 const targetTurn=airSpin?steer*2*Math.PI:steer*(jetski?3.5:speedboat?1.9:1.15)*Math.max(-1,Math.min(1,velocity/(jetski?28:speedboat?40:55)));
 boatMotion.turnRate=(boatMotion.turnRate||0)+(targetTurn-(boatMotion.turnRate||0))*(1-Math.exp(-step/(jetski?.055:speedboat?.09:.18)));
-const heading=boatMotion.heading+boatMotion.turnRate*step;
+const previousHeading=boatMotion.heading,heading=previousHeading+boatMotion.turnRate*step;
 // Check each increment of the turn, even while the boat is almost stationary.
 if(boatPoseClear(player.x,player.y,heading,activeVessel,boatMotion.waveHeight>0))boatMotion.heading=heading;
 else boatMotion.turnRate=0;
-const from={x:player.x,y:player.y},distance=velocity*step;
-const travelHeading=airSpin?boatMotion.flightHeading:boatMotion.heading;
-moveBoat(Math.cos(travelHeading)*distance,Math.sin(travelHeading)*distance,boatMotion.heading);
-if(Math.hypot(player.x-from.x,player.y-from.y)+.00001<Math.abs(distance))velocity=0;
+const from={x:player.x,y:player.y},travelHeading=airSpin?boatMotion.flightHeading:boatMotion.heading;
+let dx=Math.cos(travelHeading)*velocity*step,dy=Math.sin(travelHeading)*velocity*step;
+if(jetski&&!airSpin){
+const slide=boatMotion.sternSlide||0;
+const target=Math.sign(steer)*Math.max(0,(Math.abs(steer)-.65)/.35)*Math.max(0,Math.min(1,(velocity-45)/80));
+const building=slide*target>=0&&Math.abs(target)>Math.abs(slide);
+boatMotion.sternSlide=slide+Math.sign(target-slide)*Math.min(Math.abs(target-slide),step*(building?.65:2.5));
+const fraction=Math.abs(boatMotion.sternSlide);
+// Blend forward travel into rotation around the bow, 19 units ahead of the hull center.
+dx=dx*(1-fraction)+19*fraction*(Math.cos(previousHeading)-Math.cos(travelHeading));
+dy=dy*(1-fraction)+19*fraction*(Math.sin(previousHeading)-Math.sin(travelHeading));
+}
+moveBoat(dx,dy,boatMotion.heading);
+const traveled=Math.hypot(player.x-from.x,player.y-from.y);
+if(jetski&&!airSpin)boatMotion.slideTravelSpeed=traveled/step;
+if(traveled+.00001<Math.hypot(dx,dy)){velocity=0;if(jetski)boatMotion.sternSlide=0;}
 boatMotion.velocity=velocity;
 if(!adminMode&&activeVessel!=='ferry'&&boatMotion.engineStage==='running'){
 const fuel=currentProfile().fuel;
@@ -4445,12 +4500,12 @@ const cameraAlong=s*ca+sa,cameraRay=[c*cameraAlong-s*c,s*cameraAlong+c*c,-s*sa+c
 // The universal joint lets the mast rake toward the rider, keeping a compact boom
 // within human reach while the clew still takes the outside arc around the bow.
 const speed=Math.min(1,(m?.velocity??70)/(WINDSURFER_MAX_SPEED*(1+WINDSURFER_TRIM_BOOST)));
-const rakeAngle=(.08+speed*.45+(m?.trim||0)*.12+(m?.wreckFold||0)*1.3)*(1-sail.release);
+const rakeAngle=(.08+speed*.45+(water.aftLean||0)*.36+(m?.trim||0)*.12+(m?.wreckFold||0)*1.3)*(1-sail.release);
 const rake=44*Math.sin(rakeAngle),heightScale=Math.cos(rakeAngle);
 const spar=(a,b,h)=>{const v=world(a-rake*h/44,b,h*heightScale),lean=9.5*h/44;return [v[0]-SAILING_WIND.x*lean,v[1]-SAILING_WIND.y*lean,v[2]];};
 const along=6-23*Math.cos(sail.angle),across=23*Math.sin(sail.angle);
-const centerGrip3=t=>spar(6+(along-6)*t,across*t,18-5*t);
 const sailPoint3=(u,h)=>spar(6-u*Math.cos(sail.angle),u*Math.sin(sail.angle),h);
+const clampU=-3.6,mastGripU=-.65,clewU=23;
 const headSweep=1+sail.flutter*.1;
 // Curved luff, broad swept head, rounded leech and low, scooped foot.
 const shape=[
@@ -4462,16 +4517,22 @@ const sailCurves=shape.map(curve=>curve.map(([u,h])=>project(sailPoint3(u,h))));
 const outlineLocal=shape.flatMap((curve,index)=>Array.from({length:9},(_,i)=>{
 const t=i/8,q=1-t;return [0,1].map(axis=>q*q*q*curve[0][axis]+3*q*q*t*curve[1][axis]+3*q*t*t*curve[2][axis]+t*t*t*curve[3][axis]);
 }).slice(index?1:0));
-const boomStart3=centerGrip3(0),clew3=centerGrip3(1),tack3=sailPoint3(0,3.5),tip3=sailPoint3(headSweep,44);
+const clamp3=sailPoint3(clampU,18),boomStart3=sailPoint3(mastGripU,18),clew3=sailPoint3(clewU,13),tack3=sailPoint3(0,3.5),tip3=sailPoint3(headSweep,44);
 const u=tip3.map((v,i)=>v-tack3[i]),v=clew3.map((a,i)=>a-tack3[i]);
 const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
 const length=Math.hypot(...cross)||1,sailNormal=cross.map(v=>v/length);
-const rail3=(t,side)=>centerGrip3(t).map((v,i)=>v+sailNormal[i]*side*2.2*Math.sin(Math.PI*t));
-const rider=world(-4.5,-(-s*SAILING_WIND.x+c*SAILING_WIND.y)*2.2,19);
-rider[0]-=SAILING_WIND.x*3;rider[1]-=SAILING_WIND.y*3;
-const riderSide=Math.sign(rider.reduce((sum,v,i)=>sum+(v-boomStart3[i])*sailNormal[i],0))||1;
+// A transverse tangent at the clamp rounds the front and leaves a long, flatter aft run.
+const railControl3=side=>clamp3.map((v,i)=>v+side*5.6*sailNormal[i]);
+const rail3=(t,side)=>{
+// Grips are spaced along the boom. Invert the quadratic’s longitudinal coordinate.
+const u=Math.sqrt((mastGripU-clampU+(clewU-mastGripU)*t)/(clewU-clampU)),q=1-u;
+return railControl3(side).map((v,i)=>q*q*clamp3[i]+2*q*u*v+u*u*clew3[i]);
+};
+// Raking the rig over the rider never changes which rail they hold. Only
+// catching the opposite rail during a sail flip transfers them to its side.
+const riderSide=m?.flip?(sail.catchFront===1?m.flip.to:m.flip.from):sail.tack;
 const grip3=t=>rail3(t,riderSide),grip=t=>project(grip3(t));
-return {point,world,project,spar,heading,sail,water,cameraRay,grip,grip3,boomStart3,clew3,tack3,tip3,sailNormal,rail3,riderSide,sailPoint3,sailCurves,outlineLocal,rakeAngle,
+return {point,world,project,spar,heading,sail,water,cameraRay,grip,grip3,clamp3,railControl3,boomStart3,clew3,tack3,tip3,sailNormal,rail3,riderSide,sailPoint3,sailCurves,outlineLocal,rakeAngle,
 mast:point(6,0,1),tip:project(tip3),clew:project(clew3),tack:project(tack3),along,across};
 }
 function windsurferSailPath(rig){
@@ -4482,7 +4543,11 @@ ctx.closePath();
 function drawWindsurferSail(rig){
 const p=(u,h)=>rig.project(rig.sailPoint3(u,h));
 const nearSide=rig.sailNormal.reduce((sum,v,i)=>sum+v*rig.cameraRay[i],0)>=0?1:-1;
-const rail=side=>characterLimb(Array.from({length:13},(_,i)=>rig.project(rig.rail3(i/12,side))),'#344951',1.25);
+const rail=side=>{
+ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...rig.project(rig.clamp3));
+ctx.quadraticCurveTo(...rig.project(rig.railControl3(side)),...rig.clew);
+ctx.strokeStyle='#344951';ctx.lineWidth=1.35;ctx.stroke();ctx.restore();
+};
 rail(-nearSide);
 ctx.save();ctx.beginPath();windsurferSailPath(rig);ctx.fillStyle=rig.sailColor||'#ed963f';ctx.fill();ctx.clip();
 // Opaque light panels follow the diagonal freeride cut; no see-through fabric.
@@ -5062,10 +5127,10 @@ ctx.beginPath();ctx.ellipse(p.x,p.y,r,r*.45,0,0,Math.PI*2);ctx.stroke();
 }
 ctx.restore();
 }
-function jetskiNozzlePose(x,y,heading,steering=0){
+function jetskiNozzlePose(x,y,heading,steering=0,roll=0){
 const angle=heading+Math.PI+steering,dx=Math.cos(angle),dy=Math.sin(angle);
-// The swiveling outlet extends six pixels aft from its fixed stern pivot.
-return {x:x-14*Math.cos(heading)+6*dx,y:y-14*Math.sin(heading)+6*dy,height:4,angle,dx,dy};
+// Keep the outlet close to the transom centerline as the hull banks.
+return {x:x-15*Math.cos(heading)+3*dx,y:y-15*Math.sin(heading)+3*dy,height:1+boatHullLift(roll)*.85,angle,dx,dy};
 }
 // A water-fed jet keeps a small idle tail and drains briefly after takeoff.
 function advanceJetskiJet(dt){
@@ -5080,14 +5145,15 @@ const emitting=wet?dt:Math.min(dt,remaining);
 if(emitting<=0){motion.jetSprayClock=0;return;}
 const strength=(.28+.72*Math.max(Math.abs(motion.velocity||0)/250,Math.max(0,motion.throttle||0)))*(wet?1:remaining/450);
 motion.jetSprayClock=(motion.jetSprayClock||0)+emitting;
-const nozzle=jetskiNozzlePose(player.x,player.y,motion.heading,motion.steering);
-const travel=motion.flightHeading??motion.heading;
-const carryX=Math.cos(travel)*motion.velocity,carryY=Math.sin(travel)*motion.velocity;
+const nozzle=jetskiNozzlePose(player.x,player.y,motion.heading,motion.steering,motion.roll);
+const travel=motion.flightHeading??(motion.sternSlide?motion.travelHeading:motion.heading);
+const carry=motion.sternSlide?motion.slideTravelSpeed:motion.velocity;
+const carryX=Math.cos(travel)*carry,carryY=Math.sin(travel)*carry;
 while(motion.jetSprayClock>=12){
 motion.jetSprayClock-=12;
 for(let i=0;i<5;i++){
 const seed=motion.spraySerial=(motion.spraySerial||0)+1,random=n=>{const v=Math.sin(seed*127.1+n*311.7)*43758.5453;return v-Math.floor(v);};
-const gravity=180,z=(motion.waveHeight||0)+nozzle.height,height=(5.6+random(1)*8)*strength,vz=Math.sqrt(2*gravity*height);
+const gravity=180,z=(motion.waveHeight||0)+jetskiSurfaceBounce(motion)+nozzle.height,height=(5.6+random(1)*8)*strength,vz=Math.sqrt(2*gravity*height);
 const life=(vz+Math.sqrt(vz*vz+2*gravity*z))/gravity;
 const jet=(120+random(2)*96)*(.5+strength*.5),sideways=(random(3)-.5)*(5+strength*9);
 motion.spray.push({jet:true,x:nozzle.x,y:nozzle.y,z,
@@ -5286,17 +5352,20 @@ faces.sort((a,b)=>a.depth-b.depth).forEach(face=>polygon(face.points,face.color)
 const origin=project(0,0),along=project(1,0),across=project(0,1);
 ctx.transform(along[0]-origin[0],along[1]-origin[1],across[0]-origin[0],across[1]-origin[1],origin[0],origin[1]);
 }
+const JETSKI_COWL_HEIGHT=9;
 function jetskiHandleGrip(side,steering=0){
-const angle=steering*.65;
-return [6.5-Math.sin(angle)*side*4.8,Math.cos(angle)*side*4.8,5.5];
+const angle=-steering;
+return [8.4-Math.sin(angle)*side*4.8,Math.cos(angle)*side*4.8,6.6];
 }
 function drawJetskiHandlebars(x,y,heading,roll,steering=0,buildStep=2){
 if(!buildStep)return null;
 const project=boatHullProjection(heading,roll);
 const point=(along,across,height)=>{const p=project(along,across,height/.85);return [x+p[0],y+p[1]];};
-characterLimb([point(7,0,-1),point(6.5,0,5.5)],'#52676c',1.8);
+// The rider origin sits five units aft and two screen pixels above the hull origin.
+const mount=project(3.6,0,JETSKI_COWL_HEIGHT),hub=point(8.4,0,6.6);
+characterLimb([[x+5*Math.cos(heading)+mount[0],y+5*Math.sin(heading)+2+mount[1]],hub],'#52676c',2.2);
 if(buildStep===2){
-characterLimb([point(...jetskiHandleGrip(-1,steering)),point(6.5,0,5.5),point(...jetskiHandleGrip(1,steering))],'#c6dadd',1.5);
+characterLimb([point(...jetskiHandleGrip(-1,steering)),hub,point(...jetskiHandleGrip(1,steering))],'#c6dadd',1.5);
 for(const side of [-1,1]){
 const grip=jetskiHandleGrip(side,steering),inside=jetskiHandleGrip(side*.68,steering);
 characterLimb([point(...inside),point(...grip)],'#243b42',2.4);
@@ -5308,11 +5377,18 @@ function drawJetskiHood(x,y,heading,roll,rebuilding=false){
 if(!boatBuildPart(rebuilding,'deck'))return;
 const project=boatHullProjection(heading,roll);
 const point=(along,across,height)=>{const p=project(along,across,height);return [x+p[0],y+p[1]];};
-const top=[[4,-5,5],[11,-3.5,4],[18,0,1],[11,3.5,4],[4,5,5]];
-for(const side of [-1,1])polygon([point(4,side*5,0),point(17,0,0),point(11,side*3.5,4),point(4,side*5,5)],boatBuildColor(rebuilding,side<0?'#b95735':'#d77943'));
-polygon(top.map(p=>point(...p)),boatBuildColor(rebuilding,'#e98249'));
-characterLimb([point(4,-5,5),point(11,-3.5,4),point(18,0,1)],'#ffd48a',.8);
-polygon([[6,-1.2,5.1],[12,-.8,3.8],[15,0,2.4],[12,.8,3.8],[6,1.2,5.1]].map(p=>point(...p)),'#f3be50');
+const nose=point(18,0,1.5);
+const nearSide=Math.cos(heading)>=0?1:-1;
+for(const side of [-nearSide,nearSide]){
+const base=point(2,side*5,1.8),rim=point(4,side*4.6,4.9),bow=point(12,side*3,3.3);
+const crown=point(3.6,side*1.7,JETSKI_COWL_HEIGHT),ridge=point(9,side*1.4,6);
+polygon([base,point(12,side*4,1.8),nose,bow,rim],boatBuildColor(rebuilding,'#b95735'));
+polygon([base,rim,crown],boatBuildColor(rebuilding,'#344b53'));
+polygon([rim,bow,nose,ridge,crown],boatBuildColor(rebuilding,side<0?'#dd7943':'#eb914c'));
+characterLimb([rim,bow,nose],'#ffd48a',.65);
+}
+polygon([point(3.6,-1.7,JETSKI_COWL_HEIGHT),point(9,-1.4,6),nose,point(9,1.4,6),point(3.6,1.7,JETSKI_COWL_HEIGHT)],boatBuildColor(rebuilding,'#f3be50'));
+if(Math.sin(heading)<0)polygon([point(2,-5,1.8),point(2,5,1.8),point(3.6,1.7,JETSKI_COWL_HEIGHT),point(3.6,-1.7,JETSKI_COWL_HEIGHT)],boatBuildColor(rebuilding,'#344b53'));
 }
 const BOAT_INNER_DECKS={
 fishing:[[-20,-7],[6,-8],[16,-4],[21,0],[16,4],[6,8],[-20,7]],
@@ -5352,11 +5428,14 @@ const backView=Math.sin(heading)<0;
 const drawControl=()=>jetski?drawJetskiHandlebars(x,y,heading,roll,motion.steering||0):drawBoatSteeringWheel(x,y,heading,motion.steering||0,2,roll);
 const rearWheel=backView?drawControl():null;
 const drawArm=side=>{
-const shoulder=point(.6,side*3.4,5.7),elbow=point(3.2,side*3.2,2.7);
+const shoulder=point(.6,side*3.4,5.7);
+const grip=jetski?jetskiHandleGrip(side,motion.steering||0):null;
+const elbow=grip?point(grip[0]*.4,side*6,4.2):point(3.2,side*3.2,2.7);
 const angle=(side<0?Math.PI*.75:Math.PI*.25)+(motion.steering||0)*.3;
-const hand=jetski?point(...jetskiHandleGrip(side,motion.steering||0)):point(5.5+Math.sin(angle)*1.2,Math.cos(angle)*3.5,5+Math.sin(angle)*2.8);
+const hand=grip?point(...grip):point(5.5+Math.sin(angle)*1.2,Math.cos(angle)*3.5,5+Math.sin(angle)*2.8);
 characterLimb([shoulder,elbow,hand],'#e4bd88',2.1);
-characterLimb([shoulder,point(1.3,side*3.4,4.7)],colors.shirt,2.8);
+const sleeve=jetski?shoulder.map((v,i)=>v+(elbow[i]-v)*.45):point(1.3,side*3.4,4.7);
+characterLimb([shoulder,sleeve],colors.shirt,2.8);
 characterLimb([elbow,hand],'#f2c992',1.5);
 characterEllipse(hand[0],hand[1],1.1,1.2,'#f2c992');
 };
@@ -5613,6 +5692,7 @@ const dx=player.x-from.x,dy=player.y-from.y,distance=Math.hypot(dx,dy);
 if(distance<.001)return;
 const heading=hullHeading??Math.atan2(dy,dx);boatMotion.heading=heading;boatMotion.movingFor=100;
 boatMotion.travelHeading=Math.atan2(dy,dx);
+if(activeVessel==='jetski')boatMotion.bouncePhase=((boatMotion.bouncePhase||0)+distance*.065)%(2*Math.PI);
 faceMovement(dx,dy);
 recordHullWake(boatMotion,from,player,heading,activeVessel,boatTrimLevel());
 }
