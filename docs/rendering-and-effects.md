@@ -1,5 +1,17 @@
 # Rendering and effects
 
+## Rendering index
+
+| Change | Sections to read |
+| --- | --- |
+| Draw order, transforms, or simulation ownership | [Code map and conventions](#code-map-and-conventions), [Layering boundaries](#layering-boundaries) |
+| World UI and controls | [Presentation](#presentation), [Action buttons](#action-buttons) |
+| Map water, wind and shallows | [Ocean surface](#ocean-surface) |
+| Swimming and transitions | [Water entry animations](#water-entry-animations), [Shore landings and climbs](#shore-landings-and-climbs), [Removing swimming gear](#removing-swimming-gear), [Swimming characters](#swimming-characters) |
+| Boat and watersports effects | [Boat motors and spray](#boat-motors-and-spray), [Watersports riders and wakes](#watersports-riders-and-wakes) |
+| Dragon | [Dragon animation and shadow](#dragon-animation-and-shadow), [Dragon fire and environmental reactions](#dragon-fire-and-environmental-reactions) |
+| Beach lifeguards | [Beach lifeguards](#beach-lifeguards) |
+
 ## Code map and conventions
 
 `dist/app.js` contains the main `draw()` orchestration, `resizeMap()`, `drawMiniMap()`,
@@ -44,6 +56,13 @@ floating labels over the water.
 
 ## Layering boundaries
 
+The beach break washes over swimmers, creatures, loose boards, tow riders and
+slow or fallen windsurfers. `clipWindsurferWhitewater()` protects the portion
+of a mounted sail above the wash. `drawWatersports()` paints the rider and line before
+the break. `drawWatersportsBoat()` and the other hull renderers paint above it.
+Boat spray comes from [hull contact](boats-and-fishing.md), while
+[windsurfers](sailing.md#planing-and-wake) can rise above the crest.
+
 Swimmers and sea mounts pass beneath bridges, piers, and hulls. Airborne water entries draw
 above decks and hulls until the 434 ms contact; submersion returns to the water-occupant layer. Raised-timber shadows, water
 clipping, coastal wave masks, boat spray, and dragon altitude all affect visibility. Preserve
@@ -52,6 +71,20 @@ wave shape and occupant masking, and [world and travel](world-and-travel.md) for
 
 Rendering changes should keep effects tied to simulation state. Check whether an effect is
 advanced during update or generated at draw time, especially when adding pause/reload behavior.
+
+## Ocean surface
+
+`drawOceanSurface()` paints the main map beneath coastal waves, wakes, timber shadows
+and water occupants. `createOceanPattern()` builds a seamless tile once. Its light and
+shade drift slowly with `SAILING_WIND` from northwest to southeast. `drawWindRipples()`
+uses the same wind for faster crests and brief glints. Their positions and phases
+come from fixed world cells and the map frame counter, so panning keeps the same
+ripples in view and no weather state needs saving.
+
+`drawOceanDepth()` darkens the outer sea. `drawIslandShallows()` follows the island
+polygons with bands of turquoise, combining nearby coasts to avoid double tinting
+channels. These layers are visual only. `deepWater()` defines gameplay depth and
+the [coastal waves](surfing.md) still determine wave contact.
 
 ## Water entry animations
 
@@ -98,9 +131,11 @@ to head-only treading, and existing wave clipping, underwater layers, arm stroke
 ## Boat motors and spray
 
 `drawJetskiHandlebars()` and `jetskiHandleGrip()` share grip positions with the seated
-rider’s hands. The jet ski rider straddles the seat with both feet planted on the deck just behind the hood.
-The solid raised hood draws in front when facing the camera and behind when facing away.
+rider’s hands and rotate into the rider’s turn on a short mount at the front gunwale. The elbows bend outward as the hands follow the grips. The jet ski rider straddles the seat with both feet planted on the deck just behind the hood.
+The hood slopes up from the low bow into a narrow cowl beneath the handlebar pivot. It draws in front when facing the camera and behind when facing away.
 Other vessels retain the wheel and seated leg pose.
+
+On the water, the ski and rider bob together with distance traveled. The bounce grows to 2.2 pixels at full speed, and newly emitted jet droplets follow the outlet. Airborne motion uses the wave jump height.
 
 The jet ski’s single stern trail and the yacht’s twin trails use `drawJetWashFoam()`
 for spreading patches of foam and eddies. Side spray rises at the ski’s hull contact and falls into each spreading wake crest as short-lived foam.
@@ -109,7 +144,8 @@ More droplets lift off along the hull as speed rises, spreading aft and outward 
 As a turn tightens, the outside edge sheds extra droplets. A full-speed hard turn
 throws nearly four times as many droplets from its outside edge as a straight run at the same speed.
 The jet ski also has an engine-fed center
-rooster tail from `advanceJetskiJet()` that shoots aft on a low arc without motor trim. The visible outlet and newly emitted droplets share the raised mounting height, pivot, and direction from `jetskiNozzlePose()`.
+rooster tail from `advanceJetskiJet()` that shoots aft on a low arc without motor trim. The visible outlet and newly emitted droplets share the low, centered stern mount, hull lift, and direction from `jetskiNozzlePose()`.
+The short outlet is faint at idle and becomes clearer at speed or above the water.
 During an airborne spin, droplets inherit the ski’s takeoff velocity while the nozzle rotates with the hull. The jet draws through the shared
 `drawBoatTrimSpray()` passes. Spray particles may carry an initial `z` elevation;
 rendering and swept scenery reactions use it consistently. Airborne jet water drains
@@ -176,8 +212,9 @@ a rectangular hull beneath the banked deck.
 ## Dragon animation and shadow
 
 `petDragonPose()` derives a render-only pose from the simulation phase and flight stage.
-Articulated wing wrists and membrane fingers flex through each beat; the tail tip lags its
-base, airborne legs tuck, swimming legs paddle, and the resting dragon breathes and blinks.
+Articulated wing wrists and membrane fingers flex through each beat; a wingbeat ripple travels from the hips to the tapered tail tip in flight
+and fades near touchdown. The tail carries the back highlight and diminishing gold plates.
+Airborne legs tuck, swimming legs paddle, and the resting dragon breathes and blinks.
 Landing progressively folds the wings and extends the feet.
 Flight and swimming headings toward screen up/down blend into a dorsal view: centered back plates,
 a top-facing skull, paired horns and two eyes replace the side profile. The same pose
@@ -299,6 +336,8 @@ Dragon fire checks all five `burnableLifeguardChairs` using the shared plume hit
 stations outside the camera view. A chair burns to permanent session ash over 4.2 seconds.
 `igniteLifeguardChair()` interrupts the guard's current action; they jump clear over 0.8 seconds,
 then dig and shovel sand into a growing castle for 20 seconds of active play.
+A sunbather in the castle footprint flees into the sea when digging starts, using the
+same reaction as when the dragon burns their umbrella.
 `lifeguardDigPose()` eases a 2.6-second reach/plant/press/scoop/lift/throw/recover cycle.
 `drawDiggingLifeguard()` keeps staggered feet planted while knees, hips, torso and head follow
 the effort; articulated elbows keep both hands on one rigid shovel. Sand stays on the blade
@@ -311,12 +350,7 @@ return trips keep working. The castle is sand and does not burn. Dialogs pause t
 dragon reset, reload, and profile/age/adventure changes restore the original chairs and guards.
 See [boats and fishing](boats-and-fishing.md) for pass access and approach behavior.
 
-## Verification
-
-See [testing](testing.md). Drawing tests use Canvas substitutes: they can detect exceptions and
-some geometry regressions, but do not establish visual quality. Inspect the affected scene in a
-browser at desktop and narrow/touch sizes. Check camera edges, layering above/below structures,
-paused frames, effects lifecycle, and recovery after profile/age/reset changes.
+## Watersports riders and wakes
 
 Waterskis and wakeboards also use `recordHullWake()` and `drawBoatWake()` for their own
 world-space whitewater arms, central churn, and speed-driven airborne spray. The optional
@@ -336,6 +370,14 @@ shares curved tips, edge highlights, graphics, and bindings with the release ani
 Watersports riders use a low hip and compact knee bend; the tow grip follows the chest
 at a short bent-arm reach, keeping limb proportions compact through turns and body bob.
 
+## Action buttons
+
 Action buttons share the Catch Wave control's gently rounded rectangular shape.
 `--action-button-radius` in `style.css` sets the shared 6px corner radius; the final
 button rule keeps it consistent across activity controls, dialogs, and map panels.
+
+## Verification
+
+See [browser verification](testing.md#browser-verification). Check camera edges,
+layering above and below structures, paused frames, effects lifecycle, and
+recovery after profile, age, or adventure changes.

@@ -1,22 +1,48 @@
 # Activities
 
-## Code map and integration
+## Activity index
 
-In `dist/app.js`: `nearWatersportsDock()`, `updateWakeboardUI()`, `startWakeboarding()`, `buyWakeboard()`,
-`buyWaterskis()`, `canCallWatersportsBoat()`, `callWatersportsBoat()`, `advanceWakeboarding()`, `finishWakeboarding()`, `resetWatersports()`,
-`startVolleyball()`, `hitVolleyball()`, `advanceVolleyball()`, `leaveVolleyball()`,
-`resetVolleyball()`, `startFrisbee()`, `frisbeeAction()`, `advanceFrisbee()`, `leaveFrisbee()`,
-and `resetFrisbee()`.
+Start with the relevant section. Runtime functions are in `dist/app.js` unless
+the row names another script under `dist/`. Search the last column in `tests/game.test.cjs`.
 
-The `wakeboardRide`, `volleyball`, and `frisbeeGame` globals own active sessions. Their updates
-are dispatched through `advanceSwimming()`; keyboard and touch handlers provide matching actions.
-Changes must account for `nearby()`/`interact()`, UI availability, entry exclusions, draw order,
-safe exit positions, and cleanup in profile/age/reset handlers.
+| Activity | Behavior | Runtime entry points | Test search terms |
+| --- | --- | --- | --- |
+| Wakeboarding and waterskiing | [Watersports](#watersports) | `startWakeboarding()`, `advanceWakeboarding()`, `finishWakeboarding()` | `wakeboard`, `waterski`, `watersports` |
+| Sailing | [Sailing](sailing.md) | `startWindsurfing()`, `advanceWindsurfing()`, `finishWindsurfing()` | `windsurf`, `Sailing dock` |
+| Surfing | [Surfing](surfing.md) | `surfing.js`: `startSurfing()`, `advanceSurfing()` | `surf`, `barrel` |
+| Volleyball | [Beach volleyball](#beach-volleyball) | `startVolleyball()`, `hitVolleyball()`, `advanceVolleyball()`, `leaveVolleyball()` | `volleyball` |
+| Frisbee | [Frisbee](#frisbee) | `startFrisbee()`, `frisbeeAction()`, `advanceFrisbee()`, `leaveFrisbee()` | `frisbee` |
+| Rocket | [Moonstone Spaceport](#moonstone-spaceport) | `rocket.js`: `advanceRocket()`, `updateRocketControls()`, `drawRocketGame()` | `rocket`, `space museum` |
+| Yacht | [Carnival Yacht and waterslides](#carnival-yacht-and-waterslides) | `yacht.js`: `boardYacht()`, `advanceYacht()`, `leaveYacht()` | `yacht`, `waterslide` |
+| Quad racing | [Baja Bonanza quad racing](#baja-bonanza-quad-racing) | `baja.js`: `startBajaRace()`, `advanceBaja()`, `leaveBaja()` | `baja`, `quad` |
+| Motocross | [Redline Ridge motocross](#redline-ridge-motocross) | `redline.js`: `startRedlineRace()`, `advanceRedline()`, `leaveRedlineRace()` | `redline` |
 
-Surfing has its own [document](surfing.md). Boat access and beach anchoring are documented in
-[world and travel](world-and-travel.md); persisted ownership is in [saves and profiles](saves-and-profiles.md).
+## Integration
+
+For a new activity, start with the closest existing session in the index and
+check the paths that apply:
+
+- Entry and input: check `nearby()` and `interact()`, action availability,
+  conflicts with other activities, and keyboard and touch controls.
+- Update and render: `advanceSwimming()` dispatches wakeboarding, volleyball,
+  and Frisbee. Follow [frame and input flow](architecture.md#frame-and-input-flow)
+  for dispatcher changes, and [layering boundaries](rendering-and-effects.md#layering-boundaries)
+  when placing new world artwork.
+- Energy and exit: follow the shared [energy integration](world-and-travel.md#energy)
+  for new activities. Verify the safe return position and continued walking and
+  boat access at zero energy. See [beach anchoring](boats-and-fishing.md#beach-anchoring)
+  for activities entered from an anchored boat.
+- Persistence and cleanup: check [storage and ownership](saves-and-profiles.md#storage-and-ownership)
+  for new saved fields, and clear transient sessions on exit, reload, and
+  profile, age, or adventure changes as applicable.
+- Verification: use the [focused test and browser guidance](testing.md) to
+  check launch eligibility, controls, exit, safe reload, and session cleanup.
 
 ## Watersports
+
+Dock actions use `nearWatersportsDock()`, `updateWakeboardUI()`,
+`canCallWatersportsBoat()`, and `callWatersportsBoat()`. Purchases use
+`buyWakeboard()` and `buyWaterskis()`. `resetWatersports()` clears the session.
 
 Buy waterskis for 100 crystals or a wakeboard for 25 crystals in Fishing & travel
 beneath the Watersports equipment heading, alongside owned status. Purchases stay in this menu;
@@ -44,148 +70,12 @@ The return approach gives the dock more clearance, brakes before the final low-s
 maneuver, and leaves foam fading in the water after it parks. Dialogs pause the motion and wakes;
 profile, age, and adventure changes clear them. Board ownership and safe reload positions are saved.
 
-## Sailing
-
-Buy a windsurfer for 50 crystals in Fishing & travel or at the Sailing dock on
-Moonwater Island, west of the Watersports dock. Ownership follows the other watersports
-gear: per explorer and age, retained on reload and removed by adventure/profile resets.
-E or tapping the dock buys it first; a second interaction launches into its clear berth.
-Up/W accelerates, Down/S brakes, and Left/Right or A/D steers. Touch arrows use the same
-controls; X/Escape or Return to Sailing dock ends the session safely on the pier.
-Windsurfing uses strenuous energy scaling and returns to this dock on exhaustion.
-
-`windsurfSession`, `startWindsurfing()`, `advanceWindsurfing()`, and `finishWindsurfing()` own
-the session. Swimming marks the water occupancy, while the dispatcher bypasses swimmer
-movement and sea mounts. Windsurfers can sail, land jumps and remount in both shallow
-and deep water. Swept board hull checks still detect islands, piers, bridges, other boats
-and the outer world boundary. Saves record the safe dock position; activity resets clear the session.
-
-Impacts call `crashWindsurfer()` instead of simply setting speed to zero. The board
-stops at the last clear hull position; the rider releases both hands and pitches forward
-with their incoming horizontal velocity. `advanceWindsurferCrash()` applies gravity,
-water/ground drag and a splash for water contact. The rider then pauses to collect
- themselves. A water landing then enters a normal steerable swim state while the board stays in place; arrows/WASD move the swimmer, E starts recovery, and X returns to the dock. The rig collapses separately while the articulated rider leaves the board.
-`windsurferFlightClear()` permits high jumps over low obstacles, checks timber below
-10 units and boats below 24, and restores full hull checks near the surface. Touchdown
-also checks the complete hull before accepting a landing. A blocked low flight or
-landing starts the same momentum wipeout. Controls cannot launch, trim or steer during
-the fall. E or Get back on queues `remountWindsurfer()`; early presses wait for the
-fall and 700 ms collect-yourself animation. In water, `drawSwimmingCharacter()` renders the ordinary idle tread while collecting
-and waiting, and the ordinary swimming strokes while returning to the board.
-The crash owns independent stroke/wake state, advanced through shared
-`advanceSwimmingStroke()` and `recordSwimTrail()` helpers; the usual swimmer state
-is preserved. The swimmer continues into the first part of the mount, then the
-articulated climb emerges from the water instead of beginning from a standing pose.
-Land and timber recovery retain their articulated poses. The rider returns to the board, lifts
-the rig and steps aboard one foot at a time. Fixed-length limb solves keep the hands
-and knees natural through the climb. A board stranded on an obstacle is retrieved
-to nearby clear water, facing away from the impact. Remounting rechecks hull clearance
-before restoring sailing at zero speed. Repeated E does not restart recovery. Without E
-the rider stays ready; X/Escape or Return to Sailing dock still ends the ride. Crashes pause in dialogs, retain safe-dock saves
-and ownership, and clear with exit, exhaustion, profile/age changes and reset.
-
-The wind always blows from northwest to southeast. A sailing-only compass HUD shows the
-source and direction, plus the current sail-handling stage. `windsurfDrive()` makes a beam
-reach fastest at 175 world pixels/second, reduces downwind speed, and removes thrust inside a 40-degree head-to-wind
-zone. Coasting bleeds speed in this zone; low-speed steering remains available to turn out.
-Press T or Sheet in while sailing within about 12 degrees of a beam reach to bring
-the clew in and gain up to 40% more speed (245 world pixels/second on a perfect reach).
-Press again to ease the sail. Trimming builds and releases gradually; turning away from
-the reach, braking, or flipping automatically eases it. The trim button is disabled
-outside this heading window, and the wind HUD announces the available boost. Modal dialogs
-pause trim along with sailing. Trim is session-only and resets with the session.
-
-Space or the Jump button launches a wave hop when sailing offshore from Mainland Beach
-at 60+ world pixels/second, within the visible 25–350-unit surf belt. `windsurferJumpWave()`
-samples the same crests as `drawBeachWaves()`; meeting a larger breaking crest boosts
-launch velocity and airtime. Press Space or Front flip again on any jump to attempt one 360° forward loop.
-`windsurferCanFrontFlip()` permits the attempt regardless of remaining airtime. The
-820 ms rotation must finish before touchdown: smaller hops or late presses wipe out
-if the roll is incomplete, preserving its impact orientation and forward momentum.
-The outcome uses the exact water-contact time, including when touchdown and roll
-completion occur in the same simulation step. E recovers through the usual collect-yourself
-and remount sequence. Key repeats cannot start or restart a roll.
-
-`advanceWindsurferAir()` owns ballistic height, one loop per jump, and landing spray.
-Airborne travel retains launch heading and momentum, uses height-aware swept hull checks,
-and emits no hull wake. The complete solved rider, board and rig rotate together around
-the cross-board axis during projection; sail occlusion uses the rotated camera ray.
-The shadow remains on the water. `windsurferBoardPose()` kicks the nose upward on
-takeoff, holds a raised bow on descent, and pivots around the tail at first water contact.
-`advanceWindsurferLanding()` settles the bow over several hundred milliseconds while
-the shared splash progresses from tail to nose. The tracked peak height and downward
-impact speed scale droplet count, size, reach and water rings; higher jumps make a
-significantly larger splash. Completed rolls return to this tail-first landing attitude.
-Landing restores normal sailing with a small speed loss. `advanceWindsurferWaves()` detects the same visible crest
-crossings as boats and passes a board-sized hull through `advanceBoatWaveSpray()`.
-`windsurferSprayEffect()` supplies independent particles, half-sized droplets/mist,
-scaled water rings and fewer particles per section to the shared boat emitter/renderers.
-The spray sweeps from bow to tail as sections cross water, clips behind the narrow deck,
-and stops emitting high in the air. Jump landings use `emitBoatWaveSpray()` too.
-Existing particles fall and fade while sailing or stopped; dialogs freeze them, and
-session cleanup removes them. Dialogs pause flight; exiting, exhaustion, profile/age changes,
-and resets clear it with the session. Saves retain the safe dock, never an airborne pose.
-
-
-As speed builds the hips settle toward the rear foot and lower into a loaded stance.
-The rear leg bends under the rider while the front leg extends; during a foot switch the
-hips return toward center. The mast rakes toward the tail as speed increases.
-Sheeting in adds rake and draws the clew closer, keeping the hands on the rider-facing rail.
-The freeride rig reaches about 37° of aft rake at maximum speed and full trim; the
-mast foot stays attached to the board and the rig comes upright during a flip for boom clearance.
-`windsurferWaterPose()` raises the nose as the board planes, reducing the wet length
-from the full hull to its last three board units (about a foot). Irregular, speed-scaled
-skips lift the board, feet and rig together. `recordWindsurferWake()` uses that same
-contact model to emit narrow tail foam, omit airborne samples and vary landing spray.
-The shared boat wake renderer respects these gaps instead of joining across skips;
-ordinary boat wakes keep their continuous strips.
-Rig handling briefly reduces drive. `advanceWindsurfing()` uses steps of at most 20 ms.
-
-`windsurferRig()` keeps the mast forward and the clew aft. `drawWindsurfer()` directly reuses
-`drawSurfShortboard()` from surfing, including the rails, tail, deck colors and graphics.
-`windsurferRiderPose()` solves the skeleton in world space before projecting it onto the
-screen. The stance rests on the upwind rail; two 5.4-unit leg segments form each bent leg.
-The pelvis follows the span between the actual feet as they switch, so each leg remains
-attached on its own side rather than crossing toward the other foot. Knees bend forward with the toes, using a continuous pole that does not flip when the
-pelvis turns. Rounded kneecaps and short hems keep the calf silhouette natural; legs
-render far-to-near by world depth.
-Each arm has fixed 6-unit upper/lower segments through `windsurfJoint()`. The shoulder
-position fits the held grips before solving elbows, rather than stretching arms. A shorter
-boom and a windward-raked mast keep both grips within reach. Sail load shifts the hips
-upwind and bends the knees; releasing pressure reduces lean, while steering adds a small
-weight shift. The torso remains compact. The shoulders, chest profile, head and gaze follow the board
-heading while the feet and weight stay on the upwind side. The head uses the shared
-continuous boat-driver face renderer, including a back-of-head view when sailing north. Sleeves, shaped
-vest panels, hands, neck and hair share the joint positions.
-
-The freeride sail has a curved luff, broad swept head, rounded leech and low curved
-foot, with dark battens and orange and pale panels. Its cubic outline also defines
-the rider occlusion boundary. Sail fabric and inset panels use opaque colors. The boom has two curved rails, one on
-each side of the fabric; both hands target the rail facing the rider. `windsurfSailSide()`
-classifies geometry against the actual sail plane and camera projection. Arms split at
-plane crossings, and `withWindsurfSailOcclusion()` clips only their hidden overlap with the
-fabric. Both arms, sleeves and hands respect this mask; there is no always-visible arm.
-
-Crossing either wind axis starts an 1100 ms sail flip through `advanceWindsurferRig()`:
-release the back hand, guide the clew around the outside of the bow with the front hand, then regrip and
-exchange hand roles and lead foot. Every transition uses the same two-step sequence in
-`windsurferFootPose()`: the back foot steps forward onto the new side, alongside the old
-front foot. Both feet briefly stand shoulder-width apart and point at the nose. The old
-front foot then steps aft onto the new side while the new front foot stays planted.
-Only one foot lifts at a time; the hips move forward over the temporary parallel stance,
-then settle aft again. Both steps stay within the deck.
-The new lead foot persists for the next tack, and stepping shares the paused flip clock.
-`windsurferSailPose()` interpolates the swing and grip exchange without
-snapping. The boom takes the long arc around the bow, away from the rider standing behind the
-forward mast, rather than sweeping through their torso on the shorter sternward arc.
-Tack hysteresis prevents repeated flips while hovering near a wind axis. The flip
-clock and hand roles are session-only, pause in dialogs, and clear with the sailing session.
-Departing repair crews share the board, wind-oriented rig and rider artwork. `recordWindsurferWake()` supplies
-the shared boat wake renderer at 0.42 scale, retaining spreading foam and spray without
-motor wash. Player and crew wakes have separate simulation-owned samples, age while stopped,
-and pause in dialogs. Drawing does not advance their clocks.
+Verify both equipment choices, rope release, collision recovery, and the empty boat
+returning. See [rider rendering and wakes](rendering-and-effects.md#watersports-riders-and-wakes).
 
 ## Beach volleyball
+
+`volleyball` owns the active match and `resetVolleyball()` clears it.
 
 Mainland Beach spans the southern edge of the map, with colorful umbrellas, sunbathers, strolling
 visitors, and three volleyball courts. Walk up to any intact court and press E / Play volleyball to join a
@@ -202,16 +92,11 @@ returns when the dragon scenery resets or the game reloads.
 
 ## Frisbee
 
+`frisbeeGame` owns the active session and `resetFrisbee()` clears it.
+
 Mainland Beach walkers face their direction of travel and turn at either end of their stroll. Some carry frisbees. Stand near one and press X to play catch. Move with
 WASD/arrows, press X to throw or catch a nearby disc, and Esc to leave. The compact top-center
 scoreboard shows the current catch streak and best streak, with play and leave actions below.
-
-## Verification
-
-See [testing](testing.md). Focus test names on `wakeboard`, `waterski`, `watersports`,
-`volleyball`, `frisbee`, `windsurf`, or `Sailing dock`. Verify launch eligibility, controls and touch equivalents, exit,
-safe saves, profile/age cleanup, and boat access after returning to the map. For watersports,
-check both equipment choices, rope release, collision recovery, and the empty boat returning.
 
 ## Moonstone Spaceport
 
@@ -238,7 +123,7 @@ Dragon fire can launch the unoccupied rocket from the map. This launch uses no t
 rocket activity energy. Boarding is unavailable during the countdown, ascent, and twelve-second
 rebuild. The launch clears on reload, profile or age change, and adventure reset.
 
-Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship that sights the ship’s position with a dim targeting ray for one second before firing a bright laser along that path. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use.
+Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship that alternates between launching a large fireball aimed at the ship and firing a bright laser after a one-second targeting ray. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use.
 
 Comet tails use the shared `drawDragonFlame()` animation and point back along the figure eight. Shot impacts spark on surviving targets. Destroyed targets shed fragments and a fading shockwave, with a larger blast for the flagship that continues into the checkpoint.
 
@@ -295,13 +180,13 @@ hut. Reloading returns the explorer there. The race simulation lives in `dist/ba
 
 Swim ashore in the northeast and walk to the bike shop. A dirt bike costs 50 crystals
 and belongs to the explorer across age levels. Each free replay randomly selects one of
-five side-scrolling courses. Each course has three equal-length sections with different jump
-sequences and gravel lanes. Race three computer riders to the finish. First place awards
+five side-scrolling courses. Each course has three equal-length laps with different jump
+sequences and gravel lanes. A centered countdown fades through 3, 2, 1 and GO. Speed and boost heat appear over the course. Race three computer riders to the finish. Each rider’s place is decided at the line, then the bikes coast to a stop beyond it. First place awards
 10 crystals. The neighboring Learning Center offers discovery crystals and restores energy.
 
 Press Right or D for gas and Up/Down or W/S to change lanes on the ground. Release gas
 to coast. Opening the throttle briefly bogs the motor before it pulls hard. A standing start
 produces a series of bright exhaust bursts and a puff of smoke. In the air, Left or A leans back to lift the nose and Right leans forward to lower it. Hold Space to boost with a flickering exhaust flame and build engine
-heat. Each bike leaves a slightly uneven tire track through lane changes and over slopes, with gaps at jumps. Faster riding throws more dirt from the rear tire. Tracks last for the race. Dark gravel patches slow grounded bikes. Change lanes to pass them. Release boost to cool the bike and avoid overheating. An overheated bike trails dark exhaust smoke that thins as the engine cools. The fork and rear shock absorb landings independently. Land rear-wheel first on a downslope
-for extra speed. Landing too far back causes a wipeout. Press E or tap Remount to get up, lift the bike, and swing back onto the seat. An early press queues the remount until the rider settles. Touch buttons provide all five inputs. Race at moderate energy cost and
+heat. Each bike leaves a slightly uneven tire track through lane changes and over slopes, with gaps at jumps. Faster riding throws more dirt from the rear tire. Tracks last for the race. Dark gravel patches slow grounded bikes. Change lanes to pass them. Release boost to cool the bike and avoid overheating. Each overheat fills one of the three blocks at the right end of the boost gauge. The newly filled block flashes for two seconds, then stays lit. The third overheat in a single lap makes the bike explode and ends the race. The count resets each lap, and the owned bike is available for the next race. An overheated bike trails dark exhaust smoke that thins as the engine cools. The fork and rear shock absorb landings independently. Land rear-wheel first on a downslope
+for extra speed. A steep nose-first landing throws the rider over the bars. A tail-heavy landing can also cause a wipeout. Higher impact speed throws the rider farther, and the sliding bike cuts a sideways skid mark that lasts for the race. Press E or tap Remount to stand up, walk back to the bike, lift it, and swing back onto the seat. An early press queues the remount until the rider settles. Touch buttons provide all five inputs. Race at moderate energy cost and
 return to the shop with Esc or on exhaustion. The simulation lives in `dist/redline.js`.

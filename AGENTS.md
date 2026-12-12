@@ -2,7 +2,9 @@
 
 ## Read only the context needed
 
-Use the README documentation table to select the relevant area document. Read
+Use the README documentation table to select the relevant area document and read only
+the sections that apply. For new activities, start with the
+[activity integration checklist](docs/activities.md#integration). Read
 `docs/architecture.md` for changes to startup, shared state, input routing, or the game loop.
 Read `docs/saves-and-profiles.md` when adding persisted fields, changing ownership, migrating
 saves, or changing reset behavior. Other tasks can start directly with their area document.

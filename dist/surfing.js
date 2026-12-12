@@ -434,8 +434,12 @@ function beachWaveProfile(x,index,time,rental=false){
 const y=surfWaveY(x,index,time);
 // The breaking section peels right to left along each coastal swell.
 const front=820+((-time*.055+index*197)%600+600)%600;
-const delta=x-front,breaking=Math.exp(-Math.pow(delta/43,2));
+// Measure from the nearest repeating mouth, including across a section seam.
+const delta=x-front-600*Math.round((x-front)/600),breaking=Math.exp(-Math.pow(delta/43,2));
 return {y,front,breaking,height:((rental?9:6)+breaking*(rental?18:12))*coastalWaveSize(index,surfWaveDistance(index,time),time),foam:Math.max(0,1-Math.abs(delta-48)/100)};
+}
+function beachWaveFaceHeight(peel,waveSize,collapse,recovery){
+return recovery*(3+peel*15)*.8*waveSize*(1-collapse*.92);
 }
 function beachWaveSurfaceY(x,index,time){
 const distance=surfWaveDistance(index,time),collapse=Math.max(0,1-distance/45);
@@ -475,20 +479,6 @@ const resurfacing=(progress-.65)/(.35+resurfaceExtension);
 return {stage:'emerging',edge:24-48*resurfacing};
 }
 return null;
-}
-function drawBeachWaveOccupantFoam(x,y){
-if(y<beachShoreY(x)-SURF_SWELL_START-35||y>beachShoreY(x)-15)return;
-const time=state.surfRental?surfClock:frame*16.667;
-ctx.save();ctx.beginPath();ctx.rect(x-36,y-30,72,60);ctx.clip();clipBeachWaveWater();
-for(let i=0;i<3;i++){
-const foam=beachWaveWhitewaterProfile(x,i,time);if(!foam)continue;
-const offset=y-foam.y;
-if(offset<foam.top-24||offset>foam.bottom+24)continue;
-const distance=surfWaveDistance(i,time),collapse=Math.max(0,1-distance/45),shallows=Math.max(0,1-distance/110);
-ctx.globalAlpha=Math.min(1,(SURF_SWELL_START-distance)/30)*(.7+shallows*.2)*(1-collapse*.65);
-drawBeachWaveWhitewater(foam.lipX,beachWaveSurfaceY(foam.lipX,i,time),foam.height,time,i+foam.section*3);
-}
-ctx.restore();
 }
 function clipBeachWaveOccupant(x,y){
 // Paddle-out resurfacing spans three times the usual reveal distance.
@@ -567,6 +557,7 @@ if(grain>.55)rect(x,edge-5-grain*5,2,1,'#d9f5e8');
 ctx.restore();
 }
 function drawCoastalCrumble(time){
+ctx.save();clipBeachWaveWater();
 for(let island=0;island<islandPolys.length;island++){
 const poly=islandPolys[island];
 if(!islandInView(allIslands[island]))continue;
@@ -592,6 +583,7 @@ rect(x+nx*(spread+3+grain*4),y+ny*(spread+3+grain*4),2,1,'#bce7dc');
 }
 }
 }
+ctx.restore();
 }
 function drawBeachWaveLip(x,y,height,collapse,time,seed){
 if(height<5||collapse>.8)return;
@@ -725,7 +717,7 @@ const local=820+((x-820)%600+600)%600,w=beachWaveProfile(local,i,time,rental);
 const y=waveY(x),grain=surfFoamNoise(x+i*313),peel=w.breaking;
 const recovery=islandSwellStrength(x,y);
 if(!recovery)continue;
-const h=recovery*(3+peel*15)*.8*waveSize*(1-collapse*.92);
+const h=beachWaveFaceHeight(peel,waveSize,collapse,recovery);
 // The face has a soft water-colored back and a narrow, irregular crest.
 ctx.globalAlpha=recovery*fade*(.22+peel*.24+shallows*.12)*(1-collapse*.4);
 rect(x,y-h,3,h+5,'#4caaaf');
@@ -758,7 +750,6 @@ drawBeachWaveLip(x,waveY(x),height,collapse,time,i+section*3);
 }
 }
 }
-drawCoastalCrumble(time);
 ctx.restore();
 }
 function beachWaveWashProfile(distance){
@@ -1789,13 +1780,11 @@ if(!floatingSurfboard)return;
 const {x,y,session}=floatingSurfboard;
 ctx.save();ctx.translate(x,y);ctx.rotate(session.paddleHeading);
 clipBeachWaveOccupant(x,y);drawSurfShortboard(true);ctx.restore();
-drawBeachWaveOccupantFoam(x,y);
 }
 function drawSurfingWorld(){
 if(surfSession?.phase!=='paddling')return;
 const s=surfSession,heading=s.paddleHeading??-Math.PI/2;
 drawSurfRider(player.x,player.y,heading,true);
-drawBeachWaveOccupantFoam(player.x,player.y);
 }
 function drawSurfGame(){
 const s=surfSession;if(!s)return;

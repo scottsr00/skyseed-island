@@ -35,6 +35,12 @@ reaching the middle break.
 The rented beach waves and shorebreak keep moving while the explorer rides the windsurfer, even at rest.
 Catching a coastal lip fixes that wave size for the takeoff and ride.
 
+On the map, `drawCoastalCrumble()` draws the island fringe below land. A single
+`drawBeachWaves()` pass then draws the wave face, curl and foam over surface
+occupants, using `clipBeachWaveWater()` to exclude land. Swimmers and paddlers
+retain their separate duck-dive clips. See [layering boundaries](rendering-and-effects.md#layering-boundaries)
+for boat and windsurfer ordering.
+
 ## Riding artwork
 
 The face-on riding view uses a broad concave blue wave face with continuous lighting gradients,

@@ -1206,7 +1206,7 @@ const SAILING_DOCK={x:440,y:230},SAILING_BERTH={x:416,y:274},WINDSURFER_COST=50,
 // Screen/world north is -Y: the wind comes FROM NW and blows TO SE.
 const SAILING_WIND=Object.freeze({x:Math.SQRT1_2,y:Math.SQRT1_2,heading:Math.PI/4});
 const SAIL_FLIP_DURATION=1100;
-let windsurfSession=null;
+let windsurfSession=null,parkedWindsurfer=null;
 function windsurferTack(heading,previous=1){
 const cross=-Math.sin(heading)*SAILING_WIND.x+Math.cos(heading)*SAILING_WIND.y;
 return Math.abs(cross)<.12?previous:Math.sign(cross);
@@ -1234,16 +1234,23 @@ const progress=flip?Math.min(1,flip.elapsed/SAIL_FLIP_DURATION):0;
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const swing=flip?smooth((progress-.16)/.64):0;
 const side=flip?flip.from+(flip.to-flip.from)*swing:tack;
+// Raise the clew before reaching for the aft grip. A tack needs the rig
+// upright through the swing, even when turning in place.
+const speed=m?.velocity??70;
+const handling=flip?smooth(progress/.16)*(1-smooth((progress-.8)/.2)):0;
+const idle=m?.air?(m.mountDip||0):(1-smooth(speed/22))*(1-handling);
+const freeHand=m?.air?idle:(1-smooth((speed-8)/22))*(1-handling);
 // The rider stands behind the forward mast. Take the long arc around the bow,
 // never the short sternward arc that would sweep the boom through their torso.
-const spread=.78*(1-.4*(m?.trim||0));
+const sheeted=.78*(1-.4*(m?.trim||0));
+const spread=sheeted+(1.38-sheeted)*idle;
 const turn=flip?(flip.to-flip.from)*spread-Math.sign(flip.to-flip.from)*Math.PI*2:0;
 const angle=flip?flip.from*spread+turn*swing:tack*spread;
 const flutter=Math.sin(clock*.009)*(.3+(flip?1.2:0));
-return {tack,progress,side,angle,flutter,frontHand:m?.frontHand??0,
+return {tack,progress,side,angle,flutter,idle,freeHand,frontHand:m?.frontHand??0,
 backHand:flip?.backHand??1-(m?.frontHand??0),
 letGo:smooth(progress/.16),catchFront:smooth((progress-.28)/.28),
-moveAft:smooth((progress-.60)/.34),release:flip?smooth(progress/.16)*(1-smooth((progress-.8)/.2)):0,
+moveAft:smooth((progress-.60)/.34),release:handling,
 phase:!flip?'sailing':progress<.16?'release':progress<.8?'swing':'regrip'};
 }
 function windsurferOnBeamReach(heading){return Math.abs(Math.cos(heading)*SAILING_WIND.x+Math.sin(heading)*SAILING_WIND.y)<=.2;}
@@ -1322,7 +1329,7 @@ if(sharkWater(x,y))emitBoatWaveSpray(x,y,m.heading,30+125*force,true,section,
 if(l.age>650)m.landing=null;
 }
 function updateSailingWindUI(){
-$('#mapSailingRemount').hidden=!windsurfSession?.crash;
+$('#mapSailingRemount').hidden=!windsurfSession?.crash&&!canRecoverParkedWindsurfer();
 $('#mapSailingRemount').disabled=!!windsurfSession?.crash?.remountWanted;
 $('#sailingWindHud').hidden=!windsurfSession;$('#mapSailingTrim').hidden=!windsurfSession;$('#mapSailingJump').hidden=!windsurfSession;if(!windsurfSession)return;
 const jumpWave=windsurferJumpWave();
@@ -1331,7 +1338,7 @@ setSuggestionContent($('#mapSailingJump'),windsurfSession.air?'Front flip · Spa
 $('#mapSailingTrim').disabled=!!windsurfSession.crash||!!windsurfSession.air||(!windsurfSession.trimWanted&&!canTrimWindsurfer());
 setSuggestionContent($('#mapSailingTrim'),windsurfSession.trimWanted?'Ease sail · T ↗':'Sheet in · T ↗');
 const pose=windsurferSailPose(windsurfSession.heading,windsurfSession.clock,windsurfSession),drive=windsurfDrive(windsurfSession.heading);
-const status=windsurfSession.crash?(windsurfSession.crash.phase==='fall'?'Wipeout · E to get back on':windsurfSession.crash.phase==='collect'?'Collecting yourself…':windsurferCrashCanSwim(windsurfSession.crash)?'Swimming · arrows / WASD move · E remount · X dock':windsurfSession.crash.phase==='ready'?'Ready · E to get back on':windsurfSession.crash.phase==='return'?'Returning to the board…':'Climbing aboard…'):windsurfSession.air?(windsurfSession.air.flipElapsed!==null?'Forward loop!':windsurferCanFrontFlip()?'Airborne · Space to front flip':'Airborne · prepare to land'):jumpWave?.strength>.4?'Big wave · Space to jump':pose.phase==='release'?'Release back hand':pose.phase==='swing'?'Let the clew swing':pose.phase==='regrip'?'Regrip the boom':drive===0?'Head to wind · turn to catch the breeze':windsurfSession.trimWanted?'Trimmed reach · speed boost':canTrimWindsurfer()?'Beam reach · T to sheet in · Space jumps into waves':drive>.9?'Reaching · full breeze':'Sailing with the breeze';
+const status=windsurfSession.crash?(windsurfSession.crash.phase==='fall'?'Wipeout · E to get back on':windsurfSession.crash.phase==='collect'?'Collecting yourself…':windsurfSession.crash.phase==='ready'?'Ready · E to get back on':windsurfSession.crash.phase==='return'?'Returning to the board…':'Climbing aboard…'):windsurfSession.air?(windsurfSession.air.flipElapsed!==null?'Forward loop!':windsurferCanFrontFlip()?'Airborne · Space to front flip':'Airborne · prepare to land'):jumpWave?.strength>.4?'Big wave · Space to jump':pose.phase==='release'?'Release back hand':pose.phase==='swing'?'Let the clew swing':pose.phase==='regrip'?'Regrip the boom':drive===0?'Head to wind · turn to catch the breeze':windsurfSession.trimWanted?'Trimmed reach · speed boost':canTrimWindsurfer()?'Beam reach · T to sheet in · Space jumps into waves':drive>.9?'Reaching · full breeze':'Sailing with the breeze';
 if($('#sailingWindStatus').textContent!==status)$('#sailingWindStatus').textContent=status;
 }
 function nearSailingDock(){return !swimming&&!boating&&!voyage&&!surfSession&&!wakeboardRide&&!wakeboardCrash&&!dragonFlight&&!frisbeeGame&&!volleyball&&!beachTransfer&&!shoreRecovery&&!shoreClimb&&!diveAnimation&&Math.hypot(player.x-SAILING_DOCK.x,player.y-SAILING_DOCK.y)<38;}
@@ -1380,8 +1387,19 @@ m.air=null;m.landing=null;m.velocity=0;m.steering=0;m.trimWanted=false;m.trim=0;
 player.x=m.crash.x;player.y=m.crash.y;
 updateSailingWindUI();toast(reason==='unfinished-roll'?'Not enough airtime! Wipeout · E to recover, X for the dock.':'Wipeout! Press E to collect yourself and get back on. X returns to the dock.');
 }
+function canRecoverParkedWindsurfer(){
+const board=parkedWindsurfer?.crash.board;
+return !!board&&!windsurfSession&&!boating&&!voyage&&!fishingActive&&!surfSession&&!sharkRide&&!diveAnimation&&!shoreClimb&&!shoreRecovery&&!beachTransfer&&!wakeboardRide&&!wakeboardCrash&&!dragonFlight&&!yachtSession&&!rocketSession&&!bajaRace&&!redlineRace&&!frisbeeGame&&!volleyball&&Math.hypot(player.x-board.x,player.y-board.y)<=180;
+}
 function remountWindsurfer(){
-const c=windsurfSession?.crash;if(!c||c.remountWanted||document.querySelector('dialog[open]'))return;
+if(document.querySelector('dialog[open]'))return;
+if(canRecoverParkedWindsurfer()){
+if(!requireActivityPower())return;
+windsurfSession=parkedWindsurfer;parkedWindsurfer=null;
+const c=windsurfSession.crash;c.x=player.x;c.y=player.y;c.returnFromLand=!swimming;
+c.swim={...swimMotion,wake:[]};swimming=true;
+}
+const c=windsurfSession?.crash;if(!c||c.remountWanted)return;
 c.remountWanted=true;keys.clear();updateSailingWindUI();canvas.focus({preventScroll:true});
 }
 function windsurferRemountSpot(m){
@@ -1395,15 +1413,36 @@ return null;
 }
 function beginWindsurferRemount(m){
 const c=m.crash,target=windsurferRemountSpot(m);
-if(!target){c.remountWanted=false;toast('The board is blocked. Press E to retry, or X to return to the Sailing dock.');return;}
+if(!target){c.remountWanted=false;releaseWindsurfer(m,!!c.returnFromLand);toast('The board is blocked. Press E to retry.');return;}
 const f=Math.cos(target.heading),sn=Math.sin(target.heading);
 c.phase='return';c.returnElapsed=0;c.boardFrom={...c.board};c.target=target;
 c.from={x:c.x,y:c.y};c.to={x:target.x-f*6-SAILING_WIND.x*5,y:target.y-sn*6-SAILING_WIND.y*5};
 c.returnDuration=Math.max(650,Math.hypot(c.to.x-c.x,c.to.y-c.y)/65*1000);
 c.facing=Math.atan2(c.to.y-c.y,c.to.x-c.x);
 }
-function windsurferCrashCanSwim(c){
-return c?.phase==='ready'&&sharkWater(c.x,c.y)&&windsurferImpactFloor(c.x,c.y)===0;
+function releaseWindsurfer(m,land,recover=false){
+const c=m.crash;
+parkedWindsurfer=m;windsurfSession=null;
+swimming=!land;player.x=c.x;player.y=c.y;keys.clear();
+resetSwimMotion();
+if(recover){
+shoreRecovery={elapsed:0,heading:c.heading,windsurfer:m};
+startGoggleToss(c.board);
+}else if(c.remountWanted){
+c.remountWanted=false;remountWindsurfer();
+}
+save();updateWaterControls();
+}
+function windsurferRecoverySurface(c){
+swimming=false;
+const land=(x,y)=>canWalk(x,y);
+const water=(x,y)=>sharkWater(x,y)&&windsurferImpactFloor(x,y)===0;
+for(let radius=0;radius<=240;radius+=4)for(let i=0;i<(radius?16:1);i++){
+const angle=c.heading+i*Math.PI/8,x=c.x+Math.cos(angle)*radius,y=c.y+Math.sin(angle)*radius;
+const walkable=land(x,y);
+if(walkable||water(x,y))return {x,y,land:walkable};
+}
+return null;
 }
 function advanceWindsurferCrash(m,dt){
 const c=m.crash,t=dt/1000,from={x:c.x,y:c.y},phase=c.phase;c.elapsed+=dt;
@@ -1415,13 +1454,7 @@ c.z=windsurferImpactFloor(c.x,c.y)+2+(wet?0:c.pose.hip3[2]-2)*u;
 if(c.collectElapsed===700)c.phase='ready';
 }else if(c.phase==='ready'){
 if(c.remountWanted)beginWindsurferRemount(m);
-else if(windsurferCrashCanSwim(c)){
-const dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0);
-const dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0);
-const length=Math.hypot(dx,dy)||1,speed=.065*dt;
-if(dx||dy){const x=c.x+dx/length*speed,y=c.y+dy/length*speed;if(sharkWater(x,y)&&windsurferImpactFloor(x,y)===0){c.x=x;c.y=y;}}
-recordSwimTrail(c.swim,from,c);
-}
+else{releaseWindsurfer(m,c.returnFromLand);return;}
 }else if(c.phase==='return'){
 c.returnElapsed=Math.min(c.returnDuration,c.returnElapsed+dt);const u=smooth(c.returnElapsed/c.returnDuration);
 c.x=c.from.x+(c.to.x-c.from.x)*u;c.y=c.from.y+(c.to.y-c.from.y)*u;
@@ -1434,7 +1467,7 @@ if(c.returnElapsed===c.returnDuration){c.phase='mount';c.mountElapsed=0;c.board.
 }else if(c.phase==='mount'){
 c.mountElapsed=Math.min(1100,c.mountElapsed+dt);
 if(c.mountElapsed===1100){
-if(!windsurferClear(c.board.x,c.board.y,c.target.heading)){c.phase='ready';c.remountWanted=false;toast('The board is blocked. Press E to recover it again.');}
+if(!windsurferClear(c.board.x,c.board.y,c.target.heading)){c.x=c.from.x;c.y=c.from.y;c.phase='ready';c.remountWanted=false;releaseWindsurfer(m,c.returnFromLand);toast('The board is blocked. Press E to retry.');}
 else{player.x=c.board.x;player.y=c.board.y;m.heading=c.target.heading;m.tack=windsurferTack(m.heading);m.frontHand=0;m.leadFoot=m.tack<0?0:1;
 m.velocity=0;m.steering=0;m.trim=0;m.trimWanted=false;m.air=null;m.flip=null;m.crash=null;m.waveContacts=null;m.waveSpraySweep=null;m.distance=0;m.windsurfWakeGap=true;keys.clear();updateSailingWindUI();return;}
 }
@@ -1446,11 +1479,31 @@ c.y=Math.max(20,Math.min(WORLD.height-20,c.y+c.vy*travel));
 c.vx*=Math.exp(-drag*t);c.vy*=Math.exp(-drag*t);
 const floor=windsurferImpactFloor(c.x,c.y);
 if(!c.grounded){c.z+=c.vz*t-90*t*t;c.vz-=180*t;
-if(c.z<=floor+9){c.z=floor+9;c.vz=0;c.grounded=true;
-if(sharkWater(c.x,c.y))emitBoatWaveSpray(c.x,c.y,c.heading,Math.max(30,c.speed*.55),true,null,windsurferSprayEffect(m));
+if(c.z<=floor+9){
+if(!floor&&sharkWater(c.x,c.y)){
+const impact=Math.hypot(c.vx,c.vy,Math.min(0,c.vz)),force=Math.min(1,impact/180);
+emitBoatWaveSpray(c.x,c.y,c.heading,40+force*80,true,null,{motion:m,scale:.85+force*.35});
+c.impactScale=1.55+force*.85;
+}
+c.z=floor+9;c.vz=0;c.grounded=true;
 }}
-else{c.settle=Math.min(1,c.settle+t*3);c.z=floor+9-7*c.settle;}
-if(c.grounded&&c.settle===1&&c.elapsed>=1000){c.phase='collect';c.collectElapsed=0;c.vx=0;c.vy=0;}
+else{
+const previous=c.settle;
+c.settle=Math.min(1,c.settle+t*3);c.z=floor+9-7*c.settle;
+// The rider slides beyond the first contact. Anchor the larger crown where
+// the torso hits, then let the swimmer move independently of the rings.
+if(c.impactScale&&previous<.36&&c.settle>=.36){
+const x=c.x+c.vx*.07,y=c.y+c.vy*.07;
+if(sharkWater(x,y)&&!windsurferImpactFloor(x,y))c.splash={x,y,start:c.elapsed,scale:c.impactScale};
+}
+}
+if(c.grounded&&c.settle===1&&c.elapsed>=1000){
+const surface=windsurferRecoverySurface(c);
+if(!surface){finishWindsurfing();return;}
+c.x=surface.x;c.y=surface.y;c.vx=0;c.vy=0;c.returnFromLand=surface.land;
+if(surface.land){c.phase='ready';c.collectElapsed=700;releaseWindsurfer(m,true,true);return;}
+swimming=true;c.phase='collect';c.collectElapsed=0;
+}
 }
 player.x=c.x;player.y=c.y;
 if(c.swim){
@@ -1461,11 +1514,40 @@ m.spray=(m.spray||[]).filter(p=>{p.age+=t;return p.age<p.life+.22;});
 m.waveSplashes=(m.waveSplashes||[]).filter(p=>{p.age+=dt;return p.age<850;});
 
 }
+function flailWindsurferLimbs(p,c,angle){
+// Swing in the tumbling rider's frame, then solve in world space so the
+// elbows and knees retain their lengths even as the torso settles.
+const f=Math.cos(c.heading),s=Math.sin(c.heading),ca=Math.cos(angle),sa=Math.sin(angle);
+const direction=(forward,side,up)=>{
+const a=forward*ca-up*sa;
+return [f*a-s*side,s*a+f*side,forward*sa+up*ca];
+};
+const t=Math.min(1,c.elapsed/85),release=t*t*(3-2*t);
+const swing=(root,joint,rest,reach,length,bend)=>{
+const end=rest.map((v,i)=>v+(root[i]+reach[i]-v)*release);
+const hint=bend.map((v,i)=>v*release+(joint[i]-root[i])/length*(1-release));
+return windsurfJoint(root,end,length,length,hint);
+};
+for(let i=0;i<2;i++){
+const hand=p.hands[i],side=i?-1:1;
+const sweep=c.elapsed*.018-.7+i*Math.PI;
+const reach=direction(3+5*Math.cos(sweep),side*(6+2*Math.cos(sweep)),9*Math.sin(sweep));
+const arm=swing(hand.start3,hand.elbow3,hand.hand3,reach,6,direction(-1,side*.4,-.5));
+hand.elbow3=arm.joint;hand.hand3=arm.end;
+const leg=p.legs[i],kick=c.elapsed*.022+i*Math.PI;
+const stride=direction(7*Math.sin(kick),side*(3+1.5*Math.cos(kick)),-6.5-2*Math.cos(kick));
+const knee=swing(leg.hip3,leg.knee3,leg.foot3,stride,5.4,direction(1,side*.2,0));
+leg.knee3=knee.joint;leg.foot3=knee.end;
+const foot=direction(1,0,.3*Math.sin(kick));
+leg.heel3=knee.end.map((v,j)=>v-.7*foot[j]);
+leg.toe3=knee.end.map((v,j)=>v+1.5*foot[j]);
+}
+}
 function drawWindsurferCrash(m,boardRig){
 const c=m.crash,wet=sharkWater(c.x,c.y)&&windsurferImpactFloor(c.x,c.y)===0;
 // Once the fall meets water, use precisely the ordinary idle/stroking swimmer.
 if(wet&&c.grounded&&(c.phase!=='fall'||c.settle>.55)&&!(c.phase==='mount'&&c.mountElapsed>=160)){
-drawSwimmingCharacter(c.x,c.y,c.swim);drawBeachWaveOccupantFoam(c.x,c.y);return;
+drawSwimmingCharacter(c.x,c.y,c.swim);return;
 }
 const originalF=Math.cos(c.heading),originalS=Math.sin(c.heading),base=c.pose.hip3;
 const smooth=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
@@ -1479,14 +1561,17 @@ return [c.x+f*along-sn*b,c.y+sn*along+f*b,c.z+height];
 const p={...c.pose,face:c.facing??c.heading};
 for(const key of ['hip3','shoulder3','head3'])p[key]=world(c.pose[key]);
 p.legs=c.pose.legs.map(l=>{const leg={...l};for(const key of ['hip3','knee3','foot3','heel3','toe3'])leg[key]=world(l[key]);return leg;});
+const flailing=wet&&c.phase==='fall';
 const release=Math.min(1,c.elapsed/140);
 p.hands=c.pose.hands.map((h,i)=>{
+if(flailing)return {...h,gripping:false,start3:world(h.start3),elbow3:world(h.elbow3),hand3:world(h.hand3)};
 const side=i?1:-1,target=h.start3.map((v,j)=>v+(j===0?originalF*5-originalS*side*5:j===1?originalS*5+originalF*side*5:-3));
 // A brief hand to the head reads as gathering oneself before returning to the rig.
 if(c.phase==='collect'&&i===0){const wipe=Math.sin(Math.PI*collect);for(let j=0;j<3;j++)target[j]+=(c.pose.head3[j]-target[j])*wipe;}
 const end=h.hand3.map((v,j)=>v+(target[j]-v)*release),arm=windsurfJoint(h.start3,end,6,6,[0,0,-1]);
 return {...h,gripping:false,start3:world(h.start3),elbow3:world(arm.joint),hand3:world(arm.end)};
 });
+if(flailing)flailWindsurferLimbs(p,c,angle);
 if(c.phase==='mount'){
 if(wet){
 const local=(a,b,z)=>[c.x+f*a-sn*b,c.y+sn*a+f*b,z];
@@ -1512,7 +1597,7 @@ for(const key of ['heel3','toe3'])leg[key]=leg[key].map((v,j)=>v+solved.end[j]-l
 leg.foot3=solved.end;leg.knee3=solved.joint;
 for(const key of ['start3','elbow3','hand3'])p.hands[i][key]=mix(p.hands[i][key],target.hands[i][key],key==='start3'?body:hand);
 const arm=windsurfJoint(p.hands[i].start3,p.hands[i].hand3,6,6,[SAILING_WIND.x*.3,SAILING_WIND.y*.3,-1]);
-p.hands[i].elbow3=arm.joint;p.hands[i].hand3=arm.end;p.hands[i].gripping=hand>.9;
+p.hands[i].elbow3=arm.joint;p.hands[i].hand3=arm.end;p.hands[i].gripping=hand>.9&&target.hands[i].gripping;
 }
 p.face+=(Math.atan2(Math.sin(target.face-p.face),Math.cos(target.face-p.face)))*body;
 }
@@ -1532,6 +1617,7 @@ function startWindsurfing(){
 if(!state.windsurfer||!nearSailingDock()||document.querySelector('dialog[open]')||!requireActivityPower())return;
 if(!windsurferClear(SAILING_BERTH.x,SAILING_BERTH.y,Math.PI/2)){toast('Clear the Sailing berth before launching.');return;}
 stopFishing();clearSharkRide();resetSwimMotion();
+parkedWindsurfer=null;
 windsurfSession={safe:{x:SAILING_DOCK.x,y:SAILING_DOCK.y-18},heading:Math.PI/2,tack:windsurferTack(Math.PI/2),frontHand:0,flip:null,velocity:0,steering:0,trim:0,trimWanted:false,clock:0,wake:[],bowWake:[],distance:0};
 player.x=SAILING_BERTH.x;player.y=SAILING_BERTH.y;swimming=true;keys.clear();closeMapPanel();save();updateWaterControls();canvas.focus({preventScroll:true});
 }
@@ -1543,11 +1629,14 @@ const safe=windsurfSession.safe;windsurfSession=null;swimming=false;player.x=saf
 // length shrinks to the last three board units (roughly a foot) when planing.
 function windsurferWaterPose(velocity=0,clock=0){
 const t=Math.max(0,Math.min(1,(velocity-75)/100)),planing=t*t*(3-2*t);
+// The leading edge of the wake starts receding before the board fully lifts.
+const speed=Math.max(0,Math.min(1,(velocity-40)/(WINDSURFER_MAX_SPEED-40)));
+const contactLength=39-36*speed*speed*(3-2*speed);
 const wave=Math.sin(clock*.023)+.47*Math.sin(clock*.037+1.3)+.2*Math.sin(clock*.061+.4);
 const rise=Math.max(0,wave-.2),lift=planing*rise*.95;
 const falling=-(.023*Math.cos(clock*.023)+.01739*Math.cos(clock*.037+1.3)+.0122*Math.cos(clock*.061+.4));
 return {planing,lift,pitch:planing*(.055+.018*Math.sin(clock*.019)+rise*.025),
-contactLength:39-36*planing,contact:lift<.12,impact:planing*Math.max(0,falling)*20};
+contactLength,contact:lift<.12,impact:planing*Math.max(0,falling)*20};
 }
 function windsurferBoardPose(m,clock=0){
 const water=windsurferWaterPose(m?.velocity??70,clock),air=m?.air;
@@ -1566,47 +1655,92 @@ water.pitch+=(l.pitch-water.pitch)*(1-t)*(1-t);water.lift*=t*t*(3-2*t);
 }
 return water;
 }
+const WINDSURFER_SPRAY_EDGE=[[21,0],[9,3.36],[-5,3.22],[-18,1.96]];
+function windsurferWakePoint(water,t){
+// Measure back from the wet bow so the live crest and its trail meet on each rail.
+const along=-18+water.contactLength*(1-t);
+const width=boatSprayHullWidth(WINDSURFER_SPRAY_EDGE,along);
+const spread=(.7+1.8*t)*(1-water.planing);
+return [along,width+spread-.4*water.planing];
+}
 function recordWindsurferWake(motion,from,to,heading){
 if(motion.air){motion.windsurfWakeGap=true;return;}
 const distance=Math.hypot(to.x-from.x,to.y-from.y);if(distance<.001)return;
 motion.wake=[];motion.bowWake??=[];motion.distance??=0;
 const spacing=2.52,c=Math.cos(heading),s=Math.sin(heading),velocity=motion.velocity||0;
+const speed=Math.min(1,velocity/WINDSURFER_MAX_SPEED);
 for(let d=spacing-motion.distance;d<=distance;d+=spacing){
 const clock=(motion.clock||0)-(distance-d)/Math.max(1,velocity)*1000,water=windsurferWaterPose(velocity,clock);
 if(!water.contact){motion.windsurfWakeGap=true;continue;}
 const serial=motion.wakeSerial=(motion.wakeSerial||0)+1;
-const jitter=water.planing*Math.sin(serial*2.399+clock*.009),along=-18+water.contactLength*.12;
+const jitter=water.planing*Math.sin(serial*2.399+clock*.009);
+const [along,width]=windsurferWakePoint(water,.2);
+const displacement=Math.sqrt(speed)*(1-water.planing);
 for(const side of [-1,1]){
-const across=side*(1.8+(1-water.planing)*1.7)+jitter*.6;
+const across=side*width+jitter*.6;
 const x=from.x+(to.x-from.x)*d/distance+c*along-s*across;
 const y=from.y+(to.y-from.y)*d/distance+s*along+c*across;
 if(sharkWater(x,y))motion.bowWake.push({x,y,heading:heading+jitter*.08,side,age:0,scale:.42,
-wakeSize:1-water.planing*.3+water.impact*.6+(jitter+1)*water.planing*.25,
-speed:Math.min(1,velocity/175)*(.65+water.impact*.35),velocity,breakBefore:!!motion.windsurfWakeGap});
+wakeSize:1+displacement*.4-water.planing*.3+water.impact*.6+(jitter+1)*water.planing*.25,
+speed:speed*(.65+water.impact*.35)+displacement*.38,velocity,breakBefore:!!motion.windsurfWakeGap});
 }
 motion.windsurfWakeGap=false;
 }
 motion.distance=(motion.distance+distance)%spacing;motion.bowWake=motion.bowWake.slice(-256);
 }
-const WINDSURFER_SPRAY_EDGE=[[21,0],[9,3.36],[-5,3.22],[-18,1.96]];
+function drawWindsurferBowWake(water,velocity,clock){
+if(!water.contact||!(velocity>.5)||water.planing===1)return;
+const strength=Math.min(1,Math.sqrt(velocity/45))*(1-water.planing);
+ctx.save();ctx.lineCap='round';
+const alpha=ctx.globalAlpha;
+for(const side of [-1,1]){
+let [x,y]=windsurferWakePoint(water,0);
+for(let i=1;i<=8;i++){
+const t=i/10,[nextX,nextY]=windsurferWakePoint(water,t);
+const pulse=Math.sin(i*1.8-clock*.012+side);
+ctx.beginPath();ctx.moveTo(x,side*y);ctx.lineTo(nextX,side*nextY);
+ctx.globalAlpha=alpha*strength*(1-t)*.28;
+ctx.lineWidth=3.6;ctx.strokeStyle='#92d7d4';ctx.stroke();
+ctx.globalAlpha=alpha*strength*(1-t)*(.65+.2*pulse);
+ctx.lineWidth=1.55-t+.3*pulse;ctx.strokeStyle='#effff6';ctx.stroke();
+x=nextX;y=nextY;
+}
+}
+ctx.restore();
+}
 function windsurferSprayEffect(m){return {motion:m,edge:WINDSURFER_SPRAY_EDGE,scale:.5,perSection:4};}
 function advanceWindsurferWaves(m,dt){
 m.spray=(m.spray||[]).filter(p=>{p.age+=dt/1000;return p.age<p.life+.22;}).slice(-400);
 m.waveSplashes=(m.waveSplashes||[]).filter(p=>{p.age+=dt;return p.age<850;});
 if((m.air?.height||0)>2){m.waveContacts=null;m.waveSpraySweep=null;return;}
 const time=state.surfRental?surfClock:frame*16.667,effect=windsurferSprayEffect(m);
-advanceBoatWaveSpray(time,effect);
-const previous=m.waveContacts||[],contacts=Array.from({length:3},(_,i)=>boatWaveContact(player.x,player.y,m.heading,'fishing',i,time,21));
-m.waveContacts=contacts;
-if(m.velocity<12)return;
-for(let i=0;i<contacts.length;i++){
-const hit=contacts[i],before=previous[i];
+// The swell can catch an idle board from behind. Start at whichever end
+// meets the crest first, then let the shared spray sweep follow contact.
+let rig;
+effect.railPoint=(along,across)=>{
+rig??=windsurferRig(player.x,player.y,m.heading,m.clock,m,windsurferWavePose(m,time));
+const rail=rig.world(along,across,0),[x,y]=rig.project(rail),z=Math.max(0,rig.heightAt(rail));
+return [x,y+z,z];
+};
+const bow=effect.edge[0][0],stern=effect.edge.at(-1)[0];
+const previous=m.waveContacts||[];
+m.waveContacts=Array.from({length:3},(_,i)=>[bow,stern].map(along=>boatWaveContact(player.x,player.y,m.heading,'fishing',i,time,along)));
+if(!m.waveSpraySweep){
+for(let i=0;i<3;i++){
+const ends=m.waveContacts[i];
+for(let end=0;end<2;end++){
+const hit=ends[end],before=previous[i]?.[end];
 if(!hit||!before||Math.abs(hit.offset-before.offset)>=60||hit.offset*before.offset>0)continue;
-const impact=(24+Math.min(180,m.velocity)*.65)*Math.sqrt(hit.strength);
-emitBoatWaveSpray(hit.x,hit.y,m.heading,impact,false,0,effect);
-m.waveSpraySweep={next:1,index:i,impact,direction:Math.sign(hit.offset-before.offset)};
-advanceBoatWaveSpray(time,effect);break;
+const direction=Math.sign(hit.offset-before.offset),other=ends[1-end];
+if(!direction||before.offset===0||(other&&direction*(hit.offset-other.offset)<0))continue;
+const impact=(32+Math.min(180,m.velocity)*.6)*Math.sqrt(hit.strength);
+m.waveSpraySweep={next:0,index:i,impact,direction,reverse:end===1};
+break;
 }
+if(m.waveSpraySweep)break;
+}
+}
+advanceBoatWaveSpray(time,effect);
 }
 function clipWindsurferWaveSpray(rig){
 const edge=WINDSURFER_SPRAY_EDGE,outline=[...edge.map(([a,b])=>[a,-b]),...edge.slice(1).reverse()];
@@ -1670,18 +1804,20 @@ const step=(from,to,start,end)=>{
 const u=ease(start,end),moving=t>start&&t<end;
 return {local:moving?from.map((v,i)=>v+(to[i]-v)*u+(i===2?Math.sin(Math.PI*u)*1.35:0)):(u===0?from:to).slice(),planted:!moving};
 };
-let front={local:[0,oldRail,1],planted:true},rear={local:[-10,oldRail,1],planted:true};
+// Keep both feet near the mast until the board starts planing.
+const planing=rig.water.planing,frontAlong=3*(1-planing),rearAlong=-3-7*planing;
+let front={local:[frontAlong,oldRail,1],planted:true},rear={local:[rearAlong,oldRail,1],planted:true};
 if(flip){
 // First stand shoulder-width apart at the front, facing the nose. Then move
 // only the old front foot aft onto the new rail; the new front foot stays put.
-rear=step([-10,oldRail,1],[0,newRail,1],.2,.44);
-front=step([0,oldRail,1],[-10,newRail,1],.54,.86);
+rear=step(rear.local,[frontAlong,newRail,1],.2,.44);
+front=step(front.local,[rearAlong,newRail,1],.54,.86);
 }
 const feet=[];feet[leadFoot]=front;feet[1-leadFoot]=rear;
 const across=(front.local[1]+rear.local[1])*.5;
 const shifting=flip?Math.sin(Math.PI*ease(.18,.9)):0;
-const weight=flip?4*(ease(.18,.44)-ease(.54,.9)):0;
-return {feet3:feet.map(f=>rig.world(...f.local)),feetLocal:feet.map(f=>f.local),planted:feet.map(f=>f.planted),leadFoot,across,weight,crouch:shifting*.55};
+const along=-3-2*planing+(flip?(frontAlong-rearAlong)*.4*(ease(.18,.44)-ease(.54,.9)):0);
+return {feet3:feet.map(f=>rig.world(...f.local)),feetLocal:feet.map(f=>f.local),planted:feet.map(f=>f.planted),leadFoot,across,along,crouch:shifting*.55};
 }
 function windsurferRiderPose(rig,clock=0,m=null){
 const wind=SAILING_WIND,sail=rig.sail,heading=rig.heading;
@@ -1690,16 +1826,28 @@ const load=speed*windsurfDrive(heading)*(1-release*.8);
 const flex=Math.sin(clock*.006)*.25*speed;
 const stance=windsurferFootPose(rig,m),{across,feet3}=stance;
 const aftLean=rig.water.aftLean||0,rearLoad=speed*(1-release*.85);
-const hipHeight=10.1-load*.9-flex-release*.25-stance.crouch-speed*1.4-aftLean*1.6;
+const hipHeight=9.6+rig.water.planing*.5-load*.9-flex-release*.25-stance.crouch-speed*1.4-aftLean*1.6;
 // Settle onto the tail foot under sail pressure, and return toward center to step.
-const carve=(m?.steering||0)*speed*.7,hip3=rig.world(-5+stance.weight-rearLoad*3-aftLean*1.4,across+carve,hipHeight);
+const balanceSide=rig.riderSide;
+const carve=(m?.steering||0)*speed*.7,hip3=rig.world(stance.along-rearLoad*3-aftLean*1.4,across+carve-balanceSide*sail.idle*1.6,hipHeight);
 hip3[0]-=wind.x*(.4+load*.8);hip3[1]-=wind.y*(.4+load*.8);
 // With sail pressure the rider sits out upwind; during a flip they stand taller
 // and bring the rig close. Feet stay planted and knees absorb the weight transfer.
 const forward=[Math.cos(heading),Math.sin(heading),0];
-const lean=.8+load*2,shoulder3=[hip3[0]-wind.x*lean-forward[0]*4*aftLean,hip3[1]-wind.y*lean-forward[1]*4*aftLean,hip3[2]+9.1-aftLean];
+const forwardWithWind=forward[0]*wind.x+forward[1]*wind.y;
+const lean=.8+load*2+Math.max(0,-forwardWithWind-.7)*(1-rig.water.planing);
+const shoulderAft=4*aftLean+(1-rig.water.planing);
+const shoulder3=[hip3[0]-wind.x*lean-forward[0]*shoulderAft,hip3[1]-wind.y*lean-forward[1]*shoulderAft,hip3[2]+9.1-aftLean];
 const shoulderAxis=[forward[1],-forward[0],0];
 const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+// Sit out over the windward rail and hinge at the waist toward the mast.
+const bend=sail.idle*.78;
+const reach=9.1*Math.sin(bend);
+for(let i=0;i<2;i++){
+const direction=forward[i]*.74-shoulderAxis[i]*balanceSide*.3;
+shoulder3[i]+=(hip3[i]-shoulder3[i])*sail.idle+direction*reach;
+}
+shoulder3[2]-=9.1*(1-Math.cos(bend));
 const targets=[];
 for(let hand=0;hand<2;hand++){
 const wasFront=hand===sail.frontHand;
@@ -1720,17 +1868,44 @@ target=lerp(lerp(rig.rail3(.32,from),free,sail.letGo),rig.rail3(.12-.08*sail.mov
 gripping=sail.letGo===0||sail.catchFront===1;
 }
 }
-targets.push({hand,front,gripping,target});
+const releaseGrip=front?0:sail.freeHand;
+targets.push({hand,front,gripping:gripping&&!releaseGrip,target,releaseGrip});
 }
 // Fit the shoulder to the whole reach so opening or closing a hand never pops the pose.
 for(let pass=0;pass<8;pass++)for(const hand of targets){
 const sign=hand.hand?1:-1,start=shoulder3.map((v,i)=>v+shoulderAxis[i]*sign*1.8);
 const delta=hand.target.map((v,i)=>v-start[i]),distance=Math.hypot(...delta),reach=11.5;
-if(distance>reach)for(let i=0;i<3;i++)shoulder3[i]+=delta[i]*(distance-reach)/distance;
+if(distance>reach)for(let i=0;i<3;i++)shoulder3[i]+=delta[i]*(distance-reach)/distance*(1-hand.releaseGrip);
+}
+// Guide the mast arm around the rising sail.
+const swingArm=sail.freeHand*(1-sail.idle**3);
+const elbowDown=[wind.x*.3,wind.y*.3,-1],elbowHint=[...elbowDown];
+for(let i=0;i<2;i++){
+const outward=2*(shoulderAxis[i]*balanceSide-forward[i]);
+elbowHint[i]+=(outward-elbowHint[i])*swingArm;
 }
 const arms=targets.map(hand=>{
 const sign=hand.hand?1:-1,start=shoulder3.map((v,i)=>v+shoulderAxis[i]*sign*1.8);
-const solved=windsurfJoint(start,hand.target,6,6,[wind.x*.3,wind.y*.3,-1]);
+const solved=windsurfJoint(start,hand.target,6,6,hand.front?elbowHint:elbowDown);
+if(hand.releaseGrip){
+// The rider's back tilts with the spine. Tuck the elbow behind the ribs
+// and let the forearm hang with gravity, independent of the sail angle.
+const spine=shoulder3.map((v,i)=>v-hip3[i]);
+const back=[-forward[0]*spine[2],-forward[1]*spine[2],forward[0]*spine[0]+forward[1]*spine[1]];
+const tucked=spine.map((v,i)=>-v+.55*back[i]);
+const upper=solved.joint.map((v,i)=>v-start[i]);
+const lower=solved.end.map((v,i)=>v-solved.joint[i]);
+// Rotate each segment into the grip pose without changing its length.
+const swing=(root,held,rest)=>{
+const length=Math.hypot(...rest);
+const direction=lerp(held,rest.map(v=>6*v/length),hand.releaseGrip);
+const scale=6/Math.hypot(...direction);
+return root.map((v,i)=>v+direction[i]*scale);
+};
+solved.joint=swing(start,upper,tucked);
+solved.end=swing(solved.joint,lower,[0,0,-1]);
+hand.target=solved.end;
+}
 return {...hand,start3:start,elbow3:solved.joint,hand3:solved.end,start:rig.project(start),elbow:rig.project(solved.joint),point:rig.project(solved.end)};
 });
 // Pelvis attachment follows the actual foot span, not the shoulder's travel-facing
@@ -1830,23 +2005,99 @@ ctx.restore();
 for(const reach of reaches)if(reach.depth>0)arm(reach.hand);
 ctx.restore();
 }
-function drawPlayerWindsurfer(){
-if(!windsurfSession)return;
-const m=windsurfSession;drawBoatWake(m);
+// Sample the wave in board coordinates. The face steepens and narrows
+// towards the barrel, while the back of the swell falls away more gently.
+function windsurferWavePose(m,time,x=player.x,y=player.y){
+if(!m||m.crash||m.air||y<beachShoreY(x)-SURF_SWELL_START-70)return null;
+const c=Math.cos(m.heading),s=Math.sin(m.heading);
+for(let i=0;i<3;i++){
+const distance=surfWaveDistance(i,time),offset=y-beachWaveSurfaceY(x,i,time);
+if(Math.abs(offset)>65)continue;
+const fade=Math.min(1,(SURF_SWELL_START-distance)/30);
+const size=coastalWaveSize(i,distance,time),collapse=Math.max(0,1-distance/45);
+const profile=beachWaveProfile(x,i,time),foam=beachWaveWhitewaterProfile(x,i,time);
+const slope=(beachWaveSurfaceY(x+2,i,time)-beachWaveSurfaceY(x-2,i,time))/4;
+const crossing=Math.abs(s-c*slope)/Math.hypot(1,slope);
+// Only dense whitewater can overrun the board. The thin tail of the
+// previous break reaches far along the next unbroken shoulder.
+let broken=0,wash=0;
+if(foam&&profile.foam>.1){
+const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+const planing=smooth((m.velocity-75)/25)*smooth((crossing-.15)/.15);
+const depth=y-foam.y,lipStart=8*foam.height/50;
+// Let the board settle as the mouth peels across it, without snapping
+// between the height of the unbroken crest and the trough.
+broken=(1-planing)*smooth((x-foam.lipX-lipStart)/16)*smooth((profile.foam-.1)/.25);
+if(depth>foam.top-20&&depth<foam.bottom+21)
+wash=broken*fade*islandSwellStrength(x,y)*size*(1-collapse*.92)*(5+11*profile.foam);
+}
+const sample=along=>{
+const px=x+c*along,py=y+s*along;
+const delta=py-beachWaveSurfaceY(px,i,time);
+const peel=beachWaveProfile(px,i,time).breaking;
+const width=delta>0?38-20*peel:40;
+if(Math.abs(delta)>=width)return 0;
+const height=beachWaveFaceHeight(peel,size,collapse,islandSwellStrength(px,py));
+return (1-broken)*fade*height*(1+.35*peel)*(.5+.5*Math.cos(Math.PI*delta/width));
+};
+const nose=sample(14),tail=sample(-14),middle=sample(0);
+const lift=Math.max(middle,(nose+tail)/2);
+if(lift>0||wash>0)return {lift,pitch:Math.atan2(nose-tail,28),wash};
+}
+return null;
+}
+// Intersect the actual tilted fabric with the top of the wash in 3D.
+// This also leaves a dipped clew in the foam when the mast is well clear.
+function windsurferDrySail(rig,height){
+const outline=rig.outlineLocal.map(([u,h])=>rig.sailPoint3(u,h)),dry=[];
+let a=outline.at(-1),za=rig.heightAt(a);
+for(const b of outline){
+const zb=rig.heightAt(b);
+if((za>height)!==(zb>height)){
+const t=(height-za)/(zb-za);
+dry.push(rig.project(a.map((v,j)=>v+t*(b[j]-v))));
+}
+if(zb>height)dry.push(rig.project(b));
+a=b;za=zb;
+}
+return dry;
+}
+function clipWindsurferWhitewater(rig,height){
+const dry=windsurferDrySail(rig,height);
+if(dry.length<3)return;
+ctx.beginPath();ctx.rect(camera.x,camera.y,WORLD.viewWidth,WORLD.viewHeight);
+ctx.moveTo(...dry[0]);
+for(let i=1;i<dry.length;i++)ctx.lineTo(...dry[i]);
+ctx.closePath();ctx.clip('evenodd');
+}
+function drawPlayerWindsurfer(wave=null){
+const m=windsurfSession||parkedWindsurfer;if(!m)return;
+if(!windsurfSession){
+const c=m.crash,b=c.board;
+drawWindsurfer(b.x,b.y,b.heading??m.heading,m.clock,0,{...m,crash:null,velocity:0,wreckFold:1,air:{height:b.floor,flipElapsed:null}});
+return;
+}
 const effect=windsurferSprayEffect(m);drawBoatWaveSplashes('windsurfer',effect);
 drawBoatTrimSpray(player.x,player.y,m.heading,'windsurfer',false,effect);
 const c=m.crash,board=c?.board;
 const wreck=c?{...m,crash:null,velocity:0,wreckFold:Math.min(1,c.elapsed/600)*(c.phase==='mount'?Math.max(0,1-c.mountElapsed/600):1),air:{height:Math.max(board.floor,board.height-c.elapsed*c.elapsed*.00009),flipElapsed:null}}:m;
-if(c){wreck.tack=windsurferTack(board.heading??m.heading);wreck.frontHand=0;}
-const rig=drawWindsurfer(board?.x??player.x,board?.y??player.y,board?.heading??m.heading,m.clock,0,wreck);
-if(c)drawWindsurferCrash(m,rig);else drawWindsurfRider(rig,m.clock,m);
+if(c){
+wreck.tack=windsurferTack(board.heading??m.heading);wreck.frontHand=0;
+if(c.phase==='mount')wreck.mountDip=Math.min(1,c.mountElapsed/600);
+}
+const rig=drawWindsurfer(board?.x??player.x,board?.y??player.y,board?.heading??m.heading,m.clock,0,wreck,wave);
+if(c){
+drawWindsurferCrash(m,rig);
+if(c.splash)drawWaterSplash(c.splash.x,c.splash.y,(c.elapsed-c.splash.start)/1000,c.splash.scale);
+}else drawWindsurfRider(rig,m.clock,m);
 effect.clip=()=>clipWindsurferWaveSpray(rig);drawBoatTrimSpray(player.x,player.y,m.heading,'windsurfer',true,effect);
+return rig;
 }
 $('#buyWindsurfer').onclick=buyWindsurfer;$('#mapSailingStop').onclick=finishWindsurfing;$('#mapSailingTrim').onclick=trimWindsurfer;$('#mapSailingJump').onclick=jumpWindsurfer;$('#mapSailingRemount').onclick=remountWindsurfer;
 
 const WATERSPORTS_DOCK={x:550,y:247},WAKEBOARD_COST=25,WATERSKIS_COST=100,WAKEBOARD_ROPE=110,WAKEBOARD_SPEED=.15;
 let wakeboardRide=null,wakeboardBoatTrip=null,wakeboardDockWake=null,wakeboardCrash=null,wakeboardDockHeading=0,watersportsRiderWake={wake:[],bowWake:[]};
-function resetWatersports(){windsurfSession=null;watersportsRiderWake={wake:[],bowWake:[]};wakeboardRide=null;wakeboardBoatTrip=null;wakeboardDockWake=null;wakeboardCrash=null;wakeboardDockHeading=0;}
+function resetWatersports(){windsurfSession=null;parkedWindsurfer=null;watersportsRiderWake={wake:[],bowWake:[]};wakeboardRide=null;wakeboardBoatTrip=null;wakeboardDockWake=null;wakeboardCrash=null;wakeboardDockHeading=0;}
 function nearWatersportsDock(){return !surfSession&&!beachTransfer&&!wakeboardCrash&&!frisbeeGame&&!volleyball&&!wakeboardRide&&!dragonFlight&&!swimming&&!boating&&!voyage&&!shoreClimb&&!shoreRecovery&&!diveAnimation&&Math.hypot(player.x-WATERSPORTS_DOCK.x,player.y-WATERSPORTS_DOCK.y)<42;}
 function canCallWatersportsBoat(){return nearWatersportsDock()&&!!wakeboardBoatTrip&&!boatUnavailable('tow');}
 function callWatersportsBoat(){
@@ -2207,6 +2458,7 @@ function drawWakeboardBoat(x,y,heading,running=false,rebuilding=false){
 if(!rebuilding&&boatUnderConstruction('tow'))return;
 const burning=boatExplosions.get('tow');if(burning){x=burning.x;y=burning.y;heading=burning.heading;}
 drawBoatShadow(x,y,heading,'tow');
+if(!rebuilding&&!burning)drawIdleBoatSplash(x,y,heading,'tow');
 const motion=wakeboardRide||wakeboardBoatTrip;
 const roll=running&&!burning?(motion?.roll||0):0;
 if(running&&motion&&!burning)drawBoatBowWake(x,y,heading,'tow',motion);
@@ -2283,17 +2535,17 @@ characterLimb([[handle.x-handle.dy*4,handle.y+handle.dx*4],[handle.x+handle.dy*4
 characterLimb([[handle.x-handle.dy*1.5,handle.y+handle.dx*1.5],[handle.x+handle.dy*1.5,handle.y-handle.dx*1.5]],'#99b8b8',.65);
 ctx.restore();
 }
-function drawWatersports(){
+function drawWatersportsBoat(){
 const ride=wakeboardRide;
 if(!ride){if(wakeboardBoatTrip)drawWakeboardBoat(wakeboardBoatTrip.boat.x,wakeboardBoatTrip.boat.y,wakeboardBoatTrip.heading,true);else drawWakeboardBoat(WATERSPORTS_DOCK.x+40,WATERSPORTS_DOCK.y+18,wakeboardDockHeading);}
-else{
-
-drawWakeboardBoat(ride.boat.x,ride.boat.y,ride.heading,true);
+else drawWakeboardBoat(ride.boat.x,ride.boat.y,ride.heading,true);
+}
+function drawWatersports(){
+const ride=wakeboardRide;if(!ride)return;
 const handle=wakeboardHandle(ride),anchor=wakeboardTowPoint(ride.boat,ride.heading);
 const ropeDistance=Math.hypot(handle.x-anchor.x,handle.y+6-anchor.y),slack=Math.max(0,WAKEBOARD_ROPE-ropeDistance);
 ctx.strokeStyle='#eee6b4';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(anchor.x,anchor.y-3);ctx.quadraticCurveTo((anchor.x+handle.x)/2,(anchor.y-3+handle.y)/2+Math.min(14,slack*.5),handle.x,handle.y);ctx.stroke();
 drawWatersportsRider(ride,handle);
-}
 }
 $('#buyWakeboardDock').onclick=buyWakeboard;$('#buyWaterskisDock').onclick=buyWaterskis;$('#mapWaterskisStart').onclick=()=>startWakeboarding('waterskis');$('#mapWatersportsCall').onclick=callWatersportsBoat;$('#mapWakeboardStart').onclick=()=>startWakeboarding('wakeboard');$('#mapWakeboardStop').onclick=finishWakeboarding;
 const PET_DRAGON_HOME={x:268,y:174},FLYING_DRAGON_SPEED=.30,SWIMMING_DRAGON_SPEED=.11;
@@ -3261,7 +3513,8 @@ if(!rebuilding&&boatUnderConstruction('jetski'))return;
 const burning=boatExplosions.get('jetski');if(burning){x=burning.x;y=burning.y;}
 const active=boating&&activeVessel==='jetski',heading=burning?.heading??vesselPose('jetski')[2],roll=active?boatMotion.roll||0:0;
 if(activeVessel==='jetski')drawBoatWake();
-drawBoatShadow(x,y,heading,'jetski');drawBoatBowWake(x,y,heading,'jetski');drawBoatTrimSpray(x,y,heading,'jetski');drawBoatWaveSplashes('jetski');
+drawBoatShadow(x,y,heading,'jetski');
+if(!rebuilding&&!burning)drawIdleBoatSplash(x,y,heading,'jetski');drawBoatBowWake(x,y,heading,'jetski');drawBoatTrimSpray(x,y,heading,'jetski');drawBoatWaveSplashes('jetski');
 if(active&&!burning)y-=(boatMotion.waveHeight||0)+jetskiSurfaceBounce(boatMotion);
 if(boatBuildPart(rebuilding,'deck')){
 const nozzle=jetskiNozzlePose(x,y,heading,active?boatMotion.steering:0,roll);
@@ -3333,7 +3586,8 @@ if(!rebuilding&&boatUnderConstruction('speedboat'))return;
 const burning=boatExplosions.get('speedboat');if(burning){x=burning.x;y=burning.y;}
 const active=boating&&activeVessel==='speedboat',heading=burning?.heading??(activeVessel==='speedboat'?boatMotion.heading:speedboatHeading);
 if(activeVessel==='speedboat')drawBoatWake();
-drawBoatShadow(x,y,heading,'speedboat');drawBoatBowWake(x,y,heading,'speedboat');drawBoatExhaust(x,y,heading,'speedboat');drawBoatTrimSpray(x,y,heading,'speedboat');
+drawBoatShadow(x,y,heading,'speedboat');
+if(!rebuilding&&!burning)drawIdleBoatSplash(x,y,heading,'speedboat');drawBoatBowWake(x,y,heading,'speedboat');drawBoatExhaust(x,y,heading,'speedboat');drawBoatTrimSpray(x,y,heading,'speedboat');
 drawBoatWaveSplashes('speedboat');
 if(active&&!burning)y-=boatMotion.waveHeight||0;
 beginBoatWavePose(x,y,heading,'speedboat');
@@ -4019,7 +4273,7 @@ const landingIsland=outerDock&&boatIslands.find(island=>island.id===outerDock);
 $('#mapDive').hidden=(!walkableTimberAt(player.x,player.y)&&!canFishAtDock())||!shoreDiveTarget();$('#mapBoatExit').hidden=!boating||!!boatAnchor?.retrieving;$('#mapBoatExit').disabled=boatAnchorBusy();setSuggestionContent($('#mapBoatExit'),boatAnchorCasting()?'Throwing anchor · X ↗':landingIsland?'Step onto '+landingIsland.name+' · X ↗':activeVessel==='ferry'?'Exit ferry · X ↗':'Exit boat · X ↗');$('#mapBoatBoard').hidden=(!swimming&&!canBoardIslandBoat())||!canUseCurrentVessel()||!!diveAnimation||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>(swimming?44:DOCK_BOARD_REACH);
 const hint=wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS':'WAKEBOARD')+' · Arrows / WASD steer the rider · The boat follows its programmed course · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
 if(windsurfSession){$('#mapBoatBoard').hidden=true;$('#mapDive').hidden=true;}
-const sailingHint=windsurferCrashCanSwim(windsurfSession?.crash)?'SWIMMING · Arrows / WASD swim · E gets back on · X returns to the Sailing dock.':windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
+const sailingHint=windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
 if($('#waterControls').textContent!==sailingHint)$('#waterControls').textContent=sailingHint;
 }
 function stopFishing(){const restart=fishingActive&&boating;fishingActive=false;if(restart)startBoatEngines(false);$('#mapFishingReel').hidden=true;pendingCast=null;hookedFish=null;fishingSplash=null;keys.clear();$('#fishingFeedback').hidden=true;$('#stopFishing').hidden=true;$('#mapBoatFish').hidden=!boating;canvas.setAttribute('aria-label','Seventeen-island map. Move with arrows or WASD. Sail to the outer islands by boat. Press E to interact.');}
@@ -4484,17 +4738,22 @@ ctx.closePath();ctx.fill();
 for(const side of [-1,0,1])characterLimb([[x,top-18*crew.canopy],[x+side*spread*.55,top]],'#fff4cb',.65);
 ctx.restore();
 }
-function windsurferRig(x,y,heading,clock=0,m=null){
+function windsurferRig(x,y,heading,clock=0,m=null,wave=null){
 const c=Math.cos(heading),s=Math.sin(heading),sail=windsurferSailPose(heading,clock,m);
 const water=windsurferBoardPose(m,clock),pitchCos=Math.cos(water.pitch),pitchSin=Math.sin(water.pitch);
+water.lift+=wave?.lift||0;
 const world=(along,across,height)=>[x+c*along*pitchCos-s*across,y+s*along*pitchCos+c*across,height+water.lift+(along+18)*pitchSin];
 const air=m?.air,flipT=air?.flipElapsed===null||!air?0:Math.min(1,air.flipElapsed/air.flipDuration);
-const loop=-Math.PI*2*flipT*flipT*(3-2*flipT),ca=Math.cos(loop),sa=Math.sin(loop);
-const center=[x-c*4,y-s*4,16];
+// Pitch the whole solved rig about the board, keeping grips and feet attached.
+// Airborne front loops retain their higher pivot through the rider.
+const rotation=wave?.pitch||-Math.PI*2*flipT*flipT*(3-2*flipT);
+const ca=Math.cos(rotation),sa=Math.sin(rotation);
+const center=wave?[x,y,water.lift]:[x-c*4,y-s*4,16];
+const heightAt=v=>center[2]+((v[0]-center[0])*c+(v[1]-center[1])*s)*sa+(v[2]-center[2])*ca+(air?.height||0);
 const project=v=>{
 const dx=v[0]-center[0],dy=v[1]-center[1],a=dx*c+dy*s,b=-dx*s+dy*c,z=v[2]-center[2];
-const along=a*ca-z*sa,height=a*sa+z*ca;
-return [center[0]+c*along-s*b,center[1]+s*along+c*b-center[2]-height-(air?.height||0)];
+const along=a*ca-z*sa;
+return [center[0]+c*along-s*b,center[1]+s*along+c*b-heightAt(v)];
 },point=(a,b,h)=>project(world(a,b,h));
 const cameraAlong=s*ca+sa,cameraRay=[c*cameraAlong-s*c,s*cameraAlong+c*c,-s*sa+ca];
 // The universal joint lets the mast rake toward the rider, keeping a compact boom
@@ -4502,9 +4761,27 @@ const cameraAlong=s*ca+sa,cameraRay=[c*cameraAlong-s*c,s*cameraAlong+c*c,-s*sa+c
 const speed=Math.min(1,(m?.velocity??70)/(WINDSURFER_MAX_SPEED*(1+WINDSURFER_TRIM_BOOST)));
 const rakeAngle=(.08+speed*.45+(water.aftLean||0)*.36+(m?.trim||0)*.12+(m?.wreckFold||0)*1.3)*(1-sail.release);
 const rake=44*Math.sin(rakeAngle),heightScale=Math.cos(rakeAngle);
-const spar=(a,b,h)=>{const v=world(a-rake*h/44,b,h*heightScale),lean=9.5*h/44;return [v[0]-SAILING_WIND.x*lean,v[1]-SAILING_WIND.y*lean,v[2]];};
-const along=6-23*Math.cos(sail.angle),across=23*Math.sin(sail.angle);
-const sailPoint3=(u,h)=>spar(6-u*Math.cos(sail.angle),u*Math.sin(sail.angle),h);
+// The universal joint absorbs most of the hull pitch so the mast stays
+// upright on steep faces. Rotate the sail and boom together before solving grips.
+const counter=-(wave?.pitch||0)*.72,cos=Math.cos(counter),sin=Math.sin(counter);
+const spar=(a,b,h)=>{
+const v=world(a-rake*h/44,b,h*heightScale),lean=9.5*h/44;
+v[0]-=SAILING_WIND.x*lean;v[1]-=SAILING_WIND.y*lean;
+if(!counter)return v;
+const foot=world(6,0,1),along=(v[0]-foot[0])*c+(v[1]-foot[1])*s,z=v[2]-foot[2];
+const shift=along*(cos-1)-z*sin;
+return [v[0]+c*shift,v[1]+s*shift,foot[2]+along*sin+z*cos];
+};
+// Rotate the entire rig about the mast foot in the sail plane. The same
+// rotation carries the boom, fabric and grips down to the water.
+const dip=.53*sail.idle,dipCos=Math.cos(dip),dipSin=Math.sin(dip);
+const sailPoint3=(u,h)=>{
+const span=u*dipCos+(h-1)*dipSin;
+const height=1+(h-1)*dipCos-u*dipSin;
+return spar(6-span*Math.cos(sail.angle),span*Math.sin(sail.angle),height);
+};
+const clewSpan=23*dipCos+12*dipSin;
+const along=6-clewSpan*Math.cos(sail.angle),across=clewSpan*Math.sin(sail.angle);
 const clampU=-3.6,mastGripU=-.65,clewU=23;
 const headSweep=1+sail.flutter*.1;
 // Curved luff, broad swept head, rounded leech and low, scooped foot.
@@ -4512,7 +4789,8 @@ const shape=[
 [[0,3.5],[-.5,15],[-.5,32],[headSweep,44]],
 [[headSweep,44],[4,44.6],[8,44.1],[10,43]],
 [[10,43],[16,37],[18.5,23],[23,13]],
-[[23,13],[21,6.5],[10,2.8],[0,3.5]]];
+// The loose lower edge rests on the surface as the clew dips.
+[[23,13],[21,6.5+5*sail.idle],[10,2.8+3*sail.idle],[0,3.5]]];
 const sailCurves=shape.map(curve=>curve.map(([u,h])=>project(sailPoint3(u,h))));
 const outlineLocal=shape.flatMap((curve,index)=>Array.from({length:9},(_,i)=>{
 const t=i/8,q=1-t;return [0,1].map(axis=>q*q*q*curve[0][axis]+3*q*q*t*curve[1][axis]+3*q*t*t*curve[2][axis]+t*t*t*curve[3][axis]);
@@ -4532,7 +4810,7 @@ return railControl3(side).map((v,i)=>q*q*clamp3[i]+2*q*u*v+u*u*clew3[i]);
 // catching the opposite rail during a sail flip transfers them to its side.
 const riderSide=m?.flip?(sail.catchFront===1?m.flip.to:m.flip.from):sail.tack;
 const grip3=t=>rail3(t,riderSide),grip=t=>project(grip3(t));
-return {point,world,project,spar,heading,sail,water,cameraRay,grip,grip3,clamp3,railControl3,boomStart3,clew3,tack3,tip3,sailNormal,rail3,riderSide,sailPoint3,sailCurves,outlineLocal,rakeAngle,
+return {point,world,project,heightAt,spar,heading,sail,water,cameraRay,grip,grip3,clamp3,railControl3,boomStart3,clew3,tack3,tip3,sailNormal,rail3,riderSide,sailPoint3,sailCurves,outlineLocal,rakeAngle,
 mast:point(6,0,1),tip:project(tip3),clew:project(clew3),tack:project(tack3),along,across};
 }
 function windsurferSailPath(rig){
@@ -4568,19 +4846,31 @@ ctx.beginPath();windsurferSailPath(rig);ctx.strokeStyle='#344951';ctx.lineWidth=
 // The mast follows the curved luff instead of cutting across the sail as a straight pole.
 const luff=rig.sailCurves[0];ctx.beginPath();ctx.moveTo(...rig.mast);ctx.lineTo(...luff[0]);ctx.bezierCurveTo(...luff[1],...luff[2],...luff[3]);ctx.strokeStyle='#f6be49';ctx.lineWidth=1.45;ctx.stroke();
 rail(nearSide);
+if(rig.sail.idle&&rig.clew3[2]<1){
+const [x,y]=rig.clew;
+ctx.save();ctx.globalAlpha*=Math.min(1,1-rig.clew3[2]);
+ellipse(x,y,4.8,1.2,'#d8faf3');ellipse(x,y,3.3,.65,'#68bfc7');
+ctx.restore();
 }
-function drawWindsurfer(x,y,heading,clock=0,index=0,m=null){
-const rig=windsurferRig(x,y,heading,clock,m);rig.sailColor=index?'#e3ad52':'#ed963f';
-ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.globalAlpha=m?.air?.height>0?.28:.55;
-ellipse(-1,2,19,4,'#3c7e80');ctx.restore();
+}
+function drawWindsurfer(x,y,heading,clock=0,index=0,m=null,wave=null){
+const rig=windsurferRig(x,y,heading,clock,m,wave);rig.sailColor=index?'#e3ad52':'#ed963f';
+ctx.save();ctx.translate(x,y-(wave?.lift||0)+2);ctx.rotate(heading);ctx.globalAlpha=m?.air?.height>0?.28:.55;
+ellipse(-1,0,19,4,'#3c7e80');ctx.restore();
 const origin=rig.point(0,0,0),along=rig.point(1,0,0),across=rig.point(0,1,0);
-ctx.save();ctx.transform(along[0]-origin[0],along[1]-origin[1],across[0]-origin[0],across[1]-origin[1],...origin);
-drawSurfShortboard(false,.7,false);ctx.restore();
+const ax=along[0]-origin[0],ay=along[1]-origin[1],bx=across[0]-origin[0],by=across[1]-origin[1];
+// In deck coordinates (-bx, ax) projects straight down. Reverse it when
+// the board turns over, letting the shaded edge narrow through edge-on.
+const facing=Math.sign(ax*by-ay*bx);
+ctx.save();ctx.transform(ax,ay,bx,by,...origin);
+drawSurfShortboard(false,.7,false,0,{sin:-bx*facing,cos:ax*facing});
+if(m&&!m.air)drawWindsurferBowWake(rig.water,m.velocity,clock);
+ctx.restore();
 drawWindsurferSail(rig);return rig;
 }
-function drawRepairWindsurfer(crew,clock,index){
+function drawRepairWindsurfer(crew,clock,index,motion=null){
 ctx.save();ctx.globalAlpha=crew.alpha;
-const rig=drawWindsurfer(crew.board.x,crew.board.y,crew.heading,clock,index);
+const rig=drawWindsurfer(crew.board.x,crew.board.y,crew.heading,clock,index,motion);
 ctx.restore();return rig;
 }
 function drawBoatRepairWorker(x,y,pose,clock,index,workFacing='right'){
@@ -4593,7 +4883,7 @@ const crew=boatRepairCrewPose(repair,i);
 ctx.save();ctx.globalAlpha=crew.alpha;
 if(crew.mode==='parachute'){ellipse(crew.ground.x,crew.ground.y+2,5,1.5,'#284b4555');drawRepairParachute(crew,i);}
 if(repair.crewWakes?.[i])drawBoatWake(repair.crewWakes[i]);
-const rig=crew.board?drawRepairWindsurfer(crew,repair.elapsed,i):null;
+const rig=crew.board?drawRepairWindsurfer(crew,repair.elapsed,i,repair.crewWakes?.[i]):null;
 if(crew.mode==='work')ellipse(crew.x,crew.y+2,5,1.5,'#284b4555');
 drawBoatRepairWorker(crew.x,crew.y,{...pose,rig,workerPose:crew.mode},repair.elapsed,i,crew.mode==='parachute'?'down':crew.board?(Math.cos(crew.heading)<0?'left':'right'):direction<0?'left':'right');
 ctx.restore();
@@ -5011,7 +5301,7 @@ const speed=(landing?18+noise(2)*35:8+noise(2)*20)*(.5+impact/100)*scale;
 const vz=(landing?20+noise(3)*35:mist?16+noise(3)*16:28+noise(3)*50)*(.6+impact/120)*Math.sqrt(scale);
 // Wave impact pushes water sideways, with only a little forward carry.
 const inherited=landing?0:Math.sign(motion.velocity||0)*Math.min(Math.abs(motion.velocity||0)*.06,speed*.18);
-let px=x,py=y,vx=Math.cos(angle)*speed+Math.cos(heading)*inherited,vy=Math.sin(angle)*speed+Math.sin(heading)*inherited;
+let px=x,py=y,z=0,vx=Math.cos(angle)*speed+Math.cos(heading)*inherited,vy=Math.sin(angle)*speed+Math.sin(heading)*inherited;
 if(!landing){
 // Follow the actual tapered gunwale, including the pointed bow.
 const t=Math.floor(i/perSection)/(count/perSection-1),along=bow+(stern-bow)*t;
@@ -5024,8 +5314,10 @@ const extra=Math.max(0,Math.abs(relative)*widening+4-outward);
 vx-=Math.sin(heading)*side*extra;vy+=Math.cos(heading)*side*extra;
 px+=Math.cos(heading)*(along-bow)-Math.sin(heading)*across;
 py+=Math.sin(heading)*(along-bow)+Math.cos(heading)*across;
+if(effect?.railPoint)[px,py,z]=effect.railPoint(along,across);
 }
-motion.spray.push({x:px,y:py,vx,vy,vz,gravity,life:2*vz/gravity,age:0,size:(landing?.7+noise(4)*1.3:mist?.2+noise(4)*.6:.45+noise(4)**2*4.4)*scale,trim:.8,wave:true,bow:!landing,mist});
+const life=(vz+Math.sqrt(vz*vz+2*gravity*z))/gravity;
+motion.spray.push({x:px,y:py,z,vx,vy,vz,gravity,life,age:0,size:(landing?.7+noise(4)*1.3:mist?.2+noise(4)*.6:.45+noise(4)**2*4.4)*scale,trim:.8,wave:true,bow:!landing,mist});
 }
 if(section===null||section===0)motion.waveSerial=(motion.waveSerial||0)+1;
 if(landing){motion.waveSplashes??=[];motion.waveSplashes.push({x,y,age:0,impact,scale:effect?.scale});}
@@ -5058,13 +5350,14 @@ const motion=effect?.motion||boatMotion,sweep=motion.waveSpraySweep;if(!sweep)re
 if(!effect&&(!boating||activeVessel!==sweep.vessel||fishingActive||boatAnchorBusy())){motion.waveSpraySweep=null;return;}
 const edge=effect?.edge||BOAT_WAKE_HULLS[activeVessel].edge,bow=edge[0][0],stern=edge.at(-1)[0],sections=Math.ceil(bow-stern);
 for(;sweep.next<sections;sweep.next++){
-const along=bow+(stern-bow)*sweep.next/(sections-1);
+const section=sweep.reverse?sections-1-sweep.next:sweep.next;
+const along=bow+(stern-bow)*section/(sections-1);
 const contact=boatWaveContact(player.x,player.y,motion.heading,effect?'fishing':activeVessel,sweep.index,time,along);
 // Each hull section emits only when it reaches this crest, even during a jump.
 if(!contact||Math.abs(contact.offset)>60){motion.waveSpraySweep=null;return;}
 if(contact.offset*sweep.direction<0)break;
 const heading=motion.heading;
-emitBoatWaveSpray(player.x+Math.cos(heading)*bow,player.y+Math.sin(heading)*bow,heading,sweep.impact,false,sweep.next,effect);
+emitBoatWaveSpray(player.x+Math.cos(heading)*bow,player.y+Math.sin(heading)*bow,heading,sweep.impact,false,section,effect);
 }
 if(sweep.next>=sections)motion.waveSpraySweep=null;
 }
@@ -5560,6 +5853,51 @@ ctx.transform(1,0,-Math.sin(heading)*sr/.85,cr-Math.cos(heading)*sr/.85,0,0);
 cavernFlag(0,0,26,travelHeading,boatBuildPart(rebuilding,'pole'),boatBuildPart(rebuilding,'flag'));
 ctx.restore();
 }
+// Sample the exposed side of the tapered hull as the southbound crest passes.
+// Wave phase drives the spray even on an unattended boat with no motion clock.
+function drawIdleBoatSplash(x,y,heading,vessel){
+if(y<beachShoreY(x)-SURF_SWELL_START-65||x<camera.x-60||x>camera.x+WORLD.viewWidth+60||y<camera.y-60||y>camera.y+WORLD.viewHeight+90)return;
+const motion=vessel==='tow'?wakeboardRide||wakeboardBoatTrip:boating&&activeVessel===vessel?boatMotion:null;
+if(motion&&(Math.abs(motion.velocity)>=12||motion.waveHeight>0))return;
+const time=state.surfRental?surfClock:frame*16.667;
+const edge=BOAT_WAKE_HULLS[vessel].edge,c=Math.cos(heading),s=Math.sin(heading);
+const hull=[...edge.slice(1).reverse().map(([a,b])=>[a,-b]),...edge].map(([a,b])=>[x+a*c-b*s,y+a*s+b*c]);
+ctx.save();ctx.lineCap='round';
+for(let i=0;i<3;i++){
+if(Math.abs(y-beachWaveSurfaceY(x,i,time))>75)continue;
+const fade=Math.min(1,(SURF_SWELL_START-surfWaveDistance(i,time))/30);
+for(let j=0;j<hull.length;j++){
+const [ax,ay]=hull[j],[bx,by]=hull[(j+1)%hull.length],dx=bx-ax,dy=by-ay;
+// The clockwise outline faces the incoming water where its normal points north.
+if(dx<=0)continue;
+const length=Math.hypot(dx,dy),nx=dy/length,ny=-dx/length;
+for(let d=1;d<length;d+=3){
+const px=ax+dx*d/length,py=ay+dy*d/length;
+const hit=boatWaveContact(px,py,heading,vessel,i,time,0);
+if(!hit||hit.offset>12||hit.offset< -20)continue;
+const grain=surfFoamNoise(j*71+d+i*29),age=(10-hit.offset-grain*3)/26;
+if(age<=0||age>=1)continue;
+const strength=fade*Math.sqrt(hit.strength*(-ny)),burst=4*age*(1-age);
+ctx.globalAlpha=Math.min(1,strength*burst*1.6);
+ellipse(px+nx*2,py+ny*2,3,1.8,'#d7f9ef');
+// The bow splits the sheet sideways. A broadside impact sends it straight up.
+const fan=burst*strength;
+ctx.fillStyle='#d7f9ef';
+ctx.beginPath();ctx.moveTo(px-2,py);
+ctx.quadraticCurveTo(px+nx*5,py-4*fan,px+nx*18*fan,py-(6+grain*7)*fan);
+ctx.quadraticCurveTo(px+nx*9,py-2*fan,px+2,py);ctx.fill();
+for(let k=0;k<3;k++){
+const rand=surfFoamNoise(d*31+j*127+k),reach=age*(10+rand*22)*strength+fan*12;
+const spread=(surfFoamNoise(d+k*17+j*97)-.5)*18;
+const sx=px+nx*reach+spread*age,sy=py+ny*reach*.35-burst*(6+rand*16)*strength;
+ctx.strokeStyle=k?'#f4fff9':'#bdece8';ctx.lineWidth=.6+rand;
+ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx-nx-spread*.08,sy+(1-2*age)*4);ctx.stroke();
+}
+}
+}
+}
+ctx.restore();
+}
 function drawBoatShadow(x,y,heading,vessel){
 // A soft water shadow must not read as a second, box-shaped hull while banking.
 const drift=Math.sin(frame*.035+x*.012+y*.009),edge=BOAT_WAKE_HULLS[vessel].edge;
@@ -5626,6 +5964,7 @@ const burning=boatExplosions.get('ferry');if(burning){x=burning.x;y=burning.y;}
 const active=boating&&activeVessel==='ferry',heading=burning?.heading??(activeVessel==='ferry'?boatMotion.heading:ferryHeading);
 if(activeVessel==='ferry')drawBoatWake();
 drawBoatShadow(x,y,heading,'ferry');
+if(!rebuilding&&!burning)drawIdleBoatSplash(x,y,heading,'ferry');
 drawBoatBowWake(x,y,heading,'ferry');
 drawBoatExhaust(x,y,heading,'ferry');
 drawBoatTrimSpray(x,y,heading,'ferry');
@@ -5898,6 +6237,7 @@ const burning=boatExplosions.get('fishing');if(burning){x=burning.x;y=burning.y;
 const active=boating&&activeVessel==='fishing',heading=burning?.heading??(activeVessel==='fishing'?boatMotion.heading:fishingBoatHeading);
 if(activeVessel==='fishing')drawBoatWake();
 drawBoatShadow(x,y,heading,'fishing');
+if(!rebuilding&&!burning)drawIdleBoatSplash(x,y,heading,'fishing');
 drawBoatBowWake(x,y,heading,'fishing');
 drawBoatExhaust(x,y,heading,'fishing');
 drawBoatTrimSpray(x,y,heading,'fishing');
@@ -6270,7 +6610,6 @@ if(shoreClimb){drawShoreClimb();return;}
 if(sharkRide){drawSharkRide();return;}
 if(diveAnimation){drawWaterEntry();return;}
 drawSwimmingCharacter(x,y);
-drawBeachWaveOccupantFoam(x,y);
 }
 let waterEntrySplash=null;
 let goggleToss=null;
@@ -6378,7 +6717,13 @@ ctx.restore();
 function advanceShoreRecovery(dt){
 if(!shoreRecovery)return;
 shoreRecovery.elapsed+=dt;
-if(shoreRecovery.elapsed>=1900){shoreRecovery=null;keys.clear();}
+if(shoreRecovery.elapsed>=1900){
+const wreck=shoreRecovery.windsurfer;
+shoreRecovery=null;keys.clear();
+if(wreck&&wreck===parkedWindsurfer&&wreck.crash.remountWanted){
+wreck.crash.remountWanted=false;remountWindsurfer();
+}
+}
 }
 function drawShoreRecovery(){
 const r=shoreRecovery,normal={x:Math.cos(r.heading),y:Math.sin(r.heading)};
@@ -6509,7 +6854,11 @@ else{for(let py=y+1;py<y+h-1;py+=5){rect(x+1,py,w-2,3,restored?'#d9bc83':'#c0a47
 for(const post of posts){rect(post.x-2,post.y-2,5,4,'#5e4b35');rect(post.x-1,post.y-2,3,2,'#d6b477');rect(post.x,post.y-1,1,1,'#a17c4b');}
 drawTimberEntranceSteps({x,y,w,h});
 }
-function islandInView(l){if(l.mainland)return camera.y+WORLD.viewHeight>=1680;return l.x+150>=camera.x&&l.x-150<=camera.x+WORLD.viewWidth&&l.y+150>=camera.y&&l.y-150<=camera.y+WORLD.viewHeight;}
+function islandInView(l,margin=0){
+if(l.mainland)return camera.y+WORLD.viewHeight>=1680;
+const radius=(l===locations[0]?170:150)+margin;
+return l.x+radius>=camera.x&&l.x-radius<=camera.x+WORLD.viewWidth&&l.y+radius>=camera.y&&l.y-radius<=camera.y+WORLD.viewHeight;
+}
 function drawBoatIslandDetails(){
 for(const island of boatIslands){
 if(!islandInView(island))continue;
@@ -7221,12 +7570,98 @@ drawBeachLifeguards();drawBeachDiscoveries();
 ctx.textAlign='center';ctx.font='bold 8px monospace';ctx.fillStyle='#856742';
 for(const x of [320,1120,2020,2920])if(x>=camera.x-100&&x<=camera.x+WORLD.viewWidth+100)ctx.fillText('MAINLAND BEACH',x,beachShoreY(x)+14);
 }
+// A seamless patch of light and shade. Integer cycles across both axes let
+// the warped bands meet at the tile edges, even west of the world origin.
+let oceanPattern;
+function createOceanPattern(){
+const size=384,pixels=ctx.createImageData(size,size);
+if(!pixels)return null;
+for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+const u=x*Math.PI*2/size,v=y*Math.PI*2/size;
+const bend=Math.sin(u*3+v*2)+.5*Math.sin(u*7-v*4)+.23*Math.sin(u*13+v*9);
+const pool=Math.sin(u*2+v+bend)+Math.cos(u-v*3+bend);
+const swell=Math.sin(u*9+v*2+bend*3)+Math.cos(u*17-v*3+bend*4);
+const chop=Math.sin(u*37+v*5+bend*7)+Math.cos(u*51-v*11+bend*9);
+const light=Math.round(pool*1.7+swell+chop*.7),i=(y*size+x)*4;
+pixels.data[i]=91+light*3;pixels.data[i+1]=181+light*2;pixels.data[i+2]=191+light;
+pixels.data[i+3]=255;
+}
+const tile=document.createElement('canvas');
+tile.width=tile.height=size;tile.getContext('2d').putImageData(pixels,0,0);
+return ctx.createPattern(tile,'repeat');
+}
 function drawOceanDepth(){
 // Deep water occupies the outer 14% on each side, fading in over 160 world pixels.
 const gradient=ctx.createLinearGradient(WORLD.left,0,WORLD.right,0);
 if(!gradient?.addColorStop)return;
 for(const [offset,alpha] of [[0,.34],[.115,.34],[.14,0],[.86,0],[.885,.34],[1,.34]])gradient.addColorStop(offset,`rgba(25,83,119,${alpha})`);
 ctx.fillStyle=gradient;ctx.fillRect(camera.x,camera.y,WORLD.viewWidth,WORLD.viewHeight);
+}
+function drawIslandShallows(){
+// Stroke all visible coasts together so narrow channels get one tint per band.
+const widths=[90,66,46,30,18];
+ctx.beginPath();
+islandPolys.forEach((poly,i)=>{
+const l=allIslands[i];
+if(l.mainland||!islandInView(l,widths[0]/2))return;
+ctx.moveTo(poly[0][0],poly[0][1]+4);
+for(let j=1;j<poly.length;j++)ctx.lineTo(poly[j][0],poly[j][1]+4);
+ctx.closePath();
+});
+ctx.lineJoin='round';ctx.strokeStyle='#a3f3cd29';
+for(const width of widths){
+ctx.lineWidth=width;ctx.stroke();
+}
+}
+function drawWindRipples(time){
+const wind=SAILING_WIND;
+// Use fixed world cells with independent phases. Each crest fades out before
+// restarting upwind. Include neighbouring cells for crests drifting into view.
+const spacing=25,margin=45;
+for(let row=Math.floor((camera.y-margin)/spacing);row*spacing<camera.y+WORLD.viewHeight+margin;row++){
+for(let col=Math.floor((camera.x-margin)/spacing);col*spacing<camera.x+WORLD.viewWidth+margin;col++){
+const seed=row*397+col,grain=surfFoamNoise(seed),size=surfFoamNoise(seed+137);
+const phase=(time*(.24+.15*grain)+surfFoamNoise(seed+71))%1;
+const fade=Math.sin(phase*Math.PI),travel=(phase-.5)*42;
+if(fade<.12)continue;
+const x=(col+grain)*spacing+wind.x*travel,y=(row+surfFoamNoise(seed-39))*spacing+wind.y*travel;
+const length=(3+size*size*13)*fade,light=fade*fade*(.15+.29*size);
+const bend=Math.sin(phase*2*Math.PI+grain*10)*2;
+ctx.save();ctx.translate(x,y);ctx.rotate(wind.heading-Math.PI/2+grain*.75-.14);
+ctx.globalAlpha=light*.6;
+ctx.fillStyle='#196e87';ctx.beginPath();ctx.moveTo(-length,1);
+ctx.bezierCurveTo(-length*.35,-4,0,bend,length,0);
+ctx.quadraticCurveTo(-length*.25,4,-length,1);ctx.fill();
+ctx.globalAlpha=light;ctx.fillStyle='#dbfff4';ctx.beginPath();ctx.moveTo(-length,1);
+ctx.bezierCurveTo(-length*.4,-5,1,bend,length*.8,-.5);
+ctx.bezierCurveTo(-1,bend+1,-length*.2,-2,-length,1);ctx.fill();
+if(size>.55){
+ctx.fillRect(-length*.65,-4,length*.36,.8);
+ctx.fillRect(length*.3,3+bend,length*.4,1);
+ctx.fillRect(length*.82,2+bend,1.4,.8);
+}
+ctx.restore();
+if(grain>.82){
+const flash=Math.pow(fade,18),radius=(1+size*2)*flash;
+ctx.globalAlpha=flash*.84;ctx.fillStyle='#fffedf';
+ctx.fillRect(x-radius,y-1,radius*2,1);
+ctx.fillRect(x-.55,y-.5-radius*.65,1.1,radius*1.3);
+ctx.fillRect(x+3,y-2.5,1.2,.8);
+}
+}
+}
+}
+function drawOceanSurface(){
+if(oceanPattern===undefined)oceanPattern=createOceanPattern();
+const time=frame/60;
+ctx.save();
+// Define the viewport before turning the repeating texture into the wind.
+ctx.beginPath();ctx.rect(camera.x,camera.y,WORLD.viewWidth,WORLD.viewHeight);
+ctx.translate(SAILING_WIND.x*time*5,SAILING_WIND.y*time*5);
+ctx.rotate(SAILING_WIND.heading);ctx.imageSmoothingEnabled=true;
+ctx.fillStyle=oceanPattern||'#79bfc1';ctx.fill();ctx.restore();
+drawOceanDepth();
+ctx.save();drawIslandShallows();drawWindRipples(time);ctx.restore();
 }
 function draw(){
 if(redlineRace){drawRedlineRace();return;}
@@ -7235,10 +7670,10 @@ if(yachtSession&&yachtSession.phase!=='cruise'){frame++;drawYachtSlide();return;
 if(rocketSession&&!['boarding','egress'].includes(rocketSession.phase)){frame++;drawRocketGame();return;}
 if(surfSession&&surfSession.phase!=='paddling'){frame++;drawSurfGame();return;}
 frame++;const focus=frisbeeGame?{x:(player.x+frisbeeGame.partner.x)/2,y:(player.y+frisbeeGame.partner.y)/2}:volleyball?{x:volleyball.court.x+volleyball.court.w/2,y:volleyball.court.y+volleyball.court.h/2}:wakeboardRide?{x:(player.x+wakeboardRide.boat.x)/2,y:(player.y+wakeboardRide.boat.y)/2}:fishingActive?{x:(player.x+fishingZone.x+85)/2,y:(player.y+fishingZone.y+50)/2}:player;camera.x=Math.max(WORLD.left,Math.min(WORLD.right-WORLD.viewWidth,focus.x-WORLD.viewWidth/2));camera.y=Math.max(0,Math.min(WORLD.height-WORLD.viewHeight,focus.y-WORLD.viewHeight/2));
-rect(0,0,WORLD.viewWidth,WORLD.viewHeight,'#79bfc1');ctx.save();ctx.translate(-camera.x,-camera.y);
-for(let y=Math.floor(camera.y/22)*22;y<camera.y+WORLD.viewHeight+22;y+=22)for(let x=Math.floor(camera.x/34)*34;x<camera.x+WORLD.viewWidth+34;x+=34){const seed=x*3+y*7;rect(x+Math.sin(frame/100+seed)*2,y,7+Math.abs(seed%5),1,seed%3?'#a0d2cb':'#68b2b8');}
-drawOceanDepth();
-drawBeachWaves();
+ctx.save();ctx.translate(-camera.x,-camera.y);
+drawOceanSurface();
+const waveTime=state.surfRental?surfClock:frame*16.667;
+drawCoastalCrumble(waveTime);
 drawWakeboardWake();
 crossings.forEach(drawTimberShadow);activePiers().forEach(drawTimberShadow);
 if(state.upgrades.includes('bridge'))drawTimberShadow(woodlandBridge);
@@ -7249,6 +7684,17 @@ const airborneDive=swimming&&diveAnimation&&diveAnimation.elapsed<434;
 drawLochDragon();drawBlueMarlins();drawSharkFins();drawFloatingSurfboard();if(swimming&&!airborneDive&&!windsurfSession)swimmerArt();
 if(waterEntrySplash&&swimming&&waterEntrySplash.owner===profileId&&waterEntrySplash.level===ageLevel)drawWaterSplash(waterEntrySplash.x,waterEntrySplash.y,waterEntrySplash.elapsed/1500,waterEntrySplash.scale);
 if(dragonFlight?.stage==='swimming')drawPetDragon();
+drawSurfingWorld();drawWatersports();
+if(wakeboardCrash?.kind!=='land')drawWakeboardCrash();
+const boardWave=windsurferWavePose(windsurfSession,waveTime);
+const aboveWave=windsurfSession&&!windsurfSession.crash&&!boardWave?.wash;
+if(windsurfSession)drawBoatWake(windsurfSession);
+const wetRig=aboveWave?null:drawPlayerWindsurfer(boardWave);
+// The breaking sheet covers low objects but cannot cross elevated sailcloth.
+ctx.save();
+if(wetRig&&boardWave?.wash)clipWindsurferWhitewater(wetRig,boardWave.wash);
+drawBeachWaves();
+ctx.restore();
 crossings.forEach(b=>drawRaisedTimber(b));
 // Restored woodland bridge links Sunseed Island and Crystal Cavern.
 if(state.upgrades.includes('bridge'))drawRaisedTimber(woodlandBridge,true);
@@ -7269,7 +7715,11 @@ if(speedboatUnlocked()){const speedAt=activeVessel==='speedboat'?boatPosition:sp
 locations.forEach((l,i)=>{const done=l.ids.every(n=>state.solved.includes(n)),locked=false,bob=Math.floor(Math.sin(frame/22+i)*2);rect(l.x-8,l.y-27+bob,16,15,locked?'#72817a':done?'#577c54':'#fff3cc');ctx.fillStyle=locked?'#fff':done?'#eef5c6':'#927141';ctx.font='bold 10px monospace';ctx.textAlign='center';ctx.fillText(locked?'×':done?'✓':'!',l.x,l.y-16+bob);ctx.font='7px monospace';ctx.fillStyle='#254f42';ctx.fillText(['MAIN ISLAND','MOONWATER ISLAND','SUNSEED ISLAND','WHISPERING ISLAND','CRYSTAL CAVERN'][i],l.x,l.y-65);});
 if(airborneDive)drawWaterEntry();
 drawFishing();
-if(!yachtSession&&!rocketSession&&!wakeboardCrash&&!surfSession&&!voyage&&!boating&&!swimming&&!dragonFlight&&!wakeboardRide&&!volleyball&&!frisbeeGame){if(state.solved.length>=8)character(player.x-13,player.y+6,true);if(beachTransfer)drawBeachTransfer();else if(shoreRecovery)drawShoreRecovery();else if(!fishingActive)drawWalkingExplorer();}drawSurfingWorld();drawWakeboardCrash();drawFrisbeeGame();drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(dragonFlight?.stage!=='swimming')drawPetDragon();drawWatersports();drawPlayerWindsurfer();drawVolleySprayReactions();drawBoatTrimSpray(player.x,player.y,boatMotion.heading,activeVessel,true);drawPlayerHairEffect();drawBoatExplosions();drawBoatRepairs();ctx.restore();
+if(!yachtSession&&!rocketSession&&!wakeboardCrash&&!surfSession&&!voyage&&!boating&&!swimming&&!dragonFlight&&!wakeboardRide&&!volleyball&&!frisbeeGame){if(state.solved.length>=8)character(player.x-13,player.y+6,true);if(beachTransfer)drawBeachTransfer();else if(shoreRecovery)drawShoreRecovery();else if(!fishingActive)drawWalkingExplorer();}
+if(wakeboardCrash?.kind==='land')drawWakeboardCrash();
+drawFrisbeeGame();drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(dragonFlight?.stage!=='swimming')drawPetDragon();drawWatersportsBoat();
+if(aboveWave)drawPlayerWindsurfer(boardWave);
+drawVolleySprayReactions();drawBoatTrimSpray(player.x,player.y,boatMotion.heading,activeVessel,true);drawPlayerHairEffect();drawBoatExplosions();drawBoatRepairs();ctx.restore();
 drawMiniMap();
 }
 function drawMiniMap(){
@@ -7315,6 +7765,7 @@ function interact(){if(near===113||near===114){visitRedlineSite(near);return;}if
 let last=0;function tick(t){const dt=Math.min(40,t-last||16);last=t;if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();$('#interaction').innerHTML=near>=0&&near!==6&&near!==101?`<button id="interactBtn">${suggestionMarkup(near===114?'E · Visit Learning Center':near===113?(currentProfile().dirtBike?'E · Race your dirt bike':'E · Buy dirt bike & race · 50 ◆'):near===112?'E · Answer questions for crystals':near===111?(currentProfile().quad?'E · Race your quad':'E · Buy quad & race · 50 ◆'):near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':rocketFireLaunchElapsed!==null?'Rocket launching…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';if(near>=0&&near!==6&&near!==101)$('#interactBtn').onclick=interact;$('#region').textContent=rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
 window.addEventListener('keydown',e=>{if(redlineKey(e)||bajaKey(e)||yachtKey(e)||rocketKey(e))return;if(document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase();if(activeMapPanel==='ferry'&&(k==='enter'||k==='e')){e.preventDefault();if(!e.repeat)confirmFerryBoarding();return;}if(activeMapPanel==='ferry'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))closeMapPanel();if(k==='escape'&&(activeMapPanel||activeSubmenu)){e.preventDefault();closeMapPanel();keys.clear();canvas.focus({preventScroll:true});return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName)||e.target?.isContentEditable)return;
 if(windsurfSession&&['x','escape','e','f','q','t',' '].includes(k)){e.preventDefault();if(!e.repeat){if(k===' ')jumpWindsurfer();else if(k==='t')trimWindsurfer();else if(k==='e')remountWindsurfer();else if(['x','escape'].includes(k))finishWindsurfing();}return;}
+if(k==='e'&&canRecoverParkedWindsurfer()){e.preventDefault();if(!e.repeat)remountWindsurfer();return;}
 if(k==='e'&&canCallWatersportsBoat()){e.preventDefault();if(!e.repeat)callWatersportsBoat();return;}
 if(nearWatersportsDock()&&((k==='e'&&state.wakeboard)||(k==='r'&&state.waterskis))){e.preventDefault();if(!e.repeat)startWakeboarding(k==='r'?'waterskis':'wakeboard');return;}
 if(e.target?.tagName==='BUTTON')return;

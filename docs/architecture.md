@@ -59,7 +59,7 @@ Do not assume every open panel pauses the world.
 
 `draw()` orchestrates Canvas layers; `resizeMap()` sets the backing resolution, world viewport,
 and transform. `camera` maps world coordinates into the viewport. See
-[rendering and effects](rendering-and-effects.md) for layering rules and browser checks.
+[rendering and effects](rendering-and-effects.md#layering-boundaries) for layering rules.
 
 `update()` refreshes HUD, profile, inventory, and activity UI, and calls `save()`. It is not a
 pure rendering function. `save()` also derives safe player positions and parked-vessel state.

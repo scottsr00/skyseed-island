@@ -13,8 +13,8 @@ All entry points are in `dist/app.js`.
 
 See [world and travel](world-and-travel.md) for island access, swimming, energy, and mounts.
 See [saves and profiles](saves-and-profiles.md) for ownership and migration,
-[rendering](rendering-and-effects.md) for motors/effects, and [activities](activities.md)
-for watersports and beach games.
+[rendering](rendering-and-effects.md#boat-motors-and-spray) for motors and spray, and
+[activities](activities.md#activity-index) for watersports and beach games.
 
 ## Beach anchoring
 
@@ -96,6 +96,7 @@ E or tapping the dock buys it first, then launches on a subsequent interaction n
 
 The gold-and-coral personal watercraft has a raised solid front hood, steering handlebars,
 and a straddling rider with feet visible outside the hood when facing the camera.
+At speed, holding a tight turn swings the stern outward. After about 1.5 seconds at full steering and sufficient speed, the bow stays in place as the hull spins around it. Easing the steering restores forward travel.
 The hands follow the turning grips; hood/rider draw order follows the heading. It has
 a compact collision/wake hull, one jet wash,
 and uses `recordHullWake()` with the shared effect scaler at 0.6. Jet propulsion adds a
@@ -184,6 +185,12 @@ at maximum trim takes about 11 seconds to reach its reduced forward top speed. T
 rooster tail stays full-sized under forward throttle even from a standstill. Lowering back to 4
 restores propulsion; spray fades after releasing the throttle. Holding Space does not repeat trim
 changes, and Space still casts while fishing.
+
+Beach waves pass behind boat hulls. Below the 12-unit launch threshold,
+`drawIdleBoatSplash()` samples the wave-facing edges of the tapered hull and
+throws foam and droplets outward as the crest reaches each section. The wave
+clock also drives parked and unattended hulls. This has no effect on motion,
+fuel, or anchoring.
 
 Coastal crests launch moving boats through `advanceBoatWaves()`, using the same wave surface
 and repeating breaking lips as the beach renderer. Heading offshore into the break, proximity
