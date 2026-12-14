@@ -97,6 +97,13 @@ waterline after the existing 434 ms contact. `drawWaterEntry()` clips the submer
 impact surface, then fades into swimming. The existing 700 ms sequence, random style selection,
 contact splash, movement path, pause behavior, and cleanup remain in the update code.
 
+For skydiving, `advanceWaterChute()` in `skydive.js` tracks the wing separately
+from the swimmer's impact. `drawWaterChute()` reuses the flight canopy colors
+and keeps the lines and folded fabric under bridges and hulls during the swim.
+After a climb, `chuteHaulFrame()` uses the shore explorer's hand positions to
+gather the fabric in four pulls. Draw this pose on land or above the deck in
+place of the walker or seated driver. On land, the goggle toss follows retrieval.
+
 ## Shore landings and climbs
 
 `shorePoseFrame()`, `shorePoseTrack()`, and `drawShoreExplorer()` share a detailed articulated

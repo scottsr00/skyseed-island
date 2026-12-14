@@ -166,7 +166,11 @@ triggers the shared fire explosion and free home-dock repairs through `destroyBo
 The rider is thrown into nearby clear water. Water landings keep their usual splash.
 Docks, bridges, other vessels, world edges, and deep-ocean access still block airborne travel.
 Turns and long moves stop before contact; reverse lets a boat move away. Boarding positions
-provide hull clearance beside docks.
+provide hull clearance beside docks. `boatObstacles()` tags each explodable hull with its
+`vessel`. When `driveBoat()` is stopped by another vessel at `VESSEL_CRASH_SPEED` or faster,
+`crashIntoVessel()` explodes both: the other through `explodeVessel()` and the driven boat
+through `destroyBoat()`, each skipping the ignition delay. Slower bumps only stop the boat.
+Ramming the parked floatplane calls `wreckParkedPlane()`, which sends its rebuild crew.
 
 Boat driving: Up/W applies forward thrust, Down/S brakes before reversing, and Left/A or Right/D
 steers smoothly relative to travel. The steering wheel and outboards keep the same input direction

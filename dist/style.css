@@ -320,6 +320,8 @@ html:has(.map-app){width:100%;height:100%;overflow:hidden}.map-app{width:100%;he
 .trim-gauge{background:#654c2d;border-color:#654c2d}
 .trim-gauge>div{width:0;background:linear-gradient(#fff0a2 0 2px,#efc34f 2px 6px,#d6922d 6px)}
 .trim-gauge::after{background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 2px),#654c2d calc(20% - 2px) 20%)}
+/* Throttle notches sit at each 25% step. */
+.throttle-gauge::after{background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#654c2d calc(25% - 2px) 25%)}
 @media(max-width:600px){.boat-instruments{gap:18px}.boat-instrument{gap:6px}.boat-instrument .power-gauge{width:100px}.boat-instrument .power-heading{font-size:9px;gap:6px}.boat-instrument .power-heading strong{font-size:9px}}
 @media(max-width:360px){.boat-instruments{gap:12px}.boat-instrument .power-gauge{width:88px}.instrument-icon{flex-basis:28px;width:28px;height:28px}}
 

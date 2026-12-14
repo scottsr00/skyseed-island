@@ -7416,18 +7416,27 @@ test('floatplane prop wash builds before the run, trails the floats and fades on
   assert.ok(g.run('planeSession.speed===0&&!planeSession.trail.length'));
 });
 
-test('floatplane keeps the map and collision checks until ten feet, then stays in cockpit during descent',()=>{
+test('floatplane keeps the map and collision checks until ten feet, and returns to the map below ten feet',()=>{
   const g=floatplaneGame();
   g.run(`let views=0;const cockpit=drawFlightView;
     drawFlightView=p=>{views++;cockpit(p);};
     keys.add("up");flyTo("liftoff");flySteps(29);draw()`);
   assert.ok(g.run('planeSession.phase==="liftoff"&&planeSession.alt>9&&planeSession.alt<10&&views===0'));
   assert.ok(g.run('planeSession.trail.some(t=>t.spray>.8)&&planeSession.trail.at(-1).wash<.25'));
-  assert.ok(g.node('#planeExit').hidden&&g.node('#planeThrottle').hidden);
+  // The pilot can jump out at any speed, including during liftoff.
+  assert.ok(!g.node('#mapPlaneExit').hidden&&g.node('#planeThrottle').hidden);
+  assert.equal(g.node('#mapPlaneExit .suggestion-label').textContent,'Jump out');
   g.run('flySteps(1);draw()');
   assert.ok(g.run('planeSession.phase==="air"&&planeSession.alt>=10&&views===1&&!planeSession.trail.length'));
-  g.run('planeSession.alt=6;draw()');
-  assert.equal(g.run('views'),2);
+  // Descend below ten feet: the flight continues from the map view.
+  g.run('Object.assign(planeSession,{alt:10.5,climb:-12,time:3000});keys.clear();keys.add("down");flySteps(2);draw()');
+  assert.ok(g.run('planeSession.phase==="air"&&planeSession.alt<10&&planeSession.lowView&&views===1'));
+  assert.match(g.node('#planeStatus').textContent,/Alt \d+/);
+  // Hovering just above ten feet stays on the map until the plane clears the margin.
+  g.run('planeSession.alt=10.5;planeSession.climb=0;keys.clear();flySteps(1);draw()');
+  assert.equal(g.run('views'),1);
+  g.run('planeSession.alt=12.5;flySteps(1);draw()');
+  assert.ok(g.run('!planeSession.lowView&&views===2'));
   const blocked=floatplaneGame();
   blocked.run(`keys.add("up");flyTo("liftoff");flySteps(29);
     piers.push({x:player.x+23,y:player.y-10,w:18,h:20});flySteps(1)`);
@@ -7459,6 +7468,448 @@ test('floatplane takeoff collision, low terrain and hard landings explode, rescu
     g.run('flySteps(300);useFlightSite()');
     assert.equal(g.run('planeSession.phase'),'taxi');
   }
+});
+
+test('floatplane repair boat brings two workers, fits whole parts and leaves with both workers after boarding reopens',()=>{
+  const g=floatplaneGame();
+  g.run(`crashPlane('Hard landing');advanceFlight(2600);
+    const tank=currentProfile().planeFuel, home=planeRepairFrame().x;
+    const parts=[], crew=[], partArt=drawFloatplanePart, workerArt=drawBoatRepairWorker;
+    drawFloatplanePart=part=>{parts.push(part);partArt(part);};
+    drawBoatRepairWorker=(x,y,pose,clock,i,facing)=>{
+      crew.push([i,pose.workerPose]);workerArt(x,y,pose,clock,i,facing);
+    };
+    function repairScene(){parts.length=crew.length=0;draw();return JSON.stringify({parts,crew});}
+    advanceFlight(1500);`);
+  const ride=[[0,'ride'],[1,'ride']];
+  assert.deepEqual(JSON.parse(g.run('repairScene()')),{parts:[],crew:ride});
+  assert.ok(g.run(`planeRepairFrame().x<home&&planeRepairFrame().x>PLANE_BERTH.x&&planeRepairWake.wake.length>0`));
+  assert.ok(g.run(`boatObstacles('plane').some(hull=>inside(planeRepairFrame().x,planeRepairFrame().y,hull))`));
+  const paused=g.run('JSON.stringify([planeRepair,planeRepairWake])');
+  g.run('$("#challenge").showModal();advanceSwimming(1000);repairScene();$("#challenge").close()');
+  assert.equal(g.run('JSON.stringify([planeRepair,planeRepairWake])'),paused);
+  g.run('advanceFlight(1500)');
+  const plan=['Floats','Struts','Fuselage','Tail','Left wing','Right wing','Cockpit','Propeller'];
+  for(const [i,part] of plan.entries()){
+    assert.equal(g.run('planeRepairFrame().part'),part);
+    assert.deepEqual(JSON.parse(g.run('repairScene()')),{parts:plan.slice(0,i+1),crew:[[0,'work'],[1,'work']]});
+    assert.ok(g.run('planeUnderRepair()&&planeRepairFrame().x===PLANE_BERTH.x'));
+    g.run('advanceFlight(1125)');
+  }
+  assert.deepEqual(JSON.parse(g.run('repairScene()')),{parts:plan,crew:ride});
+  assert.ok(g.run('!planeUnderRepair()&&planeRepairFrame().phase==="departing"&&currentProfile().planeFuel===tank'));
+  g.run('useFlightSite();advanceFlight(1500)');
+  assert.ok(g.run('planeSession.phase==="taxi"&&planeRepairFrame().x>PLANE_BERTH.x&&planeRepairWake.wake.length>0'));
+  assert.deepEqual(JSON.parse(g.run('repairScene()')).crew,ride);
+  g.run('stepFromPlane();advanceFlight(1500)');
+  assert.ok(g.run('!planeRepair&&!planeRepairWake'));
+  assert.deepEqual(JSON.parse(g.run('repairScene()')),{parts:plan,crew:[]});
+});
+
+test('floatplane repair clears the workboat and wake on reload or age change',()=>{
+  const g=floatplaneGame();
+  g.run('crashPlane("Collision");advanceFlight(2600);advanceFlight(1000);save()');
+  assert.ok(g.run('planeUnderRepair()&&planeRepairWake.wake.length>0'));
+  const loaded=game(null,g.snapshot());
+  assert.ok(loaded.run('!planeRepair&&!planeRepairWake&&nearby()===116'));
+  assert.ok(g.run('switchAge("9-10");!planeRepair&&!planeRepairWake'));
+});
+
+test('fast boat, floatplane and parked-plane crashes explode both vessels; gentle bumps do not',()=>{
+  const boats=()=>{
+    const g=game({solved:[],upgrades:[],earnedCrystals:500});
+    g.run(`state.crystals=500;buyJetski();player.x=JETSKI_DOCK.x;player.y=JETSKI_DOCK.y;launchJetski();advanceSwimming(600);
+      player.x=1300;player.y=800;boatPosition={x:1300,y:800};boatMotion.heading=0;speedboatHeading=Math.PI/2;`);
+    return g;
+  };
+  const gentle=boats();
+  gentle.run('speedboatPosition={x:1345,y:800};for(let i=0;i<150;i++)driveBoat(20,.15,0)');
+  assert.ok(gentle.run('boating&&boatExplosions.size===0&&player.x>1300'));
+  const fast=boats();
+  fast.run('speedboatPosition={x:1360,y:800};for(let i=0;i<40&&boating;i++)driveBoat(50,1,0)');
+  assert.deepEqual(JSON.parse(fast.run('JSON.stringify([...boatExplosions.keys()].sort())')),['jetski','speedboat']);
+  assert.ok(fast.run('!boating&&swimming&&[...boatExplosions.values()].every(b=>b.elapsed===BOAT_IGNITION_DURATION)'));
+  const plane=floatplaneGame();
+  plane.run(`state.speedboat=true;const h=planeSession.heading;speedboatPosition={x:player.x+150*Math.cos(h),y:player.y+150*Math.sin(h)};speedboatHeading=Math.PI/2;
+    keys.add('arrowup');for(let i=0;i<200&&planeSession.phase==='taxi';i++)flySteps(1);`);
+  assert.ok(plane.run(`planeSession.phase==='crash'&&planeSession.reason==='Boat collision'&&boatExplosions.has('speedboat')`));
+  const parked=game({solved:[],upgrades:[],earnedCrystals:500});
+  parked.run(`launchSpeedboat();advanceSwimming(600);player.x=PLANE_BERTH.x+110;player.y=PLANE_BERTH.y;
+    boatPosition={x:player.x,y:player.y};boatMotion.heading=Math.PI;for(let i=0;i<60&&boating;i++)driveBoat(50,1,0);draw()`);
+  assert.ok(parked.run(`boatExplosions.has('speedboat')&&planeWreck&&planeUnderRepair()`));
+  parked.run('advanceFlight(BOAT_EXPLOSION_DURATION)');
+  assert.ok(parked.run('!planeWreck&&planeUnderRepair()'));
+});
+
+test('floatplane on the water uses the boat HUD with a throttle lever that also works in the air',()=>{
+  const g=floatplaneGame();
+  g.run(`var space=shiftKey=>planeKey({key:' ',shiftKey,repeat:false,preventDefault(){}});
+    var shown=id=>!$(id).hidden;`);
+  assert.equal(g.run('$(".map-stage").planeMode'),'water');
+  assert.ok(g.run(`shown('#boatInstruments')&&shown('#boatSpeedInstrument')&&shown('#boatFuelInstrument')&&shown('#planeThrottleInstrument')
+    &&!shown('#boatTrimInstrument')&&shown('#mapPlaneThrottleUp')&&shown('#mapPlaneExit')&&!shown('#planeStatus')&&!shown('#planeActions')`));
+  assert.match(g.run('$("#waterControls").textContent'),/^FLOATPLANE · .*Space \/ Shift\+Space throttle/);
+  g.run('space(false);space(false)');
+  assert.equal(g.run('planeSession.throttle'),.5);
+  assert.equal(g.run('$("#planeThrottleValue").textContent'),'50%');
+  g.run('space(true)');assert.equal(g.run('planeSession.throttle'),.25);
+  g.run('space(true);space(true)');assert.equal(g.run('planeSession.throttle'),0);
+  // Half throttle settles at half takeoff speed without holding a key.
+  g.run('space(false);space(false);player.x=1300;player.y=900;planeSession.heading=-.3;flySteps(450)');
+  const half=g.run('planeSession.speed');
+  assert.ok(half>55&&half<=60&&g.run('planeSession.phase')==='taxi',String(half));
+  assert.equal(g.run('$("#boatSpeedValue").textContent'),Math.round(half/120*100)+'%');
+  assert.equal(g.run('$("#mapPlaneExit .suggestion-label").textContent'),'Dive off','open water offers a dive instead of stepping ashore');
+  // Full throttle alone takes off, and the lever keeps working in flight.
+  g.run('player.x=1300;player.y=900;planeSession.speed=0;space(false);space(false);for(let i=0;i<600&&planeSession.phase!=="air";i++)flySteps(1)');
+  assert.equal(g.run('planeSession.phase'),'air');
+  assert.equal(g.run('$(".map-stage").planeMode'),'active');
+  assert.ok(g.run('!shown("#mapPlaneThrottleUp")&&shown("#planeThrottle")&&shown("#planeStatus")'));
+  const cruise=g.run('planeSession.throttle');
+  g.run('space(false)');assert.equal(g.run('planeSession.throttle'),Math.min(1,Math.floor(cruise*4+1e-6)/4+.25));
+  g.run('space(true);space(true)');assert.ok(g.run('planeSession.throttle')<cruise);
+  g.run('returnPlane("home")');
+  assert.ok(g.run('!shown("#planeThrottleInstrument")&&!shown("#mapPlaneThrottleUp")&&!shown("#boatInstruments")'));
+  assert.doesNotMatch(g.run('$("#waterControls").textContent'),/FLOATPLANE/);
+});
+
+test('X on open water opens the door, walks the pilot along the wing and dives off, leaving the plane afloat',()=>{
+  const g=floatplaneGame();
+  g.run(`var press=key=>planeKey({key,shiftKey:false,repeat:false,preventDefault(){}});
+    player.x=1300;player.y=900;planeSession.heading=-.3;planeSession.speed=10;planeSession.throttle=.5;flySteps(1);var start={x:player.x,y:player.y};`);
+  assert.equal(g.run('$("#mapPlaneExit .suggestion-label").textContent'),'Dive off');
+  g.run('press("x")');
+  assert.ok(g.run('planeSession.egress&&planeSession.throttle===0&&$("#mapPlaneExit").hidden'));
+  // Controls are ignored while the pilot climbs out; frames draw the door and pilot.
+  g.run('press("arrowup");press(" ");flySteps(15);draw();flySteps(15);draw()');
+  assert.ok(g.run('planeSession.egress&&planeSession.throttle===0&&planeSession.speed<10&&!keys.has("arrowup")'));
+  g.run('for(let i=0;i<60&&planeSession;i++)flySteps(1)');
+  assert.ok(g.run('!planeSession&&swimming&&!!diveAnimation&&state.parkedPlane.afloat&&!state.parkedPlane.shore'));
+  const reach=g.run('Math.hypot(player.x-state.parkedPlane.x,player.y-state.parkedPlane.y)');
+  assert.ok(reach>15&&reach<25,'the pilot starts the dive from a wing tip: '+reach);
+  g.run('draw();advanceSwimming(800);draw()');
+  assert.ok(g.run('!diveAnimation&&swimming&&!islandPolys.some(poly=>inside(player.x,player.y,poly))'));
+  // The floating plane survives a reload, and a swimmer beside it can climb back aboard.
+  const restored=game(undefined,g.snapshot());
+  assert.ok(restored.run('state.parkedPlane.afloat&&state.parkedPlane.shore===null'));
+  g.run('player.x=state.parkedPlane.x+30;player.y=state.parkedPlane.y;near=nearby()');
+  assert.equal(g.run('near'),116);
+  g.run('interact()');
+  assert.ok(g.run('planeSession?.phase==="taxi"&&!swimming&&!state.parkedPlane&&Math.hypot(player.x-start.x,player.y-start.y)<40'));
+  // Without energy the pilot stays aboard.
+  g.run('planeSession.speed=0;state.power=0;press("x")');
+  assert.ok(g.run('!!planeSession&&!planeSession.egress'));
+});
+
+test('X at speed on the water dives off; the empty plane coasts on, then floats where it stops',()=>{
+  const g=floatplaneGame();
+  g.run(`var press=key=>planeKey({key,shiftKey:false,repeat:false,preventDefault(){}});
+    player.x=1300;player.y=900;planeSession.heading=-.3;planeSession.speed=100;planeSession.throttle=1;flySteps(1);`);
+  assert.equal(g.run('$("#mapPlaneExit .suggestion-label").textContent'),'Dive off');
+  g.run('press("x");for(let i=0;i<80&&planeSession;i++)flySteps(1)');
+  assert.ok(g.run('!planeSession&&swimming&&!state.parkedPlane&&planeGhost?.phase==="taxi"&&planeGhost.speed>20'));
+  // The berth stays empty and boarding waits for the empty plane to stop.
+  assert.match(g.run('planePrompt()'),/without a pilot/);
+  g.run('draw();for(let i=0;i<300&&planeGhost;i++)flySteps(1);draw()');
+  assert.ok(g.run('!planeGhost&&state.parkedPlane.afloat&&!planeWreck'));
+  // Fast beside a landing, X still dives off rather than stepping ashore.
+  const landing=floatplaneGame();
+  landing.run(`planeSession.speed=80;flySteps(1)`);
+  assert.equal(landing.run('$("#mapPlaneExit .suggestion-label").textContent'),'Dive off');
+});
+
+test('jumping out low over the map leaves the empty plane gliding to a splashdown or a crash',()=>{
+  const g=floatplaneGame();
+  g.run(`var press=key=>planeKey({key,shiftKey:false,repeat:false,preventDefault(){}});
+    player.x=1300;player.y=900;Object.assign(planeSession,{phase:'air',alt:6,lowView:true,speed:80,climb:-2,heading:-.3,time:3000,throttle:.65,trail:[]});
+    flySteps(1);`);
+  assert.equal(g.node('#planeExit').textContent,'Jump out · X');
+  g.run('press("x")');
+  assert.ok(g.run('!planeSession&&swimming&&diveAnimation?.style==="dive"&&planeGhost.phase==="air"'));
+  // Boarding is blocked at the dock while the plane flies on without a pilot.
+  g.run('swimming=false;diveAnimation=null;player.x=PLANE_DOCK.x;player.y=PLANE_DOCK.y;near=nearby();interact()');
+  assert.ok(g.run('near===116&&!planeSession'));
+  g.run('draw();for(let i=0;i<400&&planeGhost?.phase==="air";i++)flySteps(1)');
+  assert.ok(g.run('planeGhost?.phase==="taxi"'),'a gentle glide splashes down on open water');
+  g.run('for(let i=0;i<400&&planeGhost;i++)flySteps(1)');
+  assert.ok(g.run('state.parkedPlane.afloat&&!planeRepair'));
+  // Over land the pilot rolls clear and the empty plane crashes into the scenery.
+  const land=floatplaneGame();
+  land.run(`var press=key=>planeKey({key,shiftKey:false,repeat:false,preventDefault(){}});
+    player.x=FLIGHT_SCHOOL.x-70;player.y=FLIGHT_SCHOOL.y;
+    Object.assign(planeSession,{phase:'air',alt:8,lowView:true,speed:70,climb:-3,heading:0,time:3000,throttle:.5,trail:[]});
+    press("x");`);
+  assert.ok(land.run('!planeSession&&!swimming&&!!shoreRecovery&&canWalk(player.x,player.y)&&!!planeGhost'));
+  land.run('for(let i=0;i<200&&planeGhost;i++)flySteps(1);draw()');
+  assert.ok(land.run('!planeGhost&&!!planeWreck&&planeRepair>0&&!state.parkedPlane'));
+  // A coasting empty plane that rams a boat blows up both.
+  const boat=floatplaneGame();
+  boat.run(`state.speedboat=true;returnPlane('');speedboatPosition={x:1400,y:900};speedboatHeading=Math.PI/2;
+    planeGhost={x:1330,y:900,heading:0,speed:80,alt:0,climb:0,bank:0,phase:'taxi',door:-1,time:0};
+    for(let i=0;i<100&&planeGhost;i++)flySteps(1);`);
+  assert.ok(boat.run('!planeGhost&&!!planeWreck&&boatExplosions.has("speedboat")'));
+});
+
+// Starts a skydive from 150 ft without a plane session.
+function skydiveGame(){
+  const g=floatplaneGame();
+  g.run(`var dropAt=(x,y,alt=150)=>{resetFlight(false);player.x=x;player.y=y;
+      startSkydive({alt,heading:0,speed:80,climb:0,bank:0,phase:'air',bailout:{side:-1}});};
+    var sky=key=>skydiveKey({key,repeat:false,preventDefault(){}});`);
+  return g;
+}
+test('cockpit bailout turns to the door, jumps into a skydive with a chute, and earns target crystals',()=>{
+  const g=floatplaneGame();
+  g.run(`var press=key=>planeKey({key,shiftKey:false,repeat:false,preventDefault(){}});
+    player.x=1300;player.y=900;Object.assign(planeSession,{phase:'air',alt:200,speed:90,climb:0,heading:-.3,time:3000,throttle:.65,trail:[]});
+    flySteps(1);let views=0;const sky=drawSkydiveView;drawSkydiveView=()=>{views++;sky();};`);
+  assert.ok(g.run('planeCockpitView()'));
+  assert.equal(g.node('#planeExit').textContent,'Bail out · X');
+  g.run('press("x");press("arrowup");flySteps(10);draw();flySteps(15);draw()');
+  assert.ok(g.run('planeSession.bailout&&!keys.has("arrowup")&&!skydive'));
+  assert.ok(g.node('#planePad').hidden&&g.node('#planeThrottle').hidden);
+  g.run('flySteps(5);draw();flySteps(6);draw()'); // Brace on the rails, then push away.
+  g.run('for(let i=0;i<40&&planeSession;i++)flySteps(1);draw()');
+  assert.ok(g.run('!planeSession&&skydive&&skydive.chute===0&&planeGhost.phase==="air"&&views===1'));
+  assert.equal(g.run('currentEnergyActivity()'),'skydiving');
+  assert.ok(!g.node('#planeChute').hidden&&!g.node('#planeControls').hidden&&!g.node('#planePad').hidden&&g.node('#planeExit').hidden);
+  assert.match(g.node('#planeStatus').textContent,/SKYDIVE · Alt \d+ ft · Target \d+ ft/);
+  // The camera swings from the door to behind the skydiver; the arrows steer.
+  const swing=g.run('Math.abs(skydive.camHeading-skydive.heading)');
+  g.run('keys.add("arrowright");const h=skydive.heading;flySteps(20);var turned=skydive.heading-h;keys.clear();flySteps(20)');
+  assert.ok(g.run('turned>.5')&&g.run('Math.abs(skydive.camHeading-skydive.heading)')<swing);
+  assert.ok(g.run('skydive.vz<-12&&skydive.alt<200'),'free fall');
+  g.run('skydiveKey({key:" ",repeat:false,preventDefault(){}});flySteps(40);draw()');
+  assert.ok(g.run('skydive.chute===1&&skydive.vz>-8&&skydive.vz<-4'),'the canopy slows the descent');
+  assert.ok(g.node('#planeChute').hidden);
+  // A soft landing on the bullseye pays spendable crystals only.
+  g.run(`var before=[state.crystals,state.earnedCrystals];player.x=skydive.target.x;player.y=skydive.target.y;
+    Object.assign(skydive,{alt:skydiveGroundHeight(player.x,player.y)+.05,vx:0,vy:0,vz:-5});flySteps(1)`);
+  assert.ok(g.run('!skydive&&!swimming&&!shoreRecovery&&canWalk(player.x,player.y)'));
+  assert.deepEqual(JSON.parse(g.run('JSON.stringify([state.crystals-before[0],state.earnedCrystals-before[1]])')),[5,0]);
+  assert.ok(g.node('#planeControls').hidden);
+});
+test('skydive poses spread after release, deploy in stages and pull the steering toggles',()=>{
+  const g=skydiveGame();
+  g.run(`dropAt(1300,900);const pose=()=>skydiverPose(skydive);
+    const release=pose();flySteps(8);draw();const kick=pose();flySteps(15);draw();const fall=pose();`);
+  assert.ok(g.run('kick.lean>release.lean&&kick.lean>fall.lean'));
+  assert.ok(g.run('fall.limbs[1].boot[0]>release.limbs[1].boot[0]'));
+  g.run('sky(" ");flySteps(3);draw();const pull=pose();flySteps(12);draw()');
+  assert.ok(g.run('pull.limbs[1].hand[0]<fall.limbs[1].hand[0]&&pose().hang>0&&pose().hang<1'));
+  assert.match(g.node('#planeStatus').textContent,/Opening chute/);
+  g.run('const halfway=JSON.stringify(pose());$("#journal").showModal();flySteps(20);draw()');
+  assert.ok(g.run('JSON.stringify(pose())===halfway'));
+  g.run('$("#journal").close();flySteps(14);draw();const hanging=pose();sky("ArrowLeft");flySteps(14);draw()');
+  assert.ok(g.run('hanging.hang===1&&pose().limbs[0].hand[1]>pose().limbs[1].hand[1]'));
+  g.run('keys.clear();sky("ArrowRight");flySteps(20);draw()');
+  assert.ok(g.run('pose().limbs[1].hand[1]>pose().limbs[0].hand[1]'));
+  g.run('keys.clear();sky("ArrowDown");flySteps(20);draw()');
+  assert.ok(g.run('pose().limbs.every((l,i)=>l.hand[1]>hanging.limbs[i].hand[1])'));
+});
+test('skydive landings are forgiving: hard, tree and water landings are safe and exhaustion opens the reserve',()=>{
+  const g=skydiveGame();
+  g.run('dropAt(1300,900);var target=skydive.target');
+  assert.ok(g.run('skydiveOpenLand(target.x,target.y)&&Math.hypot(target.x-1300,target.y-900)<900'));
+  // No chute: the skydiver tumbles, gets up and earns nothing.
+  g.run(`var crystals=state.crystals;player.x=target.x;player.y=target.y;skydive.alt=skydiveGroundHeight(player.x,player.y)+.1;skydive.vz=-19;flySteps(1)`);
+  assert.ok(g.run('!skydive&&!!shoreRecovery&&state.crystals===crystals&&canWalk(player.x,player.y)'));
+  // A canopy landing in a tree also stumbles.
+  g.run(`shoreRecovery=null;const skyTree=[...burnableTrees.values()].find(t=>t.burnAge===null);dropAt(skyTree.x,skyTree.y,1);
+    skydive.chute=1;Object.assign(skydive,{vx:0,vy:0,vz:-5});player.x=skyTree.x;player.y=skyTree.y;flySteps(1)`);
+  assert.ok(g.run('!skydive&&!!shoreRecovery&&state.crystals===crystals&&canWalk(player.x,player.y)'));
+  // In the sea the skydiver splashes down and swims.
+  g.run('shoreRecovery=null;dropAt(1300,900);Object.assign(skydive,{chute:1,alt:.05,vz:-5});flySteps(1)');
+  assert.ok(g.run('!skydive&&swimming&&!!waterEntrySplash'));
+  // Exhaustion opens the reserve and stops the energy drain.
+  g.run('swimming=false;dropAt(1300,900);state.power=.001;flySteps(2)');
+  assert.ok(g.run('skydive.reserve&&skydive.chute>0&&currentEnergyActivity()===null'));
+  // A reload mid-jump restores the pilot at Driftwood with the plane at its berth.
+  const restored=game(undefined,g.snapshot());
+  assert.ok(restored.run('!skydive&&!planeGhost&&!state.parkedPlane&&player.x===PLANE_DOCK.x'));
+  g.run('resetFlight()');
+  assert.ok(g.run('!skydive&&!planeGhost'));
+});
+
+function splashdownGame(chute=1){
+  const g=skydiveGame();
+  g.run(`dropAt(1300,900);Object.assign(skydive,{chute:${chute},alt:.03,vz:-6});flySteps(1);
+    const stroke=(dx,dy,n)=>{for(let i=0;i<n;i++){moveExplorer(dx,dy);flySteps(1);}};`);
+  return g;
+}
+test('skydive splashdown separates the two impacts and tows the canopy through a turn',()=>{
+  const g=splashdownGame();
+  assert.ok(g.run('swimming&&waterEntrySplash&&waterChute&&!waterChute.impact'));
+  g.run('flySteps(8);draw();flySteps(9);draw()');
+  assert.ok(g.run('waterChute.impact.x<waterEntrySplash.x-25'));
+  g.run('const hit={...waterChute.impact};stroke(2.6,0,30);draw()');
+  assert.ok(g.run('!waterEntrySplash&&waterChute.x>hit.x&&player.x-waterChute.x>30'));
+  g.run('stroke(0,2.6,26);draw()');
+  assert.ok(g.run('player.y-waterChute.y>30&&Math.abs(player.x-waterChute.x)<15&&waterChute.impact.x===hit.x'));
+  g.run('const paused=JSON.stringify(waterChute);$("#journal").showModal();flySteps(10);draw()');
+  assert.ok(g.run('JSON.stringify(waterChute)===paused'));
+  assert.ok(game(undefined,g.snapshot()).run('!waterChute'));
+  g.run('$("#journal").close();switchAge("9-10")');
+  assert.ok(g.run('!waterChute'));
+  const hard=splashdownGame(0);
+  assert.ok(hard.run('swimming&&waterEntrySplash&&!waterChute'));
+  const exhausted=splashdownGame();
+  exhausted.run('state.power=.001;flySteps(2)');
+  assert.ok(exhausted.run('!swimming&&!waterChute'));
+});
+test('swimming ashore with a parachute pulls it in after climbing and before walking',()=>{
+  const g=skydiveGame();
+  g.run(`const beach=Array.from({length:400},(_,x)=>x).find(x=>inside(x,176,mainPoly));
+    dropAt(beach-32,176);Object.assign(skydive,{chute:1,alt:.03,vz:-6});flySteps(25);
+    for(let i=0;i<20&&!shoreClimb;i++){moveExplorer(2,0);flySteps(1);}draw()`);
+  assert.ok(g.run('shoreClimb&&waterChute&&!waterChute.haul'));
+  g.run('flySteps(17);draw();const landX=player.x;moveExplorer(5,0)');
+  assert.ok(g.run('!swimming&&waterChute.haul&&!goggleToss&&player.x===landX'));
+  g.run('flySteps(15);draw()');
+  assert.ok(g.run('chuteHaulFrame(waterChute).progress>0&&chuteHaulFrame(waterChute).progress<1'));
+  g.run('flySteps(28);draw();moveExplorer(3,0)');
+  assert.ok(g.run('!waterChute&&goggleToss&&player.x>landX'));
+});
+test('boarding with a parachute finishes the haul before the driver takes control',()=>{
+  const g=splashdownGame();
+  g.run(`state.catches={barracuda:5};boatPosition={x:1336,y:900};boatMotion.heading=Math.PI/2;
+    flySteps(30);boardOwnBoat();flySteps(6);draw();flySteps(20);draw();driveBoat(40,1,0);exitBoat()`);
+  assert.ok(g.run('boating&&!swimming&&waterChute.haul.boat&&!boatMotion.velocity&&!boatAnchor'));
+  g.run('flySteps(32);draw();driveBoat(40,1,0)');
+  assert.ok(g.run('!waterChute&&!goggleToss&&boating&&boatMotion.velocity>0'));
+});
+
+// Taxis the floatplane north through the breaking lip (or 200 px beside it) as the wave advances.
+function planeWaveRun(speed,offset=0){
+  const g=floatplaneGame();
+  g.run(`adminMode=true;frame=60;const t0=frame*16.667,lip=beachWaveProfile(1100,0,t0).front+${offset};
+    player.x=lip;player.y=beachWaveSurfaceY(lip,0,t0)+45;
+    const p=planeSession;p.heading=-Math.PI/2;
+    var run={peak:0,ride:0,air:0,landings:0,spray:0};let was=false;
+    for(let i=0;i<150;i++){
+      frame++;p.speed=${speed};player.y-=${speed}*.016;advancePlaneWaves(p,16);
+      run.peak=Math.max(run.peak,planeWaterClearance(p));run.ride=Math.max(run.ride,p.alt);
+      if(planeAirborne(p))run.air+=16;if(was&&!planeAirborne(p))run.landings++;
+      was=planeAirborne(p);run.spray=Math.max(run.spray,p.spray.length);
+    }`);
+  return g;
+}
+test('floatplane rides steep wave faces, catching air only above idle speed, with float spray and foam',()=>{
+  const idle=JSON.parse(planeWaveRun(0).run('JSON.stringify(run)'));
+  assert.ok(idle.ride>3&&idle.air===0,'idle floats ride up and over the lip: '+JSON.stringify(idle));
+  const fast=planeWaveRun(70);
+  const hop=JSON.parse(fast.run('JSON.stringify(run)'));
+  assert.ok(hop.peak>3&&hop.air>200&&hop.landings>=1&&hop.spray>50,JSON.stringify(hop));
+  assert.ok(fast.run('p.floatFoam.length===2&&p.phase==="taxi"'),'each float leaves a landing slick');
+  const swell=JSON.parse(planeWaveRun(70,200).run('JSON.stringify(run)'));
+  assert.ok(swell.ride>.3&&swell.air===0,'a gentle swell is ridden, not jumped: '+JSON.stringify(swell));
+  const g=floatplaneGame();
+  g.run('const p=planeSession;p.alt=5;p.waveVelocity=20;p.waterClearance=5;p.speed=40');
+  assert.ok(g.run('planeAirborne(p)&&boatPoseClear(player.x,player.y,p.heading,"plane",planeAirborne(p))'));
+  g.run('stepFromPlane()');
+  assert.ok(g.run('planeSession===p'),'cannot step out mid-hop');
+  g.run('draw()');
+  const island=floatplaneGame();
+  island.run(`const poly=islandPolys[0];player.x=poly.reduce((a,v)=>a+v[0],0)/poly.length;player.y=poly.reduce((a,v)=>a+v[1],0)/poly.length;
+    Object.assign(planeSession,{alt:1,waterClearance:1,waveVelocity:-30});advancePlaneWaves(planeSession,40)`);
+  assert.ok(island.run('inside(player.x,player.y,islandPolys[0])&&planeSession.phase==="crash"'));
+});
+
+test('floatplane takeoff wake slides aft to the float sterns as the floats leave the water',()=>{
+  const g=floatplaneGame();
+  g.run(`player.x=1300;player.y=900;planeSession.heading=-.3;planeSession.speed=110;keys.add('arrowup');
+    for(let i=0;i<400&&!(planeSession.phase==='liftoff'&&planeSession.alt>4);i++)flySteps(1);draw()`);
+  const contacts=JSON.parse(g.run('JSON.stringify(planeSession.trail.map(t=>t.contact))'));
+  assert.ok(contacts.length>5);
+  assert.ok(Math.min(...contacts)<-15&&contacts[0]>-6,JSON.stringify(contacts));
+});
+
+test('rented-board beach waves keep moving once per frame while flying, cruising or surfing',()=>{
+  const g=floatplaneGame();
+  g.run('state.surfRental=true;surfClock=0;advanceSwimming(500)');
+  assert.ok(g.run('planeSession&&surfClock===500'));
+  g.run('returnPlane("home");advanceSwimming(500)');
+  assert.equal(g.run('surfClock'),1000);
+  g.run('$("#challenge").showModal();advanceSwimming(500);$("#challenge").close()');
+  assert.equal(g.run('surfClock'),1000);
+});
+
+function beachBlastGame(x){
+  const g=floatplaneGame();
+  g.run(`const blastX=${x};
+    function blast(ms,power=1){
+      for(let t=0;t<ms;t+=40){
+        Object.assign(planeSession,{propPower:power,speed:0,heading:-Math.PI/2});
+        player.x=blastX;player.y=beachShoreY(blastX)-26;advanceSwimming(40);
+      }
+    }`);
+  return g;
+}
+
+test('floatplane propwash on the beach raises sand, topples visitors, launches umbrellas and they recover when calm',()=>{
+  const g=beachBlastGame(1250);
+  g.run('blast(1200,0)');
+  assert.ok(g.run('!beachGust.people.size&&!beachGust.props.size&&!beachGust.dust.length&&!beachGust.complaint'));
+  g.run('blast(1200)');
+  assert.ok(g.run('beachGust.dust.length>40&&beachGust.people.get("sun8")?.phase==="down"'));
+  assert.ok(g.run('beachGust.props.get("umb1279,1743")?.kind==="umbrella"'));
+  assert.ok(g.run('beachGust.props.get("umb1279,1743").z>14'),'umbrella lifts off');
+  assert.ok(g.run('!beachGust.people.has("sun1")&&beachGust.complaint.guard===2'),'only nearby visitors and the nearest guard react');
+  const drawn=[];
+  g.run('const sunArt=drawSunbather;drawSunbather=(p,...rest)=>{globalThis.sunDrawn.push(p.i);sunArt(p,...rest);};globalThis.sunDrawn=[];camera.x=1100;camera.y=1500;drawMainlandBeach();drawBeachGust()');
+  assert.ok(!g.run('sunDrawn.includes(8)'),'the fallen sunbather leaves the towel');
+  const paused=g.run('JSON.stringify([...beachGust.people.values()])');
+  g.run('$("#challenge").showModal();advanceBeachGust(5000);$("#challenge").close()');
+  assert.equal(g.run('JSON.stringify([...beachGust.people.values()])'),paused);
+  g.run('Object.assign(planeSession,{propPower:0});for(let i=0;i<180;i++)advanceSwimming(40)');
+  assert.ok(g.run('["rising","returning"].includes(beachGust.people.get("sun8")?.phase)'));
+  g.run('for(let i=0;i<300;i++)advanceSwimming(40)');
+  assert.ok(g.run('!beachGust.people.size&&!beachGust.props.size&&!beachGust.complaint'));
+  g.run('sunDrawn.length=0;camera.x=1100;camera.y=1500;drawMainlandBeach()');
+  assert.ok(g.run('sunDrawn.includes(8)'));
+});
+
+test('floatplane propwash sends the lifeguard into the headwind to yell and blows court balls away',()=>{
+  const g=beachBlastGame(1600);
+  g.run('blast(600)');
+  assert.ok(g.run('beachGust.props.has("ball1")&&[...beachGust.people.keys()].some(k=>k.startsWith("court1:"))'));
+  assert.ok(g.run('beachCourtBlown(1)&&nearbyVolleyballCourt()<0'));
+  // The guard runs to the plane's tail but is slowed, and sometimes pushed back, by the blast.
+  g.run(`globalThis.guardSteps=[];for(let i=0;i<150&&beachLifeguards[2].phase!=='waving';i++){
+    const before=beachLifeguards[2].x;blast(40);
+    if(beachLifeguards[2].phase==='running'&&beachLifeguards[2].windStrength>.5)guardSteps.push(beachLifeguards[2].x-before);
+  }`);
+  assert.equal(g.run('beachLifeguards[2].phase'),'waving');
+  assert.ok(g.run('guardSteps.length>5&&guardSteps.every(step=>Math.abs(step)<170*.04*.5)'),'headwind slows the guard');
+  assert.match(g.run('$("#toast").textContent'),/Stop blasting sand/);
+  g.run('draw()');
+  g.run('blast(400)');
+  assert.ok(g.run('beachLifeguards[2].phase==="waving"&&Math.abs(beachLifeguards[2].windLean)>0'));
+  g.run('stepFromPlane()');
+  assert.ok(g.run('!planeSession&&!lifeguardComplaining(2)&&beachGust.props.has("ball1")'),'parking ends the complaint but the aftermath stays');
+  g.run('for(let i=0;i<100;i++)advanceSwimming(40)');
+  assert.ok(g.run('beachLifeguards[2].phase!=="waving"'));
+  g.run('switchAge("9-10")');
+  assert.ok(g.run('!beachGust.props.size&&!beachGust.people.size'));
+});
+
+test('floatplane soccer ball blows away too and low air passes still scour the beach',()=>{
+  const g=beachBlastGame(1600);
+  g.run('volleyballNets[1].burnAge=TREE_BURN_DURATION+3000;blast(600)');
+  assert.equal(g.run('beachGust.props.get("ball1")?.kind'),'soccer');
+  const air=floatplaneGame();
+  air.run(`Object.assign(planeSession,{phase:'air',alt:15,climb:0,speed:80,throttle:.8,heading:0,time:3000,bank:0});
+    player.x=1150;player.y=1760;for(let i=0;i<50;i++){planeSession.alt=15;player.y=1760;advanceBeachGust(40);player.x+=3.2;}`);
+  assert.ok(air.run('beachGust.people.has("sun8")'));
+  // Low passes clear the beach sand down to 3 ft, but not other land.
+  air.run('Object.assign(planeSession,{alt:4,heading:0});player.x=1150;player.y=1760');
+  assert.ok(air.run('!planeTerrainHit(planeSession)'));
+  air.run('planeSession.alt=2.5');
+  assert.ok(air.run('planeTerrainHit(planeSession)'));
+  air.run('planeSession.alt=4;player.x=230;player.y=176');
+  assert.ok(air.run('planeTerrainHit(planeSession)'));
+  air.run('planeSession.alt=80');
+  assert.equal(air.run('planeWash()'),null);
 });
 
 test('floatplane has a five-minute tank, recoverable stalls and safe fuel and energy exits',()=>{

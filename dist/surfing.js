@@ -120,9 +120,15 @@ updateWaterControls();updateSurfUI();save();canvas.focus({preventScroll:true});
 }
 function resetSurfing(){floatingSurfboard=null;stopSurfing(false,false);}
 function returnSurfboard(){if(!nearSurfShack())return;floatingSurfboard=null;state.surfRental=false;updateSurfUI();save();toast('Surfboard returned. The surf settles back down.');}
-function advanceSurfing(dt){
+// The rental surf clock drives the beach waves for every activity, so it ticks
+// before advanceSwimming() hands control to the plane, yacht or rocket.
+function advanceSurfClock(dt){
 if(dt<=0||document.querySelector('dialog[open]')||surfSession?.paused)return;
 if(state.surfRental)surfClock+=dt;
+}
+function advanceSurfing(dt,tickClock=true){
+if(tickClock)advanceSurfClock(dt);
+if(dt<=0||document.querySelector('dialog[open]')||surfSession?.paused)return;
 const s=surfSession;if(!s){$('#mapSurfShack').hidden=!nearSurfShack();$('#returnSurfboard').hidden=!nearSurfShack()||!state.surfRental;return;}if(s.phase==='results')return;
 let remaining=dt;
 while(remaining>0&&surfSession&&s.phase!=='results'){
@@ -440,6 +446,26 @@ return {y,front,breaking,height:((rental?9:6)+breaking*(rental?18:12))*coastalWa
 }
 function beachWaveFaceHeight(peel,waveSize,collapse,recovery){
 return recovery*(3+peel*15)*.8*waveSize*(1-collapse*.92);
+}
+// Water height in screen pixels at a world point, matching the faces drawn by
+// drawBeachWaves(). Each swell rises from a long, gentle back to its crest line,
+// then drops down a short shoreward face that is steepest beside the peeling lip.
+// A larger frontScale rounds the face for objects that ride it.
+function coastalWaveHeight(x,y,time=state.surfRental?surfClock:frame*16.667,frontScale=1){
+const shore=beachShoreY(x);
+if(y<shore-SURF_SWELL_START-60||y>shore-8)return 0;
+const recovery=islandSwellStrength(x,y);if(!recovery)return 0;
+const local=820+((x-820)%600+600)%600;let height=0;
+for(let i=0;i<3;i++){
+const distance=surfWaveDistance(i,time),fade=Math.min(1,(SURF_SWELL_START-distance)/30);
+if(fade<=0)continue;
+const peel=beachWaveProfile(local,i,time,state.surfRental).breaking,collapse=Math.max(0,1-distance/45);
+const face=beachWaveFaceHeight(peel,coastalWaveSize(i,distance,time),collapse,recovery)*fade;
+const offset=y-beachWaveSurfaceY(x,i,time),front=(5+9*(1-peel))*frontScale,back=38;
+const t=offset>=0?1-offset/front:1+offset/back;
+if(t>0)height=Math.max(height,face*t*t*(3-2*t));
+}
+return height;
 }
 function beachWaveSurfaceY(x,index,time){
 const distance=surfWaveDistance(index,time),collapse=Math.max(0,1-distance/45);

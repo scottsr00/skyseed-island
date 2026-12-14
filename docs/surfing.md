@@ -6,7 +6,9 @@
 `catchSurfWave()`, `advanceSurfing()`, `handleSurfKey()`, `stopSurfing()`, `resetSurfing()`),
 coastal wave geometry/rendering, and the face-on riding view. `initSurfing()` binds controls.
 `surfSession` and `surfClock` are transient globals; `state.surfRental` and `state.surfBest` persist
-per age save.
+per age save. While a board is rented, `surfClock` drives the beach waves everywhere.
+`advanceSwimming()` ticks it through `advanceSurfClock()` before the plane, yacht and
+rocket return early, then calls `advanceSurfing(dt,false)` so it is not counted twice.
 
 The app supplies shared globals, the shack interaction, frame dispatch from `advanceSwimming()`,
 world rendering calls, and safe-save/reset integration. Both scripts share global bindings;

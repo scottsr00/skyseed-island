@@ -81,7 +81,9 @@ The [floatplane](activities.md#driftwood-flight-school) starts with an empty `pl
 tank on each new or fully reset profile. Admin mode allows unlimited flight without
 changing earned gas. `flightIndex` and `parkedPlane` are adventure fields. Reloading
 during taxi, flight or rescue returns the player and plane to Driftwood. Reloading
-after stepping ashore preserves the aircraft and boarding spot. The active simulation
+after stepping ashore preserves the aircraft and boarding spot. A plane left afloat after a
+wing dive reloads in place with `afloat: true` and no shore, and the swimmer reloads at the
+usual safe dock. The active simulation
 and repair timer clear on reload, age or profile changes and resets.
 
 ## Admin override

@@ -13,6 +13,7 @@ the row names another script under `dist/`. Search the last column in `tests/gam
 | Volleyball | [Beach volleyball](#beach-volleyball) | `startVolleyball()`, `hitVolleyball()`, `advanceVolleyball()`, `leaveVolleyball()` | `volleyball` |
 | Frisbee | [Frisbee](#frisbee) | `startFrisbee()`, `frisbeeAction()`, `advanceFrisbee()`, `leaveFrisbee()` | `frisbee` |
 | Floatplane | [Driftwood Flight School](#driftwood-flight-school) | `flight.js` with `useFlightSite()`, `advanceFlight()`, `drawFlightView()` | `floatplane`, `Flight School` |
+| Skydiving | [Driftwood Flight School](#driftwood-flight-school) | `flight.js` with `drawPlaneDoorway()`, `skydive.js` with `advanceSkydive()`, `drawSkydiveView()` | `cockpit bailout`, `skydive` |
 | Rocket | [Moonstone Spaceport](#moonstone-spaceport) | `rocket.js`: `advanceRocket()`, `updateRocketControls()`, `drawRocketGame()` | `rocket`, `space museum` |
 | Yacht | [Carnival Yacht and waterslides](#carnival-yacht-and-waterslides), [Seagull Slingshot](#seagull-slingshot) | `yacht.js`: `boardYacht()`, `advanceYacht()`, `leaveYacht()` | `yacht`, `waterslide`, `slingshot` |
 | Quad racing | [Baja Bonanza quad racing](#baja-bonanza-quad-racing) | `baja.js`: `startBajaRace()`, `advanceBaja()`, `leaveBaja()` | `baja`, `quad` |
@@ -108,10 +109,21 @@ both capped at 100. The lesson advances immediately in the save, so closing the 
 cannot repeat a reward. Lessons cycle independently of math discoveries and crystals.
 
 Walk south from the school door onto the labeled pier. E boards the plane for free
-with any gas and some energy. Admin mode bypasses both costs. In the overhead view,
-hold Up/W to accelerate, Down/S to brake or reverse, and Left/Right or A/D to steer.
+with any gas and some energy. Admin mode bypasses both costs. On the water (taxi and
+liftoff, `planeOnWater()`), the stage switches to `data-plane="water"` and the plane uses the
+boat HUD: `updateBoatInstruments()` shows gas, speed as a percentage of the 120 takeoff
+speed, and a throttle gauge in place of trim. Hints go to `#waterControls` and to toasts, as
+they do for boats. The action buttons offer throttle up and down, plus an X button labeled
+"Step ashore" beside a landing (`planeLanding()`) or "Dive off" elsewhere. Touch steering uses
+the regular arrow pad.
+
+The throttle lever (`p.throttle`) works on the water and in the air. Space raises it one 25%
+notch and Shift+Space lowers it (`stepPlaneThrottle()`). Q and E, or the throttle buttons,
+move it smoothly. On the water the lever sets thrust and target speed, so full throttle alone
+reaches takeoff. Holding Up/W gives full power, Down/S brakes or reverses, and Left/Right or
+A/D steer. Splashdown returns the lever to idle.
 Thrust builds gradually and acceleration increases as the floats rise onto the surface.
-From rest, hold forward for about 12 seconds over 595 clear world pixels to reach 120.
+From rest, full throttle takes about 12 seconds over 595 clear world pixels to reach 120.
 The propeller churns the surface before the plane picks up speed. The two float wakes
 widen with speed and fade as the floats lift clear.
 
@@ -120,8 +132,15 @@ obstacles until the height indicator reaches 10 feet and the cockpit opens. The
 initial eastbound heading has room. Slow bumps stop the plane. Above 30, a collision
 with land, timber or a boat triggers a crash, including during the initial climb.
 
+Descending below 10 feet returns the flight to the overhead map, using the same
+controls and physics. The status line shows speed, altitude, throttle and gas there.
+Over Mainland Beach sand, the plane crashes only below 3 feet, not 8, so low passes can sandblast it.
+`planeCockpitView()` reopens the cockpit at 12 feet. The 2-foot margin stops the view
+from flickering when the pilot holds altitude near 10 feet.
+
 In the cockpit, arrows and WASD climb, descend and bank.
-Q reduces throttle and E adds power. Touch uses the directional pad and throttle buttons.
+Space and Shift+Space step the throttle; Q and E adjust it smoothly. Reaching 10 feet sets a
+65% cruise throttle. Touch uses the directional pad and throttle buttons.
 Release the direction controls to level off. Recover from a stall by adding power.
 The instrument panel shows airspeed, altitude above water, attitude, heading, energy,
 fuel, throttle and a north-up chart. `drawFlightView()` projects the world polygons
@@ -133,8 +152,67 @@ causes a crash. `planeTerrainHit()` also checks low passes against terrain, tree
 buildings, boats and timber. `crashPlane()` reuses boat blast art, then rescues the
 explorer at the home dock for a free 12-second rebuild.
 
-After splashdown, slow below 25 near a pier or clear beach. X steps ashore and E boards
-again from the same spot. R returns to Driftwood from either view. Boarding at the
+While taxiing, `advancePlaneWaves()` floats the plane on `coastalWaveHeight()`, the height
+field behind the drawn coastal faces, rounded by `PLANE_FACE_ROUNDING`. The bow and stern of
+the floats set `p.alt` (float-bottom feet) and `p.pitch`. The floats follow the water but climb
+no faster than `PLANE_CLIMB_BASE` plus `PLANE_CLIMB_PER_SPEED` times speed, burying into steeper
+faces. They go ballistic once the crest falls away faster than gravity, so idle floats ride over
+a breaking lip while faster ones catch air, and gentle swells are just ridden. While airborne
+(`planeAirborne()`), islands are cleared but docks still block, stepping ashore waits, and an
+island touchdown crashes. `emitPlaneFloatSpray()` throws sheets off both sides of each float
+where water rises against it. `emitPlaneLanding()` bursts stern-first after nose-up flight and
+leaves one foam slick per float. During liftoff the nose rises, and `advancePlaneWake()` moves
+each trail sample's `contact` aft to the float sterns before the wake stops.
+
+Below 20 feet, a boat that the
+plane hits also explodes through `explodeVessel()`. A boat ramming the parked plane calls
+`wreckParkedPlane()`, which plays the blast in place and starts the same berth rebuild.
+
+Two workers arrive by repair boat in three seconds. During the next nine seconds
+the deck crane fits the floats, struts, fuselage, tail, left and right wings,
+cockpit and propeller. `PLANE_PARTS` sets the order and attachment points for
+`drawFloatplanePart()`, which also draws the finished plane. Boarding reopens
+as soon as assembly ends. Both workers ride the boat away for three seconds,
+even if the explorer boards immediately. `advancePlaneRepair()` runs the clock
+and wake, while `planeRepairFrame()` supplies the boat position for rendering
+and hull collisions. Dialogs pause the crew. Reloads and resets clear it.
+
+Propwash can sandblast Mainland Beach. `planeWash()` sends a widening cone aft from
+the prop while taxiing or lifting off. Below 40 ft, an airborne pass also scours the
+sand beneath and behind the plane. `advanceBeachGust()` raises the sand dust and
+knocks over sunbathers, volleyball and soccer players, and strollers. It also sends
+umbrellas and court balls flying. The nearest lifeguard heads to the plane's tail
+to yell. `lifeguardWindStep()` slows them in the headwind, and gusts sometimes push
+them back. After a calm spell, visitors get up and walk home, and umbrellas and balls
+come back. While a court or stroller is blown over, it can't be joined. All of this
+lasts only for the session: `resetFlight()` clears it on full resets, but parking
+leaves the aftermath in place.
+
+X exits at any speed. In the cockpit, `drawPlaneDoorway()` follows the pilot through
+the side door. It shares `drawSkydiver()` and `skydiverPose()` with the chase camera
+so the push off the rails flows into free fall. Left and Right steer, Up tracks
+forward and Down slows the fall. Space, E or the chute button starts deployment.
+`drawSkydiveCanopy()` uses the same opening fraction as the descent physics to
+extend the lines and inflate the wing. Down brakes under canopy. The reserve opens
+automatically on exhaustion. A soft landing inside the target rings earns up to
+five spendable crystals. Reloading mid-jump returns the explorer to Driftwood.
+
+A sea landing returns to the map with a splash. If the chute has started opening,
+`startWaterChute()` carries it into the swim. The wing splashes down separately
+and trails the swimmer. Climbing ashore or reboarding a boat starts a short
+hand-over-hand retrieval before walking or driving resumes. The wet chute is
+session-only and clears on rescue or reset. See [water entry animations](rendering-and-effects.md#water-entry-animations).
+
+In low flight on the map, `dropFromPlane()` carries the pilot into a dive over water
+or a roll on land. The empty plane glides on after either type of airborne exit.
+On the water at speed 24 or less beside a pier or clear beach, X steps ashore and E
+boards again from the same spot. Otherwise X calls `startPlaneEgress()`. The engine idles,
+input is ignored, and the plane coasts while the cockpit door opens. The pilot climbs onto
+the wing with open water beyond it, walks to the tip and dives off (`PLANE_EGRESS` timings,
+`planeEgressFrame()` poses, then `beginWaterEntry()`). The plane coasts until it stops
+or hits an obstacle. Once stopped, it stays afloat as
+`state.parkedPlane` with `afloat` set and its door open. A swimmer within 44 pixels presses E to
+climb aboard. The dive needs swim energy and open water beside a wing. R returns to Driftwood from either view. Boarding at the
 home dock recalls a remotely parked plane. Gas or energy exhaustion returns the explorer
 safely. A full tank lasts five minutes airborne and taxiing uses gas according to speed.
 See [save ownership](saves-and-profiles.md) for parking and reloads.
