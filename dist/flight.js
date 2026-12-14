@@ -1588,10 +1588,10 @@ function drawGustPerson(f){
     for(let i=0;i<3;i++)ellipse(x+Math.cos(t+i*2.1)*5,y-9+Math.sin(t+i*2.1)*1.6,1,1,'#fff2c2');
   }
 }
-function drawBeachGustPeople(){
+function drawBeachGustPeople(atDepth=drawImmediately){
   for(const f of beachGust.people.values()){
     if(f.x<camera.x-30||f.x>camera.x+WORLD.viewWidth+30)continue;
-    drawGustPerson(f);
+    atDepth(f.y,()=>drawGustPerson(f));
   }
 }
 function drawGustBall(kind,x,y){

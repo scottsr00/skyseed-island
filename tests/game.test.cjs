@@ -187,6 +187,67 @@ test('existing five-fish saves receive the sponsorship announcement',()=>{
 const g=game({solved:[],upgrades:[],crystals:0,catches:{barracuda:3,stingray:2}});assert.equal(g.node('#sponsorship').open,true);assert.equal(g.run('state.sponsorshipAnnounced'),true);assert.equal(g.run('sponsored()'),true);
 });
 
+function touchStick(g,horizontal=false){
+  const pad=g.node('.joystick');
+  pad.hasAttribute=name=>horizontal&&name==='data-horizontal';
+  pad.getBoundingClientRect=()=>({left:100,top:200,width:120});
+  pad.setPointerCapture=id=>{pad.captured=id;};
+  pad.style.setProperty=(k,v)=>pad.style[k]=v;
+  pad.style.removeProperty=k=>delete pad.style[k];
+  g.run("initJoystick($('.joystick'))");
+  return (event,x=0,y=0,pointerId=1)=>pad['on'+event]({
+    pointerId,button:0,clientX:160+x,clientY:260+y,preventDefault(){}
+  });
+}
+
+test('joystick holds, drags outside the pad, centers and ignores a second finger',()=>{
+  const g=game(),touch=touchStick(g);
+  touch('pointerdown',4,-5);
+  assert.equal(g.node('.joystick').captured,1);
+  assert.equal(g.run('keys.size'),0);
+  touch('pointermove',45,5);
+  const start=g.run('player.x');
+  g.run('tick(16);tick(32);tick(48)');
+  assert.ok(g.run('player.x')>start);
+  touch('pointerdown',-40,0,2);
+  touch('pointerup',0,0,2);
+  assert.equal(g.run('[...keys].join()'),'right');
+  touch('pointermove',-150,-160);
+  assert.equal(g.run('[...keys].sort().join()'),'left,up');
+  const style=g.node('.joystick').style;
+  assert.ok(Math.hypot(parseFloat(style['--dx']),parseFloat(style['--dy']))<36);
+  touch('pointermove');
+  assert.equal(g.run('keys.size'),0);
+  touch('pointermove',0,50);
+  assert.equal(g.run('[...keys].join()'),'down');
+  touch('pointerup');
+  assert.equal(g.run('keys.size'),0);
+  assert.equal(style['--dx'],undefined);
+});
+
+test('joystick cancellation and loss of capture preserve separate action and keyboard inputs',()=>{
+  const g=game(),touch=touchStick(g,true);
+  g.run("keys.add('up');keys.add('arrowleft')");
+  for(const event of ['pointercancel','lostpointercapture','resize']){
+    touch('pointerdown',35,55);
+    assert.equal(g.run('[...keys].sort().join()'),'arrowleft,right,up');
+    if(event==='resize')g.run("window.listeners.resize.forEach(l=>l.handler())");
+    else touch(event);
+    touch('pointermove',-40,0);
+    assert.equal(g.run('[...keys].sort().join()'),'arrowleft,up');
+  }
+});
+
+test('an unchanged nearby action keeps its tap target across game frames',()=>{
+  const g=game(),interaction=g.node('#interaction');
+  let writes=0;
+  Object.defineProperty(interaction,'innerHTML',{set(){writes++;}});
+  g.run('tick(16);tick(32);tick(48)');
+  assert.equal(writes,1);
+  g.run('player.x=fishingDock.x;player.y=fishingDock.y-8;tick(64)');
+  assert.equal(writes,2);
+});
+
 test('fishing dock commands use F to fish, E to launch, and X to dive',()=>{
 const g=game({solved:[],upgrades:[],catches:{bass:5},sponsorshipAnnounced:true});
 g.run('const dockQuery=document.querySelector;document.querySelector=selector=>selector==="#interactBtn"?null:dockQuery(selector);player.x=fishingDock.x;player.y=fishingDock.y-8;tick(16)');
@@ -1116,7 +1177,7 @@ g.run('restorePower();openFishing()');assert.equal(g.run('fishingActive'),true);
 test('energy exhaustion safely exits beach games, surfing, flying and tow sports',()=>{
 for(const activity of ['frisbee','volleyball','surfing','dragon','watersports']){
 const g=game();
-const setup={frisbee:'frisbeeGame={exit:{x:1120,y:1762}}',volleyball:'volleyball={exit:{x:1120,y:1762}}',surfing:'surfSession={phase:"paddling",safe:{x:1120,y:1762},score:0}',dragon:'dragonFlight={stage:"flying",safe:{x:230,y:176}}',watersports:'state.wakeboard=true;player.x=WATERSPORTS_DOCK.x;player.y=WATERSPORTS_DOCK.y-18;startWakeboarding()'}[activity];
+const setup={frisbee:'frisbeeGame={exit:{x:240,y:1721}}',volleyball:'volleyball={exit:{x:500,y:1740}}',surfing:'surfSession={phase:"paddling",safe:{x:1120,y:1777},score:0}',dragon:'dragonFlight={stage:"flying",safe:{x:230,y:176}}',watersports:'state.wakeboard=true;player.x=WATERSPORTS_DOCK.x;player.y=WATERSPORTS_DOCK.y-18;startWakeboarding()'}[activity];
 g.run('state.beachPass=true');g.run(setup);assert.notEqual(g.run('currentEnergyActivity()'),null,activity);
 g.run('state.power=.01;advancePower(1000)');assert.equal(g.run('state.power'),0);
 assert.equal(g.run('currentEnergyActivity()'),null,activity);assert.equal(g.run('canWalk(player.x,player.y)'),true,activity);
@@ -1424,10 +1485,46 @@ const a=simulate(8),b=simulate(16);assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<3);
 
 test('mainland beach spans the southern world edge, blocks boats, and renders beach life',()=>{
 const g=game({beachPass:true});
-for(const x of [20,320,1100,2100,3180]){assert.equal(g.run(`canWalk(${x},1760)`),true);assert.ok(g.run(`beachShoreY(${x})`)<1720);}
+for(const x of [20,320,1050,2100,3180]){assert.equal(g.run(`canWalk(${x},1760)`),true);assert.ok(g.run(`beachShoreY(${x})`)<1720);}
+assert.equal(g.run('canWalk(1100,1760)'),false,'inside the surf shack');
 g.run('boating=true');assert.equal(g.run('canWalk(1200,1750)'),false);g.run('boating=false;player.x=500;player.y=1740;draw()');
 g.run('const originalUmbrella=beachUmbrella,originalPerson=beachPerson,originalVolley=drawBeachVolleyball,originalEllipse=ellipse;let umbrellas=0,people=0,courts=0,balls=[];beachUmbrella=(...a)=>{umbrellas++;originalUmbrella(...a)};beachPerson=(...a)=>{people++;originalPerson(...a)};drawBeachVolleyball=(...a)=>{courts++;originalVolley(...a)};ellipse=(...a)=>{if(a[4]==="#f9efcf")balls.push(a.slice(0,2));originalEllipse(...a)};frame=0;drawMainlandBeach()');
 assert.ok(g.run('umbrellas')>0);assert.ok(g.run('people')>=4);assert.ok(g.run('courts')>0);const ball=g.run('JSON.stringify(balls[0])');g.run('balls=[];frame=25;drawMainlandBeach()');assert.notEqual(g.run('JSON.stringify(balls[0])'),ball);
+});
+test('beach walkers pass behind and in front of buildings, people and raised scenery',()=>{
+const g=game({beachPass:true});
+g.run(`const order=[];
+drawWalkingExplorer=()=>order.push('walker');
+drawBeachBuilding=b=>{if(b.x===player.x)order.push('building')};
+drawSurfShack=()=>order.push('shack');
+drawStrollingVisitor=p=>{if(p.index===1)order.push('visitor')};
+drawVolleyNet=()=>order.push('net');
+beachPerson=(x,y)=>{if(x<550&&y<1750)order.push('athlete')};
+drawLifeguardChair=()=>order.push('chair');
+beachUmbrella=x=>{if(x===player.x)order.push('umbrella')}`);
+for(const [target,x,behind,front] of [
+['building',900,1712,1750],['building',1950,1712,1752],['building',3000,1712,1752],
+['shack',1120,1729,1771],['visitor',773,1714,1726],['net',552,1749,1760],
+['athlete',514,1730,1740],['chair',248,1737,1759],['umbrella',119,1736,1756]
+]){
+for(const y of [behind,front]){
+g.run(`order.length=0;player.x=${x};player.y=${y};draw()`);
+assert.ok(g.run('canWalk(player.x,player.y)'),target);
+const actual=[...g.run('order')].filter(item=>item===target||item==='walker');
+assert.deepEqual(actual,y===behind?['walker',target]:[target,'walker'],target);
+}
+}
+});
+test('the beach companion uses its own feet and a walking hop stays above a reclining sunbather',()=>{
+const g=game({beachPass:true});
+g.run(`state.solved=[0,1,2,3,4,5,6,7];const order=[];
+character=(x,y,pet)=>order.push(pet?'pet':'walker');
+drawStrollingVisitor=p=>{if(p.index===1)order.push('visitor')};
+drawSunbather=p=>{if(p.i===0)order.push('sunbather')};
+player.x=773;player.y=1718;draw()`);
+assert.deepEqual([...g.run('order')],['walker','visitor','pet']);
+g.run('order.length=0;player.x=90;player.y=1724;moveExplorer(0,20);advanceSwimming(walkingHop.duration/2);draw()');
+assert.deepEqual([...g.run('order')],['sunbather','walker','pet']);
 });
 test('beach pass gates swimming ashore while ordinary boat anchors remain included',()=>{
 const g=game();g.run('swimming=true');
@@ -5787,6 +5884,21 @@ assert.equal(g.run(`vesselPose('${vessel}')[0]`),g.run(`boatRepairHome('${vessel
 }
 });
 
+test('driven boats turn inward at map edges without losing speed',()=>{
+const g=game();
+g.run(`boating=true;activeVessel='ferry';state.ferryRemaining=FERRY_RIDE_DURATION;player.x=WORLD.right-52;player.y=700;
+resetBoatMotion();boatMotion.engineStage='running';boatMotion.heading=0;boatMotion.velocity=140;
+for(let i=0;i<20;i++)driveBoat(10,1,0);`);
+assert.equal(g.run('boatMotion.velocity'),140);
+assert.ok(g.run('Math.cos(boatMotion.heading)<0&&player.y!==700'));
+assert.ok(g.run('boatPoseClear(player.x,player.y,boatMotion.heading)'));
+g.run(`player.x=WORLD.right-52;player.y=700;boatMotion.heading=Math.PI;boatMotion.velocity=-65;
+for(let i=0;i<30;i++)driveBoat(10,-1,0);`);
+assert.equal(g.run('boatMotion.velocity'),-65);
+assert.ok(g.run('Math.cos(boatMotion.heading)>0&&player.y!==700'));
+assert.ok(g.run('boatPoseClear(player.x,player.y,boatMotion.heading)'));
+});
+
 test('airborne boat movement still respects timber, other hulls, ocean access and world edges',()=>{
 const g=game();g.run('state.catches={shark:5};state.speedboat=true;state.jetski=true;activeVessel="jetski";boating=true;boatMotion.waveHeight=50');
 assert.equal(g.run('boatPoseClear(dock.x,dock.y,0,"jetski",true)'),false);
@@ -7934,4 +8046,229 @@ test('floatplane activity clears on age, adventure and full profile resets',()=>
   assert.ok(g.run('!planeSession&&!state.parkedPlane&&currentProfile().planeFuel===40'));
   g.run('requestProfileAction("reset");confirmProfileAction()');
   assert.equal(g.run('currentProfile().planeFuel'),0);
+});
+
+function westPassage(power=100){
+  const g=game();
+  g.run(`state.power=${power};state.ferryTicket=true;boardFerry();
+    player.x=WORLD.left+WEST_CHANNEL.inset+5;player.y=WEST_CHANNEL.y;
+    resetBoatMotion();boatMotion.heading=Math.PI;boatMotion.velocity=120;
+    driveBoat(60,1,0)`);
+  return g;
+}
+
+test('west channel accepts only a westbound ferry between the markers',()=>{
+  const g=game();
+  g.run('const gate=WORLD.left+WEST_CHANNEL.inset, mid=WEST_CHANNEL.y');
+  for(const vessel of ['jetski','speedboat','tow','fishing']){
+    assert.equal(g.run(`boatPoseClear(gate,mid,Math.PI,'${vessel}',true)`),false);
+  }
+  assert.equal(g.run('boatPoseClear(gate,mid,Math.PI,"ferry")'),true);
+  assert.equal(g.run('boatPoseClear(gate,mid+WEST_CHANNEL.halfWidth,Math.PI,"ferry")'),false);
+  g.run(`state.ferryTicket=true;boardFerry();player.x=gate-8;player.y=mid;resetBoatMotion();
+    moveBoat(20,0,0);draw()`);
+  assert.equal(g.run('ferryCrossing'),null);
+  g.run('player.y=mid+100;moveBoat(-40,0,Math.PI)');
+  assert.equal(g.run('ferryCrossing'),null);
+  g.run('player.x=gate+60;player.y=mid;moveBoat(-110,0,Math.PI);draw()');
+  assert.equal(g.run('ferryCrossing.phase'),'intro');
+});
+
+test('West Passage freezes ferry time, saves an eastbound boat and safely exits at zero energy',()=>{
+  const g=westPassage(1);
+  g.run('advanceSwimming(2700);keys.add("right");advanceSwimming(1000);advanceFerryRide(2000);draw()');
+  assert.ok(g.run('ferryCrossing.x>0&&state.power<1&&state.ferryRemaining===FERRY_RIDE_DURATION'));
+  const reload=game(null,g.snapshot());
+  assert.ok(reload.run('!ferryCrossing&&boating&&activeVessel==="ferry"&&player.x>WORLD.left+WEST_CHANNEL.inset&&boatMotion.heading===0&&boatPoseClear(player.x,player.y,0)'));
+  g.run('advanceSwimming(3000)');
+  assert.ok(g.run('!ferryCrossing&&boating&&state.power===0&&state.ferryRemaining===FERRY_RIDE_DURATION'));
+  assert.equal(g.node('#crossingHud').hidden,true);
+  const empty=westPassage(0);
+  assert.ok(empty.run('!ferryCrossing&&boating'));
+  assert.ok(empty.run('const x0=player.x;driveBoat(300,1,0);player.x>x0'));
+});
+
+test('rough seas punish missed reefs and fast breakers, then automatically retry without a ticket',()=>{
+  const g=westPassage();
+  g.run('advanceSwimming(2700);keys.add("up");for(let i=0;i<400&&ferryCrossing.phase==="sailing";i++)advanceSwimming(40);draw()');
+  assert.ok(g.run('ferryCrossing.phase==="capsized"&&ferryCrossing.reef===1&&ferryCrossing.breaker===1'));
+  g.run('advanceSwimming(2700)');
+  assert.ok(g.run('ferryCrossing.phase==="intro"&&ferryCrossing.z===0&&ferryCrossing.stability===100&&!state.ferryTicket&&state.ferryRemaining===FERRY_RIDE_DURATION'));
+  g.run('crossingKey({key:"Escape",preventDefault(){}});advanceSwimming(150)');
+  assert.ok(g.run('!ferryCrossing&&boating&&state.ferryRemaining===FERRY_RIDE_DURATION-150'));
+});
+
+test('West Passage can be sailed to the harbour in about two minutes with normal steering and braking',()=>{
+  const g=westPassage();
+  g.run(`for(let i=0;i<3400&&ferryCrossing.phase!=='arrived';i++){
+    const s=ferryCrossing,gap=REEFS[s.reef]?.gap||0,dz=BREAKERS[s.breaker]-s.z;
+    keys.clear();
+    if(Math.abs(gap-s.x)>4)keys.add(gap<s.x?'left':'right');
+    if(dz>0&&dz<63)keys.add('down');
+    advanceSwimming(40);
+  }draw()`);
+  assert.ok(g.run('ferryCrossing.phase==="arrived"&&ferryCrossing.stability===100&&ferryCrossing.time>90&&ferryCrossing.time<125'));
+  assert.equal(g.node('#crossingResult').hidden,false);
+  g.node('#crossingReturn').onclick();
+  assert.ok(g.run('!ferryCrossing&&boating&&state.ferryRemaining===FERRY_RIDE_DURATION&&keys.size===0'));
+});
+
+test('West Passage clears on profile, age and adventure changes',()=>{
+  for(const action of ['switchProfile(profileId,{force:true})','switchAge("9-10")','$("#resetConfirm").showModal();$("#confirmReset").onclick()']){
+    const g=westPassage();
+    g.run(action);
+    assert.equal(g.run('ferryCrossing'),null);
+    assert.equal(g.node('#crossingHud').hidden,true);
+  }
+});
+
+test('West Passage waits for alignment between the harbour lights and blocks map shortcuts',()=>{
+  const g=westPassage();
+  g.run(`Object.assign(ferryCrossing,{x:42,z:CROSSING_LENGTH-30,phase:'sailing',reef:REEFS.length,breaker:BREAKERS.length});
+    for(const key of ['f','x','q',' ','e'])for(const listener of window.listeners.keydown)listener.handler({key,preventDefault(){}});
+    for(let i=0;i<50;i++)advanceSwimming(40)`);
+  assert.ok(g.run('boating&&!fishingActive&&!boatAnchor&&boatMotion.trimStep===0&&ferryCrossing.phase==="sailing"&&ferryCrossing.z<CROSSING_LENGTH'));
+  g.run('keys.add("left");for(let i=0;i<125;i++)advanceSwimming(40)');
+  assert.equal(g.run('ferryCrossing.phase'),'arrived');
+});
+
+test('West Passage closes the underside and hides deck boards when the stern lifts above the camera',()=>{
+  const g=westPassage();
+  g.run(`const ship=ferryCrossing,paints=[];
+    const area={};
+    polygon=(points,color)=>{
+      paints.push(color);
+      const twiceArea=points.reduce((sum,[x,y],i)=>{
+        const [u,v]=points[(i+1)%points.length];
+        return sum+x*v-y*u;
+      },0);
+      area[color]=(area[color]||0)+Math.abs(twiceArea)/2;
+    };
+    seaLine=(points,color)=>paints.push(color);
+    const renderShip=()=>drawPassageFerry(ship,(x,z,y)=>[x*400/(39+z),(12-y)*400/(39+z),400/(39+z)],39,12);
+    renderShip()`);
+  assert.ok(g.run('paints.includes("#f3bf75")&&paints.includes("#cc8848")&&!paints.includes("#102e41")&&!paints.includes("#0a2337")'));
+  for(const turn of [-1,0,1]){
+    g.run(`paints.length=0;area['#102e41']=area['#0a2337']=0;
+      Object.assign(ship,{pitch:-.55,roll:.18,rudder:${turn}});renderShip()`);
+    assert.ok(g.run('!paints.includes("#f3bf75")&&!paints.includes("#cc8848")'));
+    // Both faces can be exposed at the shallow stern even in a turn.
+    const [left,right]=g.run('[area["#102e41"],area["#0a2337"]]');
+    assert.ok(turn===0?left>0&&right>0:turn*(right-left)>0);
+    assert.ok(g.run('paints.indexOf("#20516a")>Math.max(paints.lastIndexOf("#102e41"),paints.lastIndexOf("#0a2337"))'));
+  }
+});
+
+test('West Passage deep V flattens toward the stern and disappears progressively under water',()=>{
+  const g=westPassage();
+  g.run(`const stern=PASSAGE_EDGE.at(-1),port=passageSection(stern,-1),starboard=passageSection(stern,1);
+    const exposed=height=>passageDryPanel([port.chine,port.keel,starboard.chine],p=>p[2]-height)`);
+  assert.ok(g.run('port.keel[0]===0&&port.keel[2]<0&&port.keel[2]===starboard.keel[2]'));
+  assert.ok(g.run(`PASSAGE_BOTTOM.slice(1).every(([z,w],i,sections)=>{
+    const slope=-passageSection([z,w],1).keel[2]/w;
+    return (!i||slope<passageDeadrise(sections[i-1][0]))&&
+      (z!==8||slope>.8)&&(z!==3||slope>.55)&&(z!==stern[0]||slope<.35);
+  })`));
+  assert.ok(g.run('PASSAGE_EDGE.every(station=>passageSection(station,1).chine[2]===0)&&passageSection(PASSAGE_EDGE[0],1).keel[2]===0'));
+  assert.ok(g.run('exposed(-4).dry.includes(port.keel)&&exposed(1).dry.length===0'));
+  assert.ok(g.run(`exposed(-1).waterline.length===2&&exposed(-1).dry.every(p=>p[2]>=-1.000001)&&
+    exposed(-1).waterline.every(p=>Math.abs(p[2]+1)<1e-6)`));
+});
+
+test('West Passage twin outboards steer together around fixed transom pins',()=>{
+  const g=westPassage();
+  g.run(`const ship=ferryCrossing;
+    function motors(turn){
+      ship.rudder=turn;
+      const pose=passagePose(ship);
+      return [-1,1].map(side=>passageOutboard(ship,pose,side));
+    }
+    const straight=motors(0)`);
+  for(const turn of [-1,1]){
+    assert.ok(g.run(`motors(${turn}).every((motor,i)=>{
+      const [x,z]=motor.local(0,0,0),pin=straight[i].local(0,0,0);
+      return x===pin[0]&&z===pin[1]&&
+        (motor.hub[0]-x)*${turn}>0&&
+        Math.abs(Math.hypot(motor.hub[0]-x,motor.hub[1]-z)-(z-straight[i].hub[1]))<1e-6;
+    })`));
+  }
+});
+
+test('West Passage prop wash follows each submerged motor and fades after the stern lifts',()=>{
+  const g=westPassage();
+  g.run(`const ship=ferryCrossing;
+    Object.assign(ship,{phase:'sailing',z:CROSSING_LENGTH});
+    function spin(dt=.04){ship.time+=dt;advancePassageOutboards(ship,dt)}
+    spin();
+    const firstAngle=ship.propAngle`);
+  assert.ok(g.run(`ship.wake.length===2&&ship.wake.every(w=>{
+    const hub=passageOutboard(ship,passagePose(ship),w.side);
+    return w.x===hub.x&&w.z===hub.z&&w.power>0;
+  })`));
+  g.run('ship.roll=.8;spin()');
+  assert.ok(g.run('ship.wake.length===3&&ship.wake.at(-1).side===-1'));
+  g.run('ship.lift=6;spin()');
+  assert.ok(g.run('ship.wake.length===3&&ship.propAngle>firstAngle'));
+  g.run('spin(1.3);ship.phase="arrived";ship.lift=0;const stopped=ship.propAngle;spin()');
+  assert.ok(g.run('!ship.wake.length&&ship.propAngle===stopped'));
+});
+
+test('West Passage spray moves aft over a breaker, then fans outward from the landing bow',()=>{
+  const g=westPassage();
+  g.run(`const ship=ferryCrossing;
+    Object.assign(ship,{z:227,phase:"sailing",reef:1,x:18});
+    keys.add("down");
+    const step=n=>{for(let i=0;i<n;i++)advanceCrossing(16)};
+    const contacts=()=>[-1,1].map(side=>ship.rails[side].contact);
+    step(200)`);
+  assert.ok(g.run('ship.pitch>0&&contacts().every(c=>c.at>8)'));
+  g.run('step(60)');
+  assert.ok(g.run('ship.pitch>0&&contacts().every(c=>c.at>0&&c.at<5)'));
+  g.run('step(50)');
+  assert.ok(g.run('contacts().every(c=>c.at<-5)'));
+  g.run('step(10)');
+  assert.ok(g.run('ship.pitch<0&&contacts().every(c=>c.at>8&&c.impact>.7)'));
+  assert.ok(g.run(`[-1,1].every(side=>ship.spray.some(p=>p.impact>.7&&side*p.vx>2*p.vy))`));
+  g.run('const lastSpray=JSON.stringify(ship.spray);draw();draw()');
+  assert.ok(g.run('lastSpray===JSON.stringify(ship.spray)'));
+  g.run('ship.lift=30;ship.time+=1;advancePassageSpray(ship,.016)');
+  assert.ok(g.run('contacts().every(c=>c===null)&&!ship.spray.length'));
+});
+
+test('West Passage captain balances against roll with planted boots and hands on the wheel',()=>{
+  const g=westPassage();
+  g.run(`const ship=ferryCrossing,pose=()=>passageCaptainPose(ship);
+    const feet=()=>JSON.stringify(pose().limbs.map(l=>[l.heel,l.toe]));
+    const planted=feet(),neutral=pose();
+    const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+    const levelHead=()=>{
+      const world=passagePose(ship).world;
+      return Math.abs(world(...pose().head)[0]-world(...pose().hips)[0]);
+    };`);
+  assert.ok(g.run('neutral.limbs.every(l=>l.heel[2]===2&&l.toe[2]===2)'));
+  for(const side of [-1,1]){
+    g.run(`ship.roll=${side}*.31;ship.rudder=0;for(let i=0;i<45;i++)advancePassageCaptain(ship,.016)`);
+    assert.ok(g.run(`pose().hips[0]*${side}>0&&levelHead()<.35`));
+    g.run(`ship.rudder=${side};currentProfile().character=ship.rudder<0?'girl':'boy';draw()`);
+    assert.ok(g.run('feet()===planted'));
+    assert.ok(g.run(`pose().limbs.every((l,i)=>distance(l.hand,neutral.limbs[i].hand)>.4&&
+      Math.abs(distance(l.elbow,l.hand)-.88)<1e-6&&Math.abs(distance(l.elbow,l.shoulder)-.91)<1e-6&&
+      Math.abs(distance(l.hip,l.knee)-.85)<1e-6&&Math.abs(distance(l.ankle,l.knee)-.82)<1e-6)`));
+  }
+});
+
+test('West Passage captain bends on bow impact, recovers and resets on retry',()=>{
+  const g=westPassage();
+  g.run(`const ship=ferryCrossing,pose=()=>passageCaptainPose(ship);
+    Object.assign(ship,{z:227,phase:'sailing',reef:1,x:18});
+    keys.add('down');
+    const step=n=>{for(let i=0;i<n;i++)advanceCrossing(16)};
+    step(224);const climb=pose();step(102);const landing=pose()`);
+  assert.ok(g.run('landing.hips[2]<climb.hips[2]-.2&&landing.head[1]<climb.head[1]-.4'));
+  g.run('const before=JSON.stringify(ship.balance);draw();draw()');
+  assert.ok(g.run('JSON.stringify(ship.balance)===before'));
+  g.run('step(40)');
+  assert.ok(g.run('pose().hips[2]>landing.hips[2]+.15'));
+  g.run('ship.phase="capsized";ship.elapsed=2.59;step(1)');
+  assert.ok(g.run('ferryCrossing!==ship&&Object.values(ferryCrossing.balance).every(v=>v===0)'));
 });

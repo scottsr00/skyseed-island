@@ -43,11 +43,17 @@ Passes, and Watersports. The jet ski button includes its dock location. Ferry Pa
 Buying a pass here does not move the player or start the timer.
 E at the dock shows a compact map confirmation: Enter/E uses the ticket (or buys and
 boards for 25 crystals), and Escape cancels. The upper-right countdown matches the speed and trim
-instruments. Time pauses during fishing and question dialogs, but continues ashore; reboard the
+instruments. Time pauses during fishing, question dialogs and the West Passage, but continues ashore; reboard the
 parked ferry while time remains. At zero the ferry stops in place and cannot be controlled, but
 fishing and disembarking still work. After its rider leaves, the expired ferry returns to the main
 dock. Occupied rides and remaining time survive reloads. Legacy permanent passes are removed;
 Crystal Cavern no longer requires one.
+
+The red and green buoys on the western edge and minimap mark the
+[West Passage](activities.md#west-passage). `channelBlocked()` keeps other boats out
+and gives the ferry clearance between the markers. `moveBoat()` checks the swept path
+for westbound entry before the world-edge turn. Ordinary ferry travel remains free at
+zero energy, including the return from a crossing.
 
 Tickets and remaining time belong to the current age save. See the save document for migration
 from obsolete permanent passes.
@@ -164,7 +170,9 @@ boat. Airborne fishing boats, speedboats, ferries, and jet skis can pass over is
 `advanceBoatWaves()` checks the whole hull at touchdown: any island overlap immediately
 triggers the shared fire explosion and free home-dock repairs through `destroyBoat()`.
 The rider is thrown into nearby clear water. Water landings keep their usual splash.
-Docks, bridges, other vessels, world edges, and deep-ocean access still block airborne travel.
+Docks, bridges, other vessels, and deep-ocean access still block airborne travel.
+At the map edge, `driveBoat()` redirects the driven vessel into clear water at its current speed
+when there is room. In reverse, the stern leads the turn back into the map.
 Turns and long moves stop before contact; reverse lets a boat move away. Boarding positions
 provide hull clearance beside docks. `boatObstacles()` tags each explodable hull with its
 `vessel`. When `driveBoat()` is stopped by another vessel at `VESSEL_CRASH_SPEED` or faster,
@@ -180,7 +188,7 @@ During a jet ski jump, Left/A and Right/D spin the ski while it carries its take
 and direction. On splashdown, the water absorbs sideways momentum. A stern-first landing
 also sheds most of the backward speed, leaving a shorter slide before forward thrust can
 accelerate the ski again.
-The vessels accelerate gradually, coast when released, and stop their momentum on collision.
+The vessels accelerate gradually, coast when released, and lose momentum when an obstacle blocks their course.
 
 Press Space while driving a boat to trim the outboard motors: five separate presses raise trim from
 0 to 5, then five lower it back to 0. Trim positions 1–4 widen the spray and add up to 18% forward

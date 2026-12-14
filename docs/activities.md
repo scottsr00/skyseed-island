@@ -7,6 +7,7 @@ the row names another script under `dist/`. Search the last column in `tests/gam
 
 | Activity | Behavior | Runtime entry points | Test search terms |
 | --- | --- | --- | --- |
+| West Passage | [Ferry crossing](#west-passage) | `crossing.js` with `crossWestChannel()`, `advanceCrossing()`, `drawCrossing()` | `west channel`, `West Passage`, `rough seas` |
 | Wakeboarding and waterskiing | [Watersports](#watersports) | `startWakeboarding()`, `advanceWakeboarding()`, `finishWakeboarding()` | `wakeboard`, `waterski`, `watersports` |
 | Sailing | [Sailing](sailing.md) | `startWindsurfing()`, `advanceWindsurfing()`, `finishWindsurfing()` | `windsurf`, `Sailing dock` |
 | Surfing | [Surfing](surfing.md) | `surfing.js`: `startSurfing()`, `advanceSurfing()` | `surf`, `barrel` |
@@ -39,6 +40,43 @@ check the paths that apply:
   profile, age, or adventure changes as applicable.
 - Verification: use the [focused test and browser guidance](testing.md) to
   check launch eligibility, controls, exit, safe reload, and session cleanup.
+
+## West Passage
+
+Drive the [ferry](boats-and-fishing.md#ferry) west between the two flashing buoys.
+The camera descends behind the ferry for a 1,800-metre crossing. It cruises automatically.
+Steer with Left/Right or A/D, accelerate with Up/W and slow with Down/S. The map joystick
+uses the same directions. Aim between the yellow flags at each reef. Slow below 25 knots
+before crossing a marked breaker. Reef impacts and fast crossings cost stability, which
+recovers gradually. Capsizing automatically retries without another ticket.
+
+Steer between the two harbour lights to finish. The discovery celebration offers a return
+to Skyseed Island until the next map exists. Escape or Leave passage ends the session early.
+The ferry timer stays paused throughout. Only active sailing uses energy. Reloading, leaving
+or exhausting energy puts the player aboard the eastbound ferry just outside the channel.
+The existing occupied ferry save holds that return position. The run is session-only.
+
+`crossing.js` owns the route and chase view. `crossingWave()` supplies the projected water
+surface and the height samples for the ferry’s pitch, roll and lift. `passagePose()`
+transforms the same hull geometry for rendering and spray. The camera position in
+boat coordinates controls visibility of the deck, underside, sides and railings.
+`drawPassageBottom()` joins the two sides at the centre keel. `passageDeadrise()`
+sets the bottom angle along the hull, with a deep V forward and a shallower V at
+the stern. `passageDryPanel()` clips the exposed panels to the wash beneath the boat.
+`passageContact()` locates the first wet point on each side from bow to stern.
+`advancePassageSpray()` uses the change in immersion there to throw a wider fan
+on bow reentry. Spray remains in world space as the ferry moves away.
+
+`passageOutboard()` pivots each motor around its stern mount. The propeller position
+and shaft direction drive both the artwork and the twin trails of foam.
+`advancePassageOutboards()` spins the counter-rotating propellers and leaves wash
+only where the blades touch water. Each trail fades independently as the stern lifts.
+
+`advancePassageCaptain()` tracks weight shifts from roll and pitch and braces the driver
+on bow impacts. `passageCaptainPose()` solves the limbs in ferry coordinates with the
+boots planted on deck and the hands on the turning wheel. Rendering projects that
+pose without advancing it. `resetCrossing()` clears the view, driver motion and input
+on profile, age and adventure changes.
 
 ## Watersports
 
@@ -115,7 +153,7 @@ boat HUD: `updateBoatInstruments()` shows gas, speed as a percentage of the 120 
 speed, and a throttle gauge in place of trim. Hints go to `#waterControls` and to toasts, as
 they do for boats. The action buttons offer throttle up and down, plus an X button labeled
 "Step ashore" beside a landing (`planeLanding()`) or "Dive off" elsewhere. Touch steering uses
-the regular arrow pad.
+the map joystick.
 
 The throttle lever (`p.throttle`) works on the water and in the air. Space raises it one 25%
 notch and Shift+Space lowers it (`stepPlaneThrottle()`). Q and E, or the throttle buttons,
@@ -140,7 +178,7 @@ from flickering when the pilot holds altitude near 10 feet.
 
 In the cockpit, arrows and WASD climb, descend and bank.
 Space and Shift+Space step the throttle; Q and E adjust it smoothly. Reaching 10 feet sets a
-65% cruise throttle. Touch uses the directional pad and throttle buttons.
+65% cruise throttle. Touch uses the right joystick and left throttle buttons.
 Release the direction controls to level off. Recover from a stall by adding power.
 The instrument panel shows airspeed, altitude above water, attitude, heading, energy,
 fuel, throttle and a north-up chart. `drawFlightView()` projects the world polygons
@@ -248,7 +286,7 @@ Comet tails use the shared `drawDragonFlame()` animation and point back along th
 
 Returning from patrol or its checkpoint starts with an exterior dive. The rocket banks away from its current lane toward Earth, then the camera swings alongside and enters through the side window. The cockpit shakes more as Earth approaches. The globe projects the minimap’s island coastlines onto its visible hemisphere and turns from the main island toward Moonstone. Manual return, depleted shields, and energy exhaustion share this approach and the existing splashdown timeline.
 
-In cockpit exploration, arrows / WASD / touch arrows steer the forward-moving cockpit past the Sun, Moon,
+In cockpit exploration, arrows / WASD / the joystick steer the forward-moving cockpit past the Sun, Moon,
 and planets. Flight uses the moderate three-minute energy scaling. R / Return to island animates
 a cockpit button press, Earth centering and approaching, re-entry, water landing, a look up at the circular pressure hatch as it unlatches and swings open to daylight,
 and the selected explorer pulling up on the rim, planting a knee and standing on the floating capsule before launching with the shore jump’s backflip. At splashdown the launchpad crew starts the same twelve-second reconstruction used after the explosion clears. Boarding resumes when repairs finish. The capsule bobs for five seconds, sinks over six seconds, as a moving waterline clips the hull. Foam narrows around the hatch, trapped air breaks into bubbles, and the last ripples spread after the vessel disappears. The shared water-entry animation carries the explorer into the impact splash and normal swimming. Energy exhaustion
@@ -269,7 +307,7 @@ Press E to buy it and board, or to reboard with an existing pass. The captain cr
 sheltered loop automatically. W selects Waterslides, G starts Seagull Slingshot, and X returns to the dock. The same
 actions have onscreen buttons. Twin waterjets leave a turbulent trail that follows the turn. Cruising costs no energy.
 
-A raised chase camera follows just behind the seated explorer, keeping the rider and upcoming turns in view. The near flume wall hides any part of the rider it passes in front of. The rider sits feet-first with bent knees and leans from the hips as the flume banks. The flume takes 20 seconds at cruising speed. Hold the left or right arrow, A/D, or the onscreen arrows to steer. Release to drift back toward the middle. Banking high on the outside wall of a bend builds speed, widening the wake and throwing more spray off the rider’s feet and calves. A faster exit sends the rider higher, with extra height for a timed Space jump. At the lip the rider unfolds from the seated pose. Spins and flips tuck at the hips and knees. A missed jump pitches the rider chest-first with arms spread, and that pose continues into the splash. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
+A raised chase camera follows just behind the seated explorer, keeping the rider and upcoming turns in view. The near flume wall hides any part of the rider it passes in front of. The rider sits feet-first with bent knees and leans from the hips as the flume banks. The flume takes 20 seconds at cruising speed. Hold the left or right arrow or A/D to steer. On mobile, drag the joystick left or right and tap Jump with the other hand. Release to drift back toward the middle. Banking high on the outside wall of a bend builds speed, widening the wake and throwing more spray off the rider’s feet and calves. A faster exit sends the rider higher, with extra height for a timed Space jump. At the lip the rider unfolds from the seated pose. Spins and flips tuck at the hips and knees. A missed jump pitches the rider chest-first with arms spread, and that pose continues into the splash. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
 up to three arrow presses in the air. Left and right spin, up and down flip. Consecutive
 identical inputs count once. An early, late, or missed press sends the rider flailing into a bellyflop with a wider splash and locks out tricks for that run. Judges give two landing points, two for jumping, one per trick,
 and one per distinct trick, up to ten. Each point earns two crystals. X on the scorecard
@@ -301,7 +339,7 @@ Each race randomly selects one of five dirt circuits. The entire circuit stays i
 The orange quad with the white marker is yours. The HUD shows speed as a percentage of
 full throttle speed and your current place.
 Use Up or W for gas, Down or S to brake, and Left/Right or A/D to steer relative to your
-heading. Touch players can hold gas and steering together. Dirt allows sideways slip,
+heading. On mobile, hold Gas or Brake on the left while steering with the horizontal joystick on the right. Dirt allows sideways slip,
 banked turns give extra grip, and the ridges launch a fast quad into the air. Mesa Oval and
 Copper Canyon each have a tabletop with a takeoff ramp, a flat deck, and a landing slope.
 On jumps, the front wheels rise first. The quad tips forward in the air and touches down
@@ -323,5 +361,5 @@ Press Right or D for gas and Up/Down or W/S to change lanes on the ground. Relea
 to coast. Opening the throttle briefly bogs the motor before it pulls hard. A standing start
 produces a series of bright exhaust bursts and a puff of smoke. In the air, Left or A leans back to lift the nose and Right leans forward to lower it. Hold Space to boost with a flickering exhaust flame and build engine
 heat. Each bike leaves a slightly uneven tire track through lane changes and over slopes, with gaps at jumps. Faster riding throws more dirt from the rear tire. Tracks last for the race. Dark gravel patches slow grounded bikes. Change lanes to pass them. Release boost to cool the bike and avoid overheating. Each overheat fills one of the three blocks at the right end of the boost gauge. The newly filled block flashes for two seconds, then stays lit. The third overheat in a single lap makes the bike explode and ends the race. The count resets each lap, and the owned bike is available for the next race. An overheated bike trails dark exhaust smoke that thins as the engine cools. The fork and rear shock absorb landings independently. Land rear-wheel first on a downslope
-for extra speed. A steep nose-first landing throws the rider over the bars. A tail-heavy landing can also cause a wipeout. Higher impact speed throws the rider farther, and the sliding bike cuts a sideways skid mark that lasts for the race. Press E or tap Remount to stand up, walk back to the bike, lift it, and swing back onto the seat. An early press queues the remount until the rider settles. Touch buttons provide all five inputs. Race at moderate energy cost and
+for extra speed. A steep nose-first landing throws the rider over the bars. A tail-heavy landing can also cause a wipeout. Higher impact speed throws the rider farther, and the sliding bike cuts a sideways skid mark that lasts for the race. Press E or tap Remount to stand up, walk back to the bike, lift it, and swing back onto the seat. An early press queues the remount until the rider settles. On mobile, push the joystick right for gas, up or down for lane changes and left or right for aerial lean. Hold Boost on the left. Race at moderate energy cost and
 return to the shop with Esc or on exhaustion. The simulation lives in `dist/redline.js`.

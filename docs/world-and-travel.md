@@ -60,12 +60,12 @@ takeoff position; profile/age changes clear them. Movement input resumes after l
 ## Energy
 
 The meter drains throughout active play, including waiting between throws or casts.
-Walking, standing on land, and all boat travel are free and remain available at zero energy.
+Walking, standing on land, and ordinary boat travel are free and remain available at zero energy.
 `ENERGY_ACTIVITY_EFFORT` scales a 100-energy meter around a three-minute baseline:
 
 | Activity | Energy / second | Full meter |
 | --- | --- | --- |
-| Floatplane taxiing and flight | 0.306 | About 5 minutes 27 seconds |
+| West Passage mini-game, floatplane taxiing and flight | 0.306 | About 5 minutes 27 seconds |
 | Frisbee, Seagull Slingshot (light) | 0.417 | 4 minutes |
 | Fishing, fish/sea creature rides, pet dragon swimming or flying, Baja racing, Redline motocross (moderate) | 0.556 | 3 minutes |
 | Swimming, volleyball, surfing, wakeboarding, waterskiing (strenuous) | 0.833 | 2 minutes |

@@ -12,6 +12,7 @@
 | `dist/yacht.js` | Carnival Yacht cruise, waterslide controls, judging and chase camera, first-person Seagull Slingshot |
 | `dist/flight.js` | Driftwood Flight School, floatplane taxiing, cockpit simulation, landing and rescue |
 | `dist/rocket.js` | Space Museum questions, rocket launch, Star Patrol, cockpit exploration, recovery and rendering |
+| `dist/crossing.js` | [West Passage](activities.md#west-passage) channel, ferry crossing, chase camera and controls |
 | `dist/surfing.js` | Surf rental/session, coastal waves, surfing physics and rendering |
 | `tests/game.test.cjs` | Node test suite and VM/DOM substitute |
 | `package.json` | Server, syntax check, test commands |
@@ -23,7 +24,7 @@ installation, or generated build output. The ZIP is a separate snapshot; the run
 
 ## Initialization and shared state
 
-`index.html` loads `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, `flight.js`, then `surfing.js`, before `app.js`, as classic scripts. Their top-level bindings
+`index.html` loads `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, `flight.js`, `skydive.js`, `crossing.js`, then `surfing.js`, before `app.js`, as classic scripts. Their top-level bindings
 share a global lexical environment. Surf functions reference app bindings such as `state`,
 `player`, `keys`, `ctx`, and activity flags; these dependencies are resolved when functions run.
 This is a file separation, not an isolated module boundary.
@@ -50,6 +51,15 @@ systems run together. `advanceFishing(dt)` runs separately.
 Keyboard handlers near the end of `app.js`, pointer handlers, `nearby()`, and `interact()` route
 actions according to the active activity. `initSurfing()` registers a capture-phase keyboard
 handler that takes over during a surf session. Preserve repeat-key handling and focus guards.
+
+On coarse pointers and screens up to 800 CSS pixels wide, hold or drag the lower-right
+joystick to move and tap the lower-left action buttons with a second finger. `initJoystick()`
+captures one pointer per pad and maps eight sectors to the existing direction keys, leaving
+keyboard input independent. Horizontal steering pads leave the pedals alone. Returning to
+center, lifting, cancellation, lost capture, focus loss or resizing stops joystick input.
+Selection and touch callouts are disabled on the controls so a long hold keeps steering.
+`tick()` preserves the nearby button while its prompt stays the same. The pointer-up handler
+covers secondary touches that produce no click, skipping controls that act on pointer-down.
 
 Modal dialogs and map panels are different: `document.querySelector('dialog[open]')` gates
 simulation/input in several paths, whereas `openMapPanel()` manages nonmodal overlays.

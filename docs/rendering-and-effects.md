@@ -22,7 +22,8 @@ HUD, panels, responsive controls, and CSS collection art; `dist/index.html` owns
 
 The main renderer uses world coordinates under the camera transform. HUD/minimap and the surfing
 view have their own coordinate assumptions. Check transforms and viewport dimensions before
-adding a draw call. `resizeMap()` configures resolution/device-pixel ratio and disables Canvas
+adding a draw call. `resizeMap()` reserves the lower-right joystick’s height and bottom inset
+in canvas units so `drawMiniMap()` places the minimap above it. It also configures resolution/device-pixel ratio and disables Canvas
 image smoothing, with backing resolution up to 3× for high-density displays. Surf water intentionally uses smooth subpixel shapes; island scenery retains
 pixel contours. Explorer, companion, and beach character details use fractional coordinates
 through `characterRect()`, `characterEllipse()`, `characterLimb()`, and `characterHead()`
@@ -56,6 +57,13 @@ watersports, and unlocked speedboat docks. Dock names appear on these boards ins
 floating labels over the water.
 
 ## Layering boundaries
+
+`drawMainlandBeach()` paints flat sand details, towels, reclining sunbathers and court
+lines first. Queue upright scenery and people with `atDepth(y, paint)` using the base
+or feet on the sand. The walking explorer and companion each use their own ground
+position, so they pass behind roofs, umbrellas, nets and other people. Hops still
+clear reclining sunbathers. Beach transfers, shore recovery and active games keep
+their dedicated character renderers.
 
 The beach break washes over swimmers, creatures, loose boards, tow riders and
 slow or fallen windsurfers. `clipWindsurferWhitewater()` protects the portion

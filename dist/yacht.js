@@ -85,7 +85,7 @@ s.elapsed+=dt*remaining/playback;s.airClock+=dt;
 const pose=yachtPose(s.clock);player.x=pose.x;player.y=pose.y;
 if(s.sling){advanceSlingshot(s,dt);return;}
 if(s.phase==='slide'){
-const steer=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
+const steer=Number(keys.has('right')||keys.has('arrowright')||keys.has('d'))-Number(keys.has('left')||keys.has('arrowleft')||keys.has('a'));
 s.lane+=(steer*.80-s.lane)*(1-Math.exp(-dt/225));
 const outside=-slideBank(s.progress*.013)*s.lane;
 s.speed=Math.max(1,Math.min(1.65,s.speed+dt*(Math.max(0,outside-.18)*.00065-.000035)));

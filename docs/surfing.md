@@ -102,7 +102,7 @@ E or tap **Remount surfboard** to resume the same heat facing out to sea. The he
 waits while the rider is off the board. The floating board lasts until a new heat, rental
 return, reload, or profile/age reset. Water covers the board’s tail and the
 paddler’s feet, thinning toward the hips so the nose stays clear. Each kick throws a fan of spray
-behind the tail that grows with paddling effort. Use arrows / WASD (or touch directions)
+behind the tail that grows with paddling effort. Use arrows, WASD or the joystick
 to reach the shore break, then press Space/Enter or Catch wave within 30 world units of a
 curling lip with the board pointing back toward the beach (Down / S). The actual
 `paddleHeading` must be within 45 degrees of shoreward, including diagonal approaches;
@@ -306,8 +306,10 @@ increasing smoothly to 2× at the crown. Distance is absolute, so going behind t
 does not increase the reward further. The multiplier is captured at air takeoff or snap
 initiation, then the final points are rounded and banked only on a successful completion.
 It is independent of snap quality, rotation count, and caught wave size. Heats last 90 seconds or three
-wipeouts; another heat uses the same rental. While paddling, Catch wave sits at bottom center; the Jump off (X) reminder is hidden, with no onscreen directional arrows; arrows / WASD still move the surfer. Jumping off leaves the explorer swimming at the same position, and pause is unavailable. During wave riding, P pauses and X returns to the beach; their onscreen buttons are hidden. X still jumps off while paddling, and Another heat remains available at results. Touch buttons
-mirror the controls. Best scores, rental state, and safe beach positions persist. Controls take
+wipeouts. Another heat uses the same rental. While paddling, Catch wave is the main action.
+Pressing X leaves the explorer swimming at the same position. Pause is unavailable until
+riding, when P pauses and X returns to the beach. The pause and exit buttons stay hidden.
+Another heat remains available at results. Best scores, rental state, and safe beach positions persist. Controls take
 inspiration from the [California Games Lynx
 manual](https://atariage.com/manual_html_page.php?SoftwareID=2413); original procedural wave artwork
 takes visual inspiration from [Surf
@@ -317,8 +319,9 @@ Sandbox](https://store.steampowered.com/app/4480760/Surf_Sandbox/).
 
 Paddle-out speed reports actual movement relative to maximum paddling speed, including acceleration, coasting, and stopping at the movement bounds. Riding speed retains its wave-speed scale.
 Large speed sits at top left, completed tricks at top center, and large points at top right
-with the heat timer directly below. The Space action button stays at bottom center during both paddling and wave riding, with compact variants for narrow and short
-screens. Directional buttons are hidden; arrows / WASD steer the surfer.
+with the heat timer directly below. The Space action sits at bottom center on desktop. On mobile the
+action sits at bottom left and the joystick steers from bottom right during both paddling
+and riding. Arrows and WASD remain available.
 `recordSurfTrick()` keeps up to 12 completed tricks for the current heat; the center shows the
 latest name and bonus plus the previous three. It survives wave retries and resets for a new
 heat. Commentary and instructions sit at the upper left above the wave, below the speed
@@ -326,7 +329,7 @@ display. The fixed Breaking Wave and
 Hold a direction / Tighten your turn canvas labels are removed. Paddle-out instructions
 retain their existing position.
 The compact, semi-transparent action button keeps **Air - Tap Space, Snap - Hold Space**
-on one line while riding and retains its existing keyboard/touch behavior. Catch and paddle phases keep
+on one line on desktop and wraps to fit beside the joystick on narrow screens. Catch and paddle phases keep
 their contextual labels.
 
 ## Change boundaries and verification
