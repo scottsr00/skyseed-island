@@ -697,3 +697,57 @@ body:has(.map-stage[data-patrol-view="active"]) .touch-controls { display:none; 
 @media(max-width:360px){#redlineHeatLabel{top:44px}.redline-frame .redline-controls{gap:4px}.redline-controls>div{gap:4px}.redline-frame .redline-controls button{padding:4px}}
 
 .redline-frame .redline-remount{display:block;pointer-events:auto;margin:8px auto;background:#ffdc87}
+
+/* Leave the bow and the entire pull gesture clear of the score strip. */
+.map-stage[data-yacht-view="aboard"] #world { touch-action:none; }
+#yachtControls[data-phase="cruise"] { width:min(94vw,590px); }
+#yachtControls[data-phase="slingshot"] {
+ top:max(10px,env(safe-area-inset-top)); bottom:auto; width:min(96vw,580px);
+ display:grid; grid-template-columns:1fr auto; align-items:center;
+ padding:8px 14px; text-align:left; pointer-events:none;
+}
+#yachtControls[data-phase="slingshot"] strong { margin:2px 0 0; }
+#yachtControls[data-phase="slingshot"] div { grid-area:1/2/3/3; pointer-events:auto; }
+#yachtControls[data-phase="slingshot"] p { grid-column:1/-1; margin:3px 0 0; font-size:clamp(10px,2.8vw,13px); line-height:1.25; }
+#yachtControls:is([data-phase="cruise"],[data-phase="slingshot"],[data-phase="slingScore"]) button {
+ background:#ffda86; color:#102e3c; font-weight:bold; border:0; border-radius:7px; min-height:36px;
+}
+#yachtControls:is([data-phase="cruise"],[data-phase="slingshot"],[data-phase="slingScore"]) #yachtExit { background:#d4f1ed; }
+@media(max-width:480px) {
+ #yachtControls[data-phase="slingshot"] { padding:7px 9px; }
+ #yachtControls[data-phase="slingshot"] strong { font-size:clamp(13px,4vw,17px); }
+ #yachtControls[data-phase="slingshot"] button { padding:6px; font-size:12px; }
+ #yachtControls[data-phase="slingshot"] small { letter-spacing:.08em; }
+}
+@media(max-height:480px) {
+ #yachtControls[data-phase="slingshot"] { padding:3px 10px; top:3px; }
+ #yachtControls[data-phase="slingshot"] small { display:none; }
+ #yachtControls[data-phase="slingshot"] p { grid-column:1; font-size:11px; }
+}
+
+/* Driftwood floatplane */
+.map-stage[data-plane="active"] > :not(canvas) { display:none!important; }
+#planeControls { position:fixed; inset:0; z-index:15; pointer-events:none; font:bold clamp(11px,1.5vw,14px)/1.35 monospace; color:#fffbe0; }
+#planeControls [hidden], #planeControls[hidden] { display:none; }
+#planeControls button, #planeStatus { background:#112e3bea; border:1px solid #b6d7d0; border-radius:9px; box-shadow:0 2px 0 #132d3c66; color:inherit; font:inherit; }
+#planeControls button { padding:9px 12px; pointer-events:auto; touch-action:none; user-select:none; }
+#planeControls button:active { background:#a3392e; }
+#planeStatus { position:absolute; left:50%; top:12px; transform:translateX(-50%); width:max-content; max-width:95%; padding:8px 14px; text-align:center; }
+#planeActions, #planeThrottle { position:absolute; right:12px; display:flex; gap:5px; }
+#planeActions { top:60px; }
+#planeThrottle { bottom:35%; }
+#planeThrottle span { position:absolute; bottom:100%; padding:4px; width:100%; text-align:center; text-shadow:1px 1px 2px #173d43,0 0 5px #173d43; }
+#planePad { display:none; position:absolute; bottom:30%; left:10px; text-align:center; }
+#planePad button { margin:2px; width:44px; height:44px; padding:0; font-size:16px; }
+@media (pointer:coarse),(max-width:760px) {
+  #planePad { display:block; }
+  #planeControls button { background:#112e3bc7; }
+  #planeThrottle button { min-height:44px; }
+  #planeActions { top:68px; }
+}
+@media (max-height:470px) {
+  #planeStatus { top:5px; left:6px; max-width:52%; transform:none; }
+  #planeActions { top:6px; right:6px; }
+  #planePad { bottom:7%; }
+  #planeThrottle { bottom:11%; }
+}

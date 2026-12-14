@@ -9,6 +9,7 @@
 | Map water, wind and shallows | [Ocean surface](#ocean-surface) |
 | Swimming and transitions | [Water entry animations](#water-entry-animations), [Shore landings and climbs](#shore-landings-and-climbs), [Removing swimming gear](#removing-swimming-gear), [Swimming characters](#swimming-characters) |
 | Boat and watersports effects | [Boat motors and spray](#boat-motors-and-spray), [Watersports riders and wakes](#watersports-riders-and-wakes) |
+| Floatplane, cockpit and scenery | [Driftwood Flight School](activities.md#driftwood-flight-school) |
 | Dragon | [Dragon animation and shadow](#dragon-animation-and-shadow), [Dragon fire and environmental reactions](#dragon-fire-and-environmental-reactions) |
 | Beach lifeguards | [Beach lifeguards](#beach-lifeguards) |
 
@@ -120,13 +121,16 @@ and water target stay fixed afterward. The existing 1300 ms cleanup and profile/
 ## Swimming characters
 
 `drawSwimmingCharacter()` uses a shaped shirt with shoulders, a tapered waist, a waistband,
-and shading that rolls with the existing arm stroke. `swimmingLegPose()` produces fixed-length
-hip/knee/ankle joints with alternating vertical flutter kicks, recovery knee flexion, and delayed ankle
-extension. Leg spacing stays fixed; height uses a separate z coordinate. `projectSwimmingLeg()`
-projects elevation upward on screen at every swimming heading; `drawSwimmingLeg()` draws tapered trousers, heels, and pointed toes. Kick splashes
-follow the animated toes. Surfboard paddling shares the anatomy with a reduced kick amplitude.
+and shading that rolls with the arm stroke. `swimmingHandPose()` sets the reach for both hands
+and their ripples. The elbows bend back as the hands recover past the shoulders.
+`swimmingLegPose()` keeps leg lengths fixed through six alternating downbeats per arm cycle.
+The thigh starts down while the heel is still rising. `projectSwimmingLeg()` foreshortens
+each raised leg toward its hip before the
+swimmer rotates, keeping the feet aligned with the hips through turns. `drawSwimmingLeg()` uses
+joint height to fade submerged calves and feet and draw a waterline around each raised heel.
+Kick splashes follow the projected toes on the downbeat. Surfboard paddling uses a smaller kick.
 All poses derive from the existing swimming/paddling clock and effort. Idle swimmers still settle
-to head-only treading, and existing wave clipping, underwater layers, arm strokes, and pauses apply.
+to head-only treading, and existing wave clipping, underwater layers, and pauses apply.
 
 ## Boat motors and spray
 

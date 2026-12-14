@@ -1136,17 +1136,58 @@ const restored=game(null,g.snapshot());assert.equal(restored.run('state.power'),
 g.node('#profileName').value='Power Explorer';g.run('createProfile()');assert.equal(g.run('state.power'),100);g.run('state.power=12;save();switchProfile("legacy")');assert.equal(g.run('state.power'),0);g.run('switchProfile("p1")');assert.equal(g.run('state.power'),12);
 });
 
-test('outer island interiors require arrival and swimmers pass underneath their piers',()=>{
+test('swimmers can land on all twelve outer islands and still pass underneath their piers',()=>{
 const g=game();assert.equal(g.run('boatIslands.length'),12);assert.equal(g.run('WORLD.width*WORLD.height'),960*600*20);
 const start=g.run('JSON.stringify([player.x,player.y])');g.run('visit(5);visitBoatIsland(0)');assert.equal(g.run('JSON.stringify([player.x,player.y])'),start);
 for(let i=0;i<12;i++){
-g.run(`state.boatIsland=null;swimming=false;player.x=boatIslands[${i}].x;player.y=boatIslands[${i}].y`);assert.equal(g.run('canWalk(player.x,player.y)'),false);
-g.run(`swimming=true;player.x=boatIslands[${i}].dock.x;player.y=boatIslands[${i}].dock.y+12`);
+g.run(`state.boatIsland=null;swimming=true;player.x=boatIslands[${i}].dock.x;player.y=boatIslands[${i}].dock.y+12`);
 assert.equal(g.run('swimShoreContact(0,-1)'),null);
-g.run(`player.x=boatIslands[${i}].x;player.y=boatIslands[${i}].y`);assert.equal(g.run('canWalk(player.x,player.y)'),false);
+g.run(`player.x=boatIslands[${i}].x;player.y=boatIslands[${i}].y-130;
+for(let step=0;step<65&&!shoreClimb;step++)moveExplorer(0,2)`);
+assert.ok(g.run('shoreClimb'));
+g.run('advanceSwimming(650)');
+assert.equal(g.run('swimming'),false);
+assert.equal(g.run('state.boatIsland'),g.run(`boatIslands[${i}].id`));
+assert.ok(g.run('canWalk(player.x,player.y)'));
 }
+assert.equal(g.run('state.boatIslandsVisited.length'),12);
+const restored=game(null,g.snapshot());
+assert.ok(restored.run('canWalk(player.x,player.y)'));
 });
-test('all twelve boat-only islands support docking, practice, and reboarding',()=>{
+
+test('marlin tumble and pet dragon touchdown record first visits to outer islands',()=>{
+const g=game();
+g.run(`player.x=boatIslands[0].x;player.y=boatIslands[0].y-130;
+while(!sharkShoreLanding(Math.PI/2)&&player.y<boatIslands[0].y)player.y+=2;
+swimming=true;sharkRide={kind:'marlin',heading:Math.PI/2};advanceSwimming(280)`);
+assert.equal(g.run('swimming'),false);
+assert.ok(g.run('shoreRecovery'));
+assert.equal(g.run('state.boatIsland'),'palm-cove');
+g.run('advanceSwimming(1800);player.x=boatIslands[1].x;player.y=boatIslands[1].y+28;dragonFlight={stage:"flying",altitude:30};landPetDragon();advanceSwimming(500)');
+assert.equal(g.run('dragonFlight'),null);
+assert.equal(g.run('state.boatIsland'),'coral-key');
+assert.equal(g.run('state.boatIslandsVisited.length'),2);
+});
+
+test('a boat can step directly onto an outer shore at zero energy and reboard after reload',()=>{
+const g=game();
+g.run(`state.catches={barracuda:5};state.power=0;boating=true;boatMotion.heading=.25;
+player.x=boatIslands[0].x;player.y=boatIslands[0].y-145;
+while(!nearbyBoatShore()&&player.y<boatIslands[0].y)player.y+=2;
+boatPosition={x:player.x,y:player.y};updateWaterControls()`);
+assert.ok(g.run('nearbyBoatShore()&&boatPoseClear(player.x,player.y,boatMotion.heading)'));
+assert.match(g.node('#mapBoatExit').textContent,/Step onto Palm Cove/);
+g.node('#mapBoatExit').onclick();
+assert.equal(g.run('boating||swimming'),false);
+assert.ok(g.run('canWalk(player.x,player.y)'));
+assert.equal(g.run('state.boatIsland'),'palm-cove');
+const restored=game(null,g.snapshot());
+assert.equal(restored.run('boatMotion.heading'),.25);
+assert.ok(restored.run('canBoardIslandBoat()'));
+restored.run('boardOwnBoat()');
+assert.equal(restored.run('boating'),true);
+});
+test('all twelve outer islands support docking, practice, and reboarding',()=>{
 const g=game();g.run('state.catches={barracuda:5};state.sponsorshipAnnounced=true');
 for(let i=0;i<12;i++){
 g.run(`boating=true;state.ferryRemaining=FERRY_RIDE_DURATION;swimming=false;player.x=boatIslands[${i}].dock.x+43;player.y=boatIslands[${i}].dock.y+15;boatPosition={x:player.x,y:player.y};exitBoat();if(boatAnchorCasting())advanceSwimming(FISH_CAST_DURATION)`);
@@ -1205,12 +1246,13 @@ g.run('advanceSwimming(500);draw()');assert.equal(g.run('dragonFlight'),null);as
 assert.equal(g.run('petDragonPosition.x'),g.run('player.x'));assert.equal(g.run('canMountPetDragon()'),true);
 });
 
-test('flying dragon respects island gates and can always return to the cottage',()=>{
+test('flying dragon can land on outer islands and return to the cottage',()=>{
 const g=game();g.run('mountPetDragon();advanceSwimming(650);player.x=740;player.y=483;landPetDragon()');
 assert.equal(g.run('dragonFlight.stage'),'landing');
 g.run('advanceSwimming(500)');assert.equal(g.run('dragonFlight'),null);
-g.run('mountPetDragon();advanceSwimming(650);player.x=boatIslands[0].x;player.y=boatIslands[0].y;landPetDragon()');assert.equal(g.run('dragonFlight.stage'),'flying');
-g.run('moveExplorer(-100000,-100000)');assert.ok(g.run('player.x')>=g.run('WORLD.left+32'));assert.ok(g.run('player.y')>=50);
+g.run('mountPetDragon();advanceSwimming(650);player.x=boatIslands[0].x;player.y=boatIslands[0].y;landPetDragon()');assert.equal(g.run('dragonFlight.stage'),'landing');
+g.run('advanceSwimming(500)');assert.equal(g.run('state.boatIsland'),'palm-cove');
+g.run('mountPetDragon();advanceSwimming(650);moveExplorer(-100000,-100000)');assert.ok(g.run('player.x')>=g.run('WORLD.left+32'));assert.ok(g.run('player.y')>=50);
 g.node('#mapDragonHome').onclick();g.run('advanceSwimming(500);draw()');assert.equal(g.run('dragonFlight'),null);
 assert.equal(g.run('player.x'),g.run('PET_DRAGON_HOME.x'));assert.equal(g.run('player.y'),g.run('PET_DRAGON_HOME.y'));
 });
@@ -1254,8 +1296,8 @@ g.run('advanceFishing(FISH_CAST_DURATION);for(let i=0;i<6;i++){reelFishing();adv
 g.run('stopFishing();moveExplorer(2,0)');assert.equal(g.run('player.x'),602);
 });
 test('ferry offshore exits and reboarding work with a ferry pass and no sponsorship',()=>{
-const g=game();g.run('state.ferryTicket=true;boardFerry();player.x=600;player.y=350;exitBoat();if(boatAnchorCasting())advanceSwimming(FISH_CAST_DURATION)');assert.equal(g.run('swimming'),true);assert.equal(g.run('activeVessel'),'ferry');assert.equal(g.run('sponsored()'),false);
-g.run('advanceSwimming(700)');assert.equal(g.node('#mapBoatBoard').hidden,false);g.run('boardOwnBoat()');assert.equal(g.run('boating'),true);assert.equal(g.run('swimming'),false);assert.equal(g.run('player.x'),600);
+const g=game();g.run('state.ferryTicket=true;boardFerry();player.x=1200;player.y=1200;exitBoat();if(boatAnchorCasting())advanceSwimming(FISH_CAST_DURATION)');assert.equal(g.run('swimming'),true);assert.equal(g.run('activeVessel'),'ferry');assert.equal(g.run('sponsored()'),false);
+g.run('advanceSwimming(700)');assert.equal(g.node('#mapBoatBoard').hidden,false);g.run('boardOwnBoat()');assert.equal(g.run('boating'),true);assert.equal(g.run('swimming'),false);assert.equal(g.run('player.x'),1200);
 });
 test('ferry outer-island docking and its vessel type survive reloads and permit reboarding',()=>{
 const g=game();g.run('state.ferryTicket=true;boardFerry();player.x=boatIslands[1].dock.x+43;player.y=boatIslands[1].dock.y+15;boatMotion.heading=.9;exitBoat();if(boatAnchorCasting())advanceSwimming(FISH_CAST_DURATION)');assert.equal(g.run('state.boatIsland'),'coral-key');assert.equal(g.run('canBoardIslandBoat()'),true);assert.equal(g.run('state.parkedBoat.vessel'),'ferry');
@@ -1272,12 +1314,15 @@ g.run('moveExplorer(0,8)');assert.equal(g.run('dragonFlight.heading'),Math.PI/2)
 g.node('#mapDragonLand').onclick();assert.equal(g.run('dragonFlight.stage'),'takeoff');g.run('advanceSwimming(650);draw()');assert.equal(g.run('dragonFlight.stage'),'flying');
 });
 
-test('swimming pet dragon climbs onto permitted beach and preserves outer-island gates',()=>{
+test('swimming pet dragon climbs onto main and outer island beaches',()=>{
 const g=game();g.run(`mountPetDragon();advanceSwimming(650);
 player.x=217;player.y=300;dragonFlight.heading=-Math.PI/2;landPetDragon();advanceSwimming(500);moveExplorer(0,-16);draw()`);
 assert.equal(g.run('dragonFlight.stage'),'landing');g.run('advanceSwimming(500);draw()');assert.equal(g.run('dragonFlight'),null);assert.equal(g.run('canWalk(player.x,player.y)'),true);assert.equal(g.run('!!goggleToss'),true);
 g.run("mountPetDragon();advanceSwimming(650);player.x=740;player.y=483;landPetDragon()");assert.equal(g.run('dragonFlight.stage'),'landing');g.run('advanceSwimming(500);mountPetDragon();advanceSwimming(650)');
-g.run('player.x=boatIslands[0].x;player.y=boatIslands[0].y;landPetDragon()');assert.equal(g.run('dragonFlight.stage'),'flying');
+g.run('player.x=boatIslands[0].x;player.y=boatIslands[0].y-145;dragonFlight.heading=Math.PI/2;landPetDragon();advanceSwimming(500)');
+assert.equal(g.run('dragonFlight.stage'),'swimming');
+g.run('moveExplorer(0,60)');assert.equal(g.run('dragonFlight.stage'),'landing');
+g.run('advanceSwimming(500)');assert.equal(g.run('state.boatIsland'),'palm-cove');
 });
 
 test('dragon swimming requires power and exhaustion returns its rider safely to land',()=>{
@@ -2056,9 +2101,9 @@ g.run('advanceSwimming(450)');assert.equal(g.run('shoreRecovery'),null);assert.e
 test('wakeboard transit bisects the island channel and the repeating circuit stays offshore',()=>{
 const g=game();
 for(let y=340;y<=610;y+=10){
-assert.ok(g.run(`(()=>{const x=wakeboardChannelX(${y});return Math.abs(wakeboardIslandDistance(x,${y},islandPolys[3])-wakeboardIslandDistance(x,${y},islandPolys[4]));})()`)<.001);
+assert.ok(g.run(`(()=>{const x=wakeboardChannelX(${y});return Math.abs(islandShoreDistance(x,${y},islandPolys[3])-islandShoreDistance(x,${y},islandPolys[4]));})()`)<.001);
 }
-assert.ok(g.run(`(()=>{let room=Infinity;for(let d=WAKEBOARD_COURSE.loopStart;d<=WAKEBOARD_COURSE.loopEnd;d+=4){const p=wakeboardCoursePose(d);for(const poly of islandPolys)room=Math.min(room,wakeboardIslandDistance(p.x,p.y,poly));}return room;})()`)>200);
+assert.ok(g.run(`(()=>{let room=Infinity;for(let d=WAKEBOARD_COURSE.loopStart;d<=WAKEBOARD_COURSE.loopEnd;d+=4){const p=wakeboardCoursePose(d);for(const poly of islandPolys)room=Math.min(room,islandShoreDistance(p.x,p.y,poly));}return room;})()`)>200);
 g.run('state.wakeboard=true;visitWatersportsDock();startWakeboarding();for(let i=0;i<2000;i++)advanceSwimming(40)');
 assert.equal(g.run('!!wakeboardRide'),true);assert.equal(g.run('wakeboardCrash'),null);
 assert.ok(g.run('wakeboardRide.courseDistance>=WAKEBOARD_COURSE.loopStart&&wakeboardRide.courseDistance<WAKEBOARD_COURSE.loopEnd'));
@@ -2166,14 +2211,14 @@ g.run('moveExplorer(3,0)');assert.equal(g.run('swimming'),true);assert.ok(g.run(
 });
 
 for(const vessel of ['fishing','ferry'])test(`${vessel} throws an anchor and unfurls rope before an offshore jump`,()=>{
-const g=game();g.run(`state.catches={barracuda:5};state.ferryTicket=true;${vessel==='ferry'?'boardFerry()':'launchBoat()'};player.x=600;player.y=350;`);
+const g=game();g.run(`state.catches={barracuda:5};state.ferryTicket=true;${vessel==='ferry'?'boardFerry()':'launchBoat()'};player.x=1200;player.y=1200;`);
 // Click handlers receive an event, which must not bypass the anchor animation.
 g.node('#mapBoatExit').onclick({type:'click'});
 assert.equal(g.run('boatAnchorCasting()'),true);assert.equal(g.run('boating'),true);
 assert.equal(g.run('swimming'),false);assert.equal(g.run('diveAnimation'),null);
 assert.equal(g.node('#mapBoatExit').disabled,true);
 g.run('keys.add("right");moveExplorer(20,0);advanceSwimming(FISH_CAST_DURATION/2);draw()');
-assert.equal(g.run('player.x'),600);assert.equal(g.run('boatPosition.x'),600);
+assert.equal(g.run('player.x'),1200);assert.equal(g.run('boatPosition.x'),1200);
 const elapsed=g.run('boatAnchor.elapsed');g.run('exitBoat();advanceSwimming(0)');assert.equal(g.run('boatAnchor.elapsed'),elapsed);
 assert.equal(g.run('swimming'),false);
 g.run('advanceSwimming(FISH_CAST_DURATION/2);draw()');assert.equal(g.run('boatAnchorCasting()'),false);
@@ -2182,13 +2227,13 @@ assert.equal(g.run('boatAnchor.vessel'),vessel);
 g.run('advanceSwimming(700);player.x=boatPosition.x;player.y=boatPosition.y;boardOwnBoat();draw()');
 assert.equal(g.run('boating'),true);assert.equal(g.run('boatAnchor.retrieving'),true);
 assert.equal(g.node('#mapBoatExit').hidden,true);
-g.run('keys.add("right");advanceSwimming(400);moveExplorer(20,0);draw()');assert.equal(g.run('player.x'),600);assert.equal(g.run('boatAnchor.retrieving'),true);
+g.run('keys.add("right");advanceSwimming(400);moveExplorer(20,0);draw()');assert.equal(g.run('player.x'),1200);assert.equal(g.run('boatAnchor.retrieving'),true);
 g.run('advanceSwimming(ANCHOR_RETRIEVE_DURATION-400);draw()');assert.equal(g.run('boatAnchor'),null);
-g.run('moveExplorer(5,0)');assert.equal(g.run('player.x'),605);
+g.run('moveExplorer(5,0)');assert.equal(g.run('player.x'),1205);
 });
 test('pending anchor throws cancel safely on return, age changes, and profile changes',()=>{
 const g=game();
-const launch='state.catches={barracuda:5};launchBoat();player.x=600;player.y=350;exitBoat();advanceSwimming(200)';
+const launch='state.catches={barracuda:5};launchBoat();player.x=1200;player.y=1200;exitBoat();advanceSwimming(200)';
 for(const reset of ['returnBoat()',"switchAge('9-10')","createProfile()"]){
 g.run(launch);assert.equal(g.run('boatAnchorCasting()'),true);
 if(reset==='createProfile()')g.node('#profileName').value='Anchor explorer';
@@ -2295,7 +2340,7 @@ assert.ok(target.x>3000&&target.y>1400);
 assert.ok(Math.abs(Math.atan2(target.y-1400,target.x-3000)-Math.PI/6)<1e-8);
 });
 
-test('swimmers stay underwater beneath every bridge and dock, including locked docks',()=>{
+test('swimmers stay underwater beneath every bridge and dock, including outer-island docks',()=>{
 const g=game();g.run('state.upgrades=["bridge"];state.ferryTicket=false;state.boatIsland=null');
 const spans=JSON.parse(g.run('JSON.stringify([...crossings,woodlandBridge,...piers])'));
 for(const span of spans){
@@ -2383,9 +2428,10 @@ assert.equal(g.run(`seaFishPoseClear(960,1000,0,'marlin')`),false);
 assert.equal(g.run(`seaFishPoseClear(960,1000,0,'shark')`),true);
 }
 });
-test('fish obstacles use the active boat location and include the ferry, fishing boat, tow boat, and Carnival Yacht',()=>{
+test('fish obstacles include the active fishing boat, ferry, tow boat, Carnival Yacht and floatplane',()=>{
 const g=game();g.run("state.catches={shark:5};activeVessel='fishing';boatPosition={x:1500,y:1400};boatMotion.heading=Math.PI/2;fishingBoatPosition={x:900,y:1400}");
-assert.equal(g.run("seaFishBoatObstacles().length"),4);
+assert.equal(g.run("seaFishBoatObstacles().length"),5);
+assert.equal(g.run("seaFishPoseClear(PLANE_BERTH.x,PLANE_BERTH.y,0,'shark')"),false);
 assert.equal(g.run("seaFishPoseClear(160,717,0,'shark')"),false);
 assert.equal(g.run("seaFishPoseClear(1500,1400,0,'shark')"),false);
 g.run("activeVessel='ferry';boatPosition={x:1800,y:1400};boatMotion.heading=0");
@@ -4486,14 +4532,8 @@ assert.ok(Math.abs(Math.hypot(pose.knee.x-pose.hip.x,pose.knee.y-pose.hip.y,pose
 assert.ok(Math.abs(Math.hypot(pose.ankle.x-pose.knee.x,pose.ankle.y-pose.knee.y,pose.ankle.z-pose.knee.z)-5.8)<1e-9);
 assert.ok(pose.toe.x<pose.ankle.x,'toes point back along the swimming direction');
 for(const joint of ['knee','ankle','toe'])assert.equal(pose[joint].y,pose.hip.y,'flutter never splays the leg sideways');
-for(const heading of [0,Math.PI/2,Math.PI,-Math.PI/2]){
-const projected=g.run(`projectSwimmingLeg(swimmingLegPose(${phase},${effort},${side},${onBoard}),${heading})`);
-// After the swimmer rotates, elevation changes screen y only.
-const rawX=pose.toe.x*Math.cos(heading)-pose.toe.y*Math.sin(heading);
-const rawY=pose.toe.x*Math.sin(heading)+pose.toe.y*Math.cos(heading);
-assert.ok(Math.abs(projected.toe.x*Math.cos(heading)-projected.toe.y*Math.sin(heading)-rawX)<1e-9);
-assert.ok(Math.abs(projected.toe.x*Math.sin(heading)+projected.toe.y*Math.cos(heading)-(rawY-pose.toe.z))<1e-9);
-}
+const projected=g.run(`projectSwimmingLeg(swimmingLegPose(${phase},${effort},${side},${onBoard}))`);
+for(const joint of ['knee','ankle','toe'])assert.equal(projected[joint].y,pose.hip.y,'projected kick stays behind the hip');
 if(previous){kneeMotion+=Math.hypot(pose.knee.x-previous.knee.x,pose.knee.y-previous.knee.y);ankleMotion+=Math.hypot(pose.ankle.x-previous.ankle.x,pose.ankle.y-previous.ankle.y);}
 previous=pose;
 }
@@ -4502,9 +4542,23 @@ assert.ok(kneeMotion>0);assert.ok(ankleMotion>kneeMotion,'ankles follow the knee
 g.run(`var originalKickSplash=drawSwimKickSplash,splashPoints=[];drawSwimKickSplash=(...args)=>splashPoints.push(args);swimMotion.phase=.7;swimMotion.effort=1;drawSwimmingCharacter(0,0);drawSwimKickSplash=originalKickSplash;`);
 assert.equal(g.run('splashPoints.length'),2);
 for(const [index,side] of [[0,-1],[1,1]]){
-const toe=g.run(`swimmingLegPose(swimMotion.phase,swimMotion.effort,${side}).toe`);
-assert.equal(g.run(`splashPoints[${index}][0]`),toe.x);
-assert.equal(g.run(`splashPoints[${index}][1]`),toe.y);
+const leg=g.run(`projectSwimmingLeg(swimmingLegPose(swimMotion.phase,swimMotion.effort,${side}))`);
+assert.equal(g.run(`splashPoints[${index}][0]`),leg.toe.x);
+assert.equal(g.run(`splashPoints[${index}][1]`),leg.toe.y);
+assert.equal(g.run(`splashPoints[${index}][3]`),leg.cycle);
+}
+});
+
+test('swimming alternates six downbeats with a shorter raised leg and a trailing foot',()=>{
+const g=game();
+for(let beat=0;beat<6;beat++){
+const side=beat%2?-1:1;
+const legAt=(offset,which=side)=>g.run(`projectSwimmingLeg(swimmingLegPose(${(beat+offset)*Math.PI/3},1,${which}))`);
+const raised=legAt(-.5),submerged=legAt(-.5,-side);
+assert.ok(raised.toe.z>0&&submerged.toe.z<0);
+assert.ok(raised.toe.x>submerged.toe.x+2,'the raised foot appears closer to its hip');
+assert.ok(legAt(-.4).knee.z<raised.knee.z&&legAt(-.4).toe.z>raised.toe.z,'knee leads the foot down');
+assert.ok(legAt(-.05).toe.z>0&&legAt(.05).toe.z<0,'the foot enters the water on the beat');
 }
 });
 
@@ -6870,6 +6924,94 @@ test('Carnival Yacht permanent fare, dock recovery and explorer ownership',()=>{
  assert.equal(g.run('!!currentProfile().yachtPass'),false);
 });
 
+test('Seagull Slingshot scores each moving gull once, finishes the last balloon and replays aboard',()=>{
+ const g=game();
+ g.run(`ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}});
+ Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('g');
+ const round=yachtSession.sling,earnedBefore=state.earnedCrystals;
+ function hitGull(){
+   const bird=round.gulls[0];
+   bird.x=.4;bird.escape=0;
+   const arrival=SLING_DRAW+BALLOON_FLIGHT;
+   round.aim={x:bird.x+bird.speed*arrival/1000,y:gullHeight(bird,yachtSession.elapsed+arrival)};
+   yachtAction(' ');yachtAction(' ');
+ }
+ hitGull();advanceYacht(SLING_DRAW+BALLOON_FLIGHT-1);draw();`);
+ assert.equal(g.run('round.left'),9);
+ assert.equal(g.run('state.crystals'),0);
+ assert.equal(g.run('round.featherBursts.length'),0);
+ g.run('advanceYacht(2);draw();advanceYacht(300);draw()');
+ assert.equal(g.run('round.gulls[0].escape>0'),true);
+ assert.equal(g.run('round.shot===null&&round.featherBursts.length===1&&round.featherBursts[0].age===301'),true);
+ assert.ok(g.run('Math.abs(round.featherBursts[0].x-round.aim.x)<1e-6'));
+ assert.equal(g.run('state.crystals'),2);
+ const reload=game(null,g.snapshot());
+ assert.equal(reload.run('nearYachtDock()&&state.crystals===2&&!yachtSession'),true);
+ g.run(`round.aim={x:.5,y:.17};
+ for(let i=0;i<8;i++){yachtAction(' ');advanceYacht(1100);}
+ hitGull();advanceYacht(300);`);
+ assert.equal(g.run('round.left'),0);
+ assert.equal(g.run('round.featherBursts.length'),0);
+ assert.equal(g.run('yachtSession.phase'),'slingshot');
+ g.run('advanceYacht(1000);draw()');
+ assert.equal(g.run('yachtSession.phase'),'slingScore');
+ assert.equal(g.run('round.featherBursts.length'),1);
+ g.run('advanceSwimming(1000)');
+ assert.equal(g.run('round.featherBursts.length'),0);
+ assert.equal(g.run('currentEnergyActivity()'),null);
+ assert.equal(g.run('state.crystals'),4);
+ assert.equal(g.run('state.earnedCrystals-earnedBefore'),4);
+ g.run("yachtAction('enter')");
+ assert.equal(g.run('yachtSession.sling.left===10&&!yachtSession.sling.hits&&!yachtSession.sling.featherBursts.length'),true);
+ g.run("yachtAction('x')");
+ assert.equal(g.run("yachtSession.phase==='cruise'&&!yachtSession.sling"),true);
+ g.run("yachtAction('w')");
+ assert.equal(g.run('yachtSession.phase'),'slide');
+});
+
+test('Seagull Slingshot misses keep flying after reload and splash before the scorecard',()=>{
+ const g=game();
+ g.run(`ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}});
+ Object.assign(player,YACHT_DOCK);state.crystals=500;boardYacht();yachtAction('g');
+ const round=yachtSession.sling;
+ round.gulls=[];round.left=2;round.aim={x:.7,y:.17};
+ yachtAction(' ');advanceYacht(SLING_DRAW/2);draw();
+ advanceYacht(SLING_DRAW/2+SLING_SNAP);draw();
+ advanceYacht(BALLOON_FLIGHT-SLING_SNAP+300);draw();
+ const high=round.misses[0];`);
+ assert.equal(g.run('round.shot===null&&high.age===300&&high.age<high.waterTime'),true);
+ g.run(`round.aim={x:.5,y:.63};launchBalloon(round,true);
+ advanceYacht(BALLOON_FLIGHT);draw();
+ const low=round.misses[1];`);
+ assert.equal(g.run('round.misses.length'),2);
+ assert.equal(g.run('round.featherBursts.length'),0);
+ assert.equal(g.run('low.waterTime<high.waterTime'),true);
+ for(const miss of ['high','low']){
+  assert.equal(g.run(`balloonPosition(${miss},960,BALLOON_FLIGHT).y===${miss}.y*600`),true);
+  assert.equal(g.run(`balloonPosition(${miss},960,BALLOON_FLIGHT+${miss}.waterTime-1).y<BALLOON_WATER`),true);
+  assert.equal(g.run(`Math.abs(balloonPosition(${miss},960,BALLOON_FLIGHT+${miss}.waterTime).y-BALLOON_WATER)<1e-6`),true);
+ }
+ g.run('advanceYacht(low.waterTime+220);draw()');
+ assert.equal(g.run('yachtSession.phase'),'slingshot');
+ g.run('advanceYacht(SPLASH_DURATION);draw()');
+ assert.equal(g.run("yachtSession.phase==='slingScore'&&!round.misses.length&&state.crystals===0"),true);
+});
+
+test('Seagull Slingshot guards entry, uses light energy, clears aim and returns to the dock on exhaustion',()=>{
+ const g=game();
+ g.run(`Object.assign(player,YACHT_DOCK);state.crystals=500;state.power=0;boardYacht();yachtAction('g')`);
+ assert.equal(g.run('yachtSession.phase'),'cruise');
+ g.run(`state.power=100;$('#yachtSling').onclick();yachtKey({key:'ArrowRight',preventDefault(){}});advanceSwimming(2400)`);
+ assert.equal(g.run('state.power'),99);
+ assert.equal(g.run('yachtSession.sling.aim.x>.5'),true);
+ g.run("yachtAction('escape');advanceSwimming(1000)");
+ assert.equal(g.run("!keys.size&&state.power===99&&yachtSession.phase==='cruise'"),true);
+ g.run("yachtAction('g');state.power=.001;advanceSwimming(40)");
+ assert.equal(g.run('!yachtSession&&nearYachtDock()&&state.power===0'),true);
+ g.run("state.power=100;boardYacht();yachtAction('g');switchAge('9-10')");
+ assert.equal(g.run('yachtSession'),null);
+});
+
 test('waterslide gains speed by steering high on the outside of bends',()=>{
  const g=game();
  const ride=steering=>g.run(`(()=>{
@@ -7173,4 +7315,123 @@ test('Redline lean-back input only acts in the air',()=>{
     for(const throttle of [[],['right'],[' ']])assert.deepEqual(run([...throttle,input]),run(throttle));
     assert.ok(run([input],true)[1]>run([],true)[1]);
   }
+});
+
+function floatplaneGame(gas=100){
+  const g=game();
+  g.run(`player.x=PLANE_DOCK.x;player.y=PLANE_DOCK.y;currentProfile().planeFuel=${gas};
+    const flySteps=n=>{for(let i=0;i<n;i++)advanceSwimming(40);};
+    useFlightSite();`);
+  return g;
+}
+
+test('Flight School earns gas once per lesson, cycles per age and keeps discoveries separate',()=>{
+  const g=game();
+  assert.equal(g.run('currentProfile().planeFuel'),0);
+  for(const level of ['5-6','7-8','9-10','11-12']){
+    g.run(`switchAge('${level}');player.x=FLIGHT_SCHOOL.x;player.y=FLIGHT_SCHOOL.y+12;
+      currentProfile().planeFuel=0;state.power=0;near=nearby();interact();`);
+    assert.equal(g.run('near'),115);
+    assert.equal(g.node('#flightSchool').open,true);
+    assert.ok(g.run('FLIGHT_LESSONS[ageLevel].every(q=>q.length===5&&new Set(q.slice(1,4)).size===3)'));
+    g.run('answerFlightLesson(1)');
+    assert.equal(g.run('currentProfile().planeFuel'),0);
+    g.run('answerFlightLesson(0);answerFlightLesson(0)');
+    assert.equal(g.run('currentProfile().planeFuel'),20);
+    assert.equal(g.run('state.power'),50);
+    g.run('for(let i=1;i<5;i++){$("#flightNext").onclick();answerFlightLesson(0);}');
+    assert.equal(g.run('currentProfile().planeFuel'),100);
+    assert.equal(g.run('state.flightIndex'),5);
+    assert.equal(g.run('state.crystals+state.solved.length'),0);
+  }
+  const loaded=game(null,g.snapshot());
+  assert.equal(loaded.run('state.flightIndex'),5);
+  assert.equal(loaded.run('currentProfile().planeFuel'),100);
+  loaded.run('$("#profileName").value="Pilot";createProfile()');
+  assert.equal(loaded.run('currentProfile().planeFuel+state.flightIndex'),0);
+});
+
+test('floatplane requires earned gas and energy, while admin can fly without spending either',()=>{
+  const g=floatplaneGame(0);
+  assert.ok(g.run('!planeSession&&nearby()===116'));
+  g.run('currentProfile().planeFuel=20;state.power=0;useFlightSite()');
+  assert.equal(g.run('planeSession'),null);
+  g.run('currentProfile().planeFuel=0;$("#adminPassword").value="admin";applyAdminOverride();useFlightSite();keys.add("up");flySteps(250);draw()');
+  assert.equal(g.run('planeSession.phase'),'air');
+  assert.equal(g.run('currentProfile().planeFuel'),0);
+  assert.equal(g.run('state.power'),100);
+  assert.equal(g.run('state.crystals'),100000);
+  assert.equal(game(null,g.snapshot()).run('currentProfile().planeFuel'),0);
+});
+
+test('floatplane run takes open water, pauses, banks, changes throttle, and lands on the chart',()=>{
+  const g=floatplaneGame();
+  assert.equal(g.run('currentEnergyActivity()'),'plane');
+  g.run('keys.add("w");flySteps(160);draw()');
+  assert.equal(g.run('planeSession.phase'),'taxi');
+  assert.ok(g.run('player.x>PLANE_BERTH.x+250&&planeSession.trail.length>0'));
+  g.run('flySteps(18);keys.clear();draw()');
+  assert.ok(g.run('planeSession.phase==="air"&&player.x-PLANE_BERTH.x>320'));
+  g.run('flySteps(65);draw()');
+  const paused=g.run('JSON.stringify([player,planeSession,currentProfile().planeFuel,state.power])');
+  g.run('$("#challenge").showModal();flySteps(30);$("#challenge").close()');
+  assert.equal(g.run('JSON.stringify([player,planeSession,currentProfile().planeFuel,state.power])'),paused);
+  g.run('keys.add("a");keys.add("q");keys.add("w");flySteps(15);draw()');
+  assert.ok(g.run('planeSession.heading<0&&planeSession.bank<0&&planeSession.throttle<.5&&planeSession.alt>48'));
+  assert.ok(g.run('currentProfile().planeFuel<100&&state.power<100'));
+  const loaded=game(null,g.snapshot());
+  assert.ok(loaded.run('!planeSession&&player.x===PLANE_DOCK.x&&player.y===PLANE_DOCK.y&&canWalk(player.x,player.y)'));
+  g.run('keys.clear();keys.add("down");flySteps(135);draw()');
+  assert.ok(g.run('planeSession.phase==="taxi"&&planeSession.alt===0&&player.y<1300&&player.x>1400'));
+});
+
+test('floatplane can park, reload and board at a remote shore without moving the boat',()=>{
+  const g=floatplaneGame();
+  g.run('player.x=1120;player.y=740;state.boatIsland="driftwood-isle";stepFromPlane();draw()');
+  assert.ok(g.run('!planeSession&&nearby()===116&&canWalk(player.x,player.y)&&state.boatIslandsVisited.includes("turtle-lagoon")'));
+  assert.equal(g.run('state.boatIsland'),'driftwood-isle');
+  const loaded=game(null,g.snapshot());
+  assert.ok(loaded.run('nearby()===116&&state.parkedPlane.x===1120'));
+  loaded.run('useFlightSite()');
+  assert.ok(loaded.run('planeSession.phase==="taxi"&&player.y===740&&!state.parkedPlane'));
+});
+
+test('floatplane takeoff collision, low terrain and hard landings explode, rescue and rebuild',()=>{
+  for(const setup of [
+    'player.x=1120;player.y=740;planeSession.heading=Math.PI/2;planeSession.speed=72',
+    'player.x=705;player.y=1272;Object.assign(planeSession,{phase:"air",speed:90,alt:24})',
+    'player.x=970;Object.assign(planeSession,{phase:"air",time:3000,speed:115,alt:.1,climb:-25})'
+  ]){
+    const g=floatplaneGame();
+    g.run(setup+';flySteps(12);draw()');
+    assert.ok(g.run('planeSession.phase==="crash"&&planeSession.blast.debris.length>0&&boatExplosions.size===0'));
+    g.run('flySteps(67);useFlightSite();draw()');
+    assert.ok(g.run('!planeSession&&planeRepair>0&&canWalk(player.x,player.y)'));
+    g.run('flySteps(300);useFlightSite()');
+    assert.equal(g.run('planeSession.phase'),'taxi');
+  }
+});
+
+test('floatplane has a five-minute tank, recoverable stalls and safe fuel and energy exits',()=>{
+  const g=floatplaneGame();
+  g.run('keys.add("w");flySteps(200);keys.clear();Object.assign(planeSession,{alt:200,time:3000});keys.add("q");flySteps(100)');
+  assert.ok(g.run('planeSession.stall&&planeSession.climb<0'));
+  g.run('keys.clear();keys.add("e");flySteps(70);keys.clear()');
+  assert.ok(g.run('!planeSession.stall&&planeSession.speed>70'));
+  g.run('currentProfile().planeFuel=100;state.power=100;for(let i=0;i<7499;i++){advancePower(40);advanceFlight(40);}');
+  assert.ok(g.run('planeSession&&state.power>0&&currentProfile().planeFuel<.02'));
+  g.run('flySteps(2)');
+  assert.ok(g.run('!planeSession&&currentProfile().planeFuel===0&&canWalk(player.x,player.y)'));
+  g.run('currentProfile().planeFuel=100;state.power=.001;useFlightSite();flySteps(1)');
+  assert.ok(g.run('!planeSession&&!planeRepair&&canWalk(player.x,player.y)'));
+});
+
+test('floatplane activity clears on age, adventure and full profile resets',()=>{
+  const g=floatplaneGame(40);
+  g.run('switchAge("9-10")');
+  assert.ok(g.run('!planeSession&&currentProfile().planeFuel===40'));
+  g.run('player.x=PLANE_DOCK.x;player.y=PLANE_DOCK.y;useFlightSite();$("#resetConfirm").showModal();$("#confirmReset").onclick()');
+  assert.ok(g.run('!planeSession&&!state.parkedPlane&&currentProfile().planeFuel===40'));
+  g.run('requestProfileAction("reset");confirmProfileAction()');
+  assert.equal(g.run('currentProfile().planeFuel'),0);
 });

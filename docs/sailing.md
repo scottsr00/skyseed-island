@@ -10,6 +10,10 @@ Up/W accelerates, Down/S brakes, and Left/Right or A/D steers. Touch arrows use 
 controls; X/Escape or Return to Sailing dock ends the session safely on the pier.
 Windsurfing uses strenuous energy scaling and returns to this dock on exhaustion.
 
+`drawWindsurferRack()` shows the board, boom, rolled sail and mast on land just east
+of the pier. The rack stands empty while the windsurfer is in use or left in the water
+after a crash. Buying and launching still use the dock.
+
 `windsurfSession`, `startWindsurfing()`, `advanceWindsurfing()`, and `finishWindsurfing()` own
 the session. Swimming marks the water occupancy, while the dispatcher bypasses swimmer
 movement and sea mounts. Windsurfers can sail, land jumps and remount in both shallow

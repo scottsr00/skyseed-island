@@ -57,8 +57,7 @@ and a visibly labeled answer form. The answer controls stack on narrow screens; 
 feedback stay below the form. The dialog is named by the current challenge or result heading.
 
 Discovery results show the answer and outcome before rewards/actions. Next discovery selection
-stays on the current destination while it has unsolved questions; destination visits and the
-journal are distinct from boat-only island access.
+stays on the current destination while it has unsolved questions. The journal also lists the outer-island practice stops, which players visit in person.
 The field journal shows each island's discovery count as plain text without a surrounding box.
 
 Mainland Beach has three discovery buildings, spaced along the coast: Maritime Museum,

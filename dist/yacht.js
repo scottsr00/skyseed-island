@@ -39,6 +39,14 @@ save();updateWaterControls();canvas.focus();
 }
 function yachtAction(key){
 const s=yachtSession;if(!s||s.phase==='splash')return;
+if(s.sling&&(key==='x'||key==='escape')){
+delete s.sling;s.phase='cruise';s.elapsed=0;keys.clear();showYachtControls();canvas.focus();return;
+}
+if((s.phase==='cruise'&&key==='g')||(s.phase==='slingScore'&&key==='enter')){
+if(!requireActivityPower()){$('#yachtHint').textContent='Return to the dock and solve a discovery to recharge.';return;}
+startSlingshot(s);return;
+}
+if(s.phase==='slingshot'&&key===' '){launchBalloon(s.sling);return;}
 if(key==='x'||key==='escape'||(key==='enter'&&s.phase==='score')){leaveYacht(s.phase==='score');return;}
 if(key==='w'&&s.phase==='cruise'){
 if(!hasSwimPower()){$('#yachtHint').textContent='Waterslides need energy. Return to the dock and solve a discovery to recharge.';return;}
@@ -56,11 +64,17 @@ if(!yachtSession||document.querySelector('dialog[open]')||e.target?.isContentEdi
 const k=e.key.toLowerCase();
 if(e.target?.tagName==='BUTTON'&&k==='enter')return false;
 e.preventDefault();if(yachtSession.phase==='slide'&&['arrowleft','arrowright','a','d'].includes(k))keys.add(k);
+if(yachtSession.phase==='slingshot'&&YACHT_TRICKS[k])keys.add(k);
 if(!e.repeat)yachtAction(k);return true;
 }
 function advanceYacht(dt){
 const s=yachtSession;
-if(s.phase==='score')return;
+// Let the last feathers settle even when the scorecard freezes the flock.
+if(s.sling?.featherBursts.length){
+for(const burst of s.sling.featherBursts)burst.age+=dt;
+s.sling.featherBursts=s.sling.featherBursts.filter(b=>b.age<FEATHER_DURATION);
+}
+if(s.phase==='score'||s.phase==='slingScore')return;
 s.clock+=dt;
 if(s.phase==='air'){
 // Keep the whole combo visible, including a trick entered just before landing.
@@ -69,6 +83,7 @@ const playback=Math.max(remaining,(s.rotations.at(-1)?.end||0)-s.airClock);
 s.elapsed+=dt*remaining/playback;s.airClock+=dt;
 }else s.elapsed+=dt;
 const pose=yachtPose(s.clock);player.x=pose.x;player.y=pose.y;
+if(s.sling){advanceSlingshot(s,dt);return;}
 if(s.phase==='slide'){
 const steer=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
 s.lane+=(steer*.80-s.lane)*(1-Math.exp(-dt/225));
@@ -92,15 +107,26 @@ function showYachtControls(){
 const s=yachtSession,cruise=s.phase==='cruise',score=s.phase==='score',air=s.phase==='air';
 $('#yachtControls').hidden=s.phase==='splash';if(s.phase==='splash')return;
 $('#yachtControls').setAttribute('data-phase',s.phase);
-$('#yachtKicker').textContent=cruise?'CARNIVAL YACHT  /  LIDO DECK':score?'WATERSLIDES  /  JUDGES’ SCORE':'CARNIVAL YACHT  /  WATERSLIDES';
-$('#yachtTitle').textContent=cruise?'South Shore Cruise':score?s.score+' / 10   ·   +'+s.reward+' crystals':air?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Over the lip!':'Missed the jump!')):s.jumped?'Clean takeoff!':s.jumpAttempted?'Too early!':s.lip?'Jump now!':s.approach?'Ramp ahead · get ready':'Down the flume';
-$('#yachtHint').textContent=cruise?'The captain has the helm. Pick a deck activity.':score?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Splash landing':'Bellyflop')):air?(s.jumped?'Chain up to three arrows before splashdown.':'Arms out! Brace for a bellyflop.'):'Hold ← or → to bank high outside each turn. Tap Space at “Jump now!”';
+$('#yachtSling').hidden=!cruise&&s.phase!=='slingScore';
+$('#yachtSling').textContent=cruise?'G · Seagull Slingshot':'Play again · Enter';
 $('#yachtStart').hidden=!cruise;$('#yachtJump').hidden=s.phase!=='slide'||s.jumpAttempted;
 document.querySelectorAll('[data-yacht-arrow]').forEach(b=>b.hidden=!air||!s.jumped);
 document.querySelectorAll('[data-yacht-steer]').forEach(b=>b.hidden=s.phase!=='slide');
-$('#yachtExit').hidden=false;$('#yachtExit').textContent=score?'Swim ashore · X':'Return to dock · X';
+$('#yachtExit').textContent=s.sling?'Back to yacht · X':score?'Swim ashore · X':'Return to dock · X';
+if(s.sling){
+const {left,hits}=s.sling,done=s.phase==='slingScore';
+$('#yachtKicker').textContent='SEAGULL SLINGSHOT';
+$('#yachtTitle').textContent=done?hits+' / '+SLING_SHOTS+' hits  ·  +'+hits*GULL_REWARD+' crystals':left+' left  ·  '+hits+(hits===1?' hit':' hits');
+$('#yachtHint').textContent=done?'All out of water balloons!':'Drag down and release · Or use arrows + Space';
+return;
+}
+$('#yachtKicker').textContent=cruise?'CARNIVAL YACHT  /  LIDO DECK':score?'WATERSLIDES  /  JUDGES’ SCORE':'CARNIVAL YACHT  /  WATERSLIDES';
+$('#yachtTitle').textContent=cruise?'South Shore Cruise':score?s.score+' / 10   ·   +'+s.reward+' crystals':air?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Over the lip!':'Missed the jump!')):s.jumped?'Clean takeoff!':s.jumpAttempted?'Too early!':s.lip?'Jump now!':s.approach?'Ramp ahead · get ready':'Down the flume';
+$('#yachtHint').textContent=cruise?'The captain has the helm. Pick a deck activity.':score?(s.tricks.map(k=>YACHT_TRICKS[k]).join(' + ')||(s.jumped?'Splash landing':'Bellyflop')):air?(s.jumped?'Chain up to three arrows before splashdown.':'Arms out! Brace for a bellyflop.'):'Hold ← or → to bank high outside each turn. Tap Space at “Jump now!”';
 }
 function initYacht(){
+initSlingshotInput();
+$('#yachtSling').onclick=()=>yachtAction(yachtSession?.phase==='cruise'?'g':'enter');
 document.querySelectorAll('[data-yacht-steer]').forEach(b=>{
 const key=b.dataset.yachtSteer;
 b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);};
@@ -491,5 +517,438 @@ ctx.save();slideLandscape(w,h,h*(slide?.34:.32+.09*4*u*(1-u)),s.clock,slide?Math
 if(slide){const view=slideView(w,h,s.progress,s.lane);drawFlume(view,s);}
 if(air)drawYachtTrickRider(w,h,s,u);
 if(s.phase==='splash'||s.phase==='score')drawYachtLanding(w,h,s);
+ctx.restore();
+}
+
+// Seagull Slingshot uses viewport fractions so a resize preserves aim and flight.
+const SLING_SHOTS=10,GULL_REWARD=2,BALLOON_FLIGHT=320;
+const FEATHER_DURATION=1750;
+const SLING_DRAW=180,SLING_REACH=65,SLING_SNAP=75,BALLOON_GRAVITY=.00032,BALLOON_WATER=416,SPLASH_DURATION=480;
+function startSlingshot(s){
+keys.clear();s.phase='slingshot';s.elapsed=0;
+s.sling={left:SLING_SHOTS,hits:0,aim:{x:.5,y:.4},drag:null,shot:null,misses:[],featherBursts:[],
+gulls:[.2,.68,.87,.4].map((x,i)=>({x,lane:.28+i*.081,speed:[.105,-.13,.15,-.101][i],size:[.83,1,.91,1.12][i],phase:Math.random()*6,escape:0}))};
+showYachtControls();canvas.focus();
+}
+function slingAim(x,y){
+return {x:Math.max(.02,Math.min(.98,x)),y:Math.max(.17,Math.min(.63,y))};
+}
+function launchBalloon(game,pulled=false){
+if(game.drag||game.shot||!game.left)return;
+game.left--;
+// A pointer has already pulled the pouch. Space plays the same draw before release.
+game.shot={...game.aim,age:pulled?0:-SLING_DRAW,hit:false};
+showYachtControls();
+}
+function initSlingshotInput(){
+function ready(){
+if(yachtSession?.phase==='slingshot'&&!document.querySelector('dialog[open]'))return yachtSession.sling;
+}
+function pull(e){
+const game=ready(),drag=game?.drag;
+if(!drag||drag.id!==e.pointerId)return;
+const dx=(drag.x-e.clientX)/drag.width,dy=(e.clientY-drag.y)/drag.height;
+drag.pulled=dy>.015;
+game.aim=slingAim(.5+dx*2.5,.65-dy*2.6);
+return game;
+}
+canvas.addEventListener('pointerdown',e=>{
+const game=ready();
+if(!game||game.shot||game.drag||!game.left||e.button!==0)return;
+e.preventDefault();canvas.focus();canvas.setPointerCapture(e.pointerId);
+const {width,height}=canvas.getBoundingClientRect();
+game.drag={id:e.pointerId,x:e.clientX,y:e.clientY,width,height};
+pull(e);
+});
+canvas.addEventListener('pointermove',pull);
+canvas.addEventListener('pointerup',e=>{
+const game=pull(e);if(!game)return;
+const fire=game.drag.pulled;game.drag=null;
+if(fire)launchBalloon(game,true);
+});
+function cancel(e){
+const game=yachtSession?.sling;
+if(game?.drag&&(e.type==='blur'||game.drag.id===e.pointerId))game.drag=null;
+}
+for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,cancel);
+window.addEventListener('blur',cancel);
+}
+function gullHeight(gull,t){
+return gull.lane+.031*Math.sin(t*.002+gull.phase)+.006*Math.sin(t*.008+gull.phase)-gull.escape*.00072;
+}
+function gullScale(gull,w){
+return gull.size*Math.min(1.15,w/460);
+}
+function moveSlingGulls(gulls,dt){
+for(const gull of gulls){
+gull.x+=gull.speed*dt/1000*(gull.escape?2:1);
+if(gull.escape)gull.escape+=dt;
+if(gull.x>1.15||gull.x<-.15||gull.escape>950){
+gull.x=gull.speed>0?-.14:1.14;gull.escape=0;gull.phase=Math.random()*6;
+}
+}
+}
+// The balloon is still rising at the flock. Continue until the waterline,
+// with the apex 100 ms past the reticle. Coordinates use a 600-unit viewport.
+function balloonWaterTime(y){
+return 100+Math.sqrt(10000+(BALLOON_WATER-y*600)/BALLOON_GRAVITY);
+}
+function balloonPosition(aim,w,age){
+const tx=aim.x*w,ty=aim.y*600,t=age-BALLOON_FLIGHT;
+const drift=(aim.x-.5)*Math.min(.08,Math.min(aim.x,1-aim.x)*1.6)*w;
+if(t>=0){
+const u=Math.min(1,t/balloonWaterTime(aim.y));
+return {x:tx+drift*u*(2-u),y:Math.min(BALLOON_WATER,ty+BALLOON_GRAVITY*t*(t-200)),r:8-3*u};
+}
+// Match both components of velocity through the reticle.
+const duration=BALLOON_FLIGHT-SLING_SNAP,v=-t/duration;
+const dx=drift*2*duration/balloonWaterTime(aim.y),dy=BALLOON_GRAVITY*200*duration;
+const start=slingForkPose(aim,w,SLING_SNAP);
+return {x:tx+(start.x-tx+dx)*v*v-dx*v,y:ty+(start.y+5*start.scale-ty-dy)*v*v+dy*v,r:8+(20*start.scale-8)*v};
+}
+function advanceSlingshot(s,dt){
+const game=s.sling,shot=game.shot;
+if(!game.drag){
+const dx=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
+const dy=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));
+game.aim=slingAim(game.aim.x+dx*dt*.00052,game.aim.y+dy*dt*.00042);
+}
+// Misses keep falling independently while the next balloon loads.
+for(const miss of game.misses)miss.age+=dt;
+// Resolve at the instant the balloon reaches the flock, even across a long frame.
+if(shot&&shot.age<BALLOON_FLIGHT&&shot.age+dt>=BALLOON_FLIGHT){
+const until=BALLOON_FLIGHT-shot.age,w=WORLD.viewWidth/WORLD.viewHeight*600;
+moveSlingGulls(game.gulls,until);
+for(const gull of game.gulls){
+if(gull.escape)continue;
+const dx=(gull.x-shot.x)*w;
+const y=gullHeight(gull,s.elapsed-dt+until),dy=(y-shot.y)*600;
+const scale=gullScale(gull,w);
+if((dx/(36*scale+8))**2+(dy/(22*scale+8))**2>1)continue;
+game.featherBursts.push({x:gull.x,y,age:dt-until,direction:Math.sign(gull.speed),phase:gull.phase});
+gull.escape=1;shot.hit=true;game.hits++;
+state.crystals+=GULL_REWARD;state.earnedCrystals+=GULL_REWARD;update();showYachtControls();break;
+}
+moveSlingGulls(game.gulls,dt-until);
+if(!shot.hit)game.misses.push({x:shot.x,y:shot.y,age:dt-until,waterTime:balloonWaterTime(shot.y)});
+}else moveSlingGulls(game.gulls,dt);
+if(game.misses.length)game.misses=game.misses.filter(m=>m.age<m.waterTime+SPLASH_DURATION);
+if(shot){
+shot.age+=dt;
+if(shot.age>=BALLOON_FLIGHT+(game.left?280:750))game.shot=null;
+}
+if(!game.left&&!game.shot&&!game.misses.length){s.phase='slingScore';keys.clear();showYachtControls();}
+}
+
+function drawSlingCoast(w,time){
+const pan=Math.sin(time*.00018)*w*.04,horizon=383+3*Math.sin(time*.0018);
+slideLandscape(w,600,horizon,time,pan);
+ctx.save();
+for(let i=0;i<6;i++){
+const x=((time*.006+i*347)%(w+260))-130,y=80+(i*119)%225;
+ctx.globalAlpha=.32;ctx.fillStyle='#fff9ea';ctx.beginPath();
+for(const [dx,dy,r] of [[-42,0,24],[-9,-6,30],[24,0,19],[53,5,12]]){
+ctx.moveTo(x+dx+r*1.55,y+dy);ctx.ellipse(x+dx,y+dy,r*1.55,r*.56,0,0,Math.PI*2);
+}
+ctx.fill();
+}
+ctx.globalAlpha=1;
+ctx.translate(w*.13+pan,horizon+9);
+ellipse(0,2,94,5,'#cbf4dd');ellipse(0,0,89,5,'#f6d897');
+for(const side of [-1,1]){
+drawPalmSprite(side*41,-20);drawPalmSprite(side*59,-16);
+ellipse(34*side,-4,24,6,'#4b8861');
+}
+polygon([[-12,-3],[-7,-46],[7,-46],[12,-3]],'#fff6df');
+for(const y of [-18,-36])polygon([[-10,y],[10,y],[9,y-8],[-9,y-8]],'#da5844');
+polygon([[1,-4],[2,-46],[7,-46],[12,-4]],'#384f673b');
+rect(-8,-56,16,11,'#345865');rect(-5,-54,8,7,'#ffde7d');rect(-11,-46,22,3,'#294558');
+polygon([[-12,-56],[0,-65],[12,-56]],'#c74e36');
+ctx.restore();
+ctx.save();ctx.translate(w*.84+pan,horizon+22);
+polygon([[-23,-5],[22,-5],[14,2],[-16,2]],'#365267');
+rect(-2,-44,2,39,'#537780');
+polygon([[-4,-40],[-4,-8],[-21,-8]],'#fff9e6');
+polygon([[1,-50],[1,-8],[21,-8]],'#fc865a');
+ellipse(-2,3,26,1,'#e7f8de');ctx.restore();
+}
+
+function drawSlingBow(w){
+// Keep the water impact and expanding ring visible above the near rail.
+ctx.save();ctx.translate(w/2,90);ctx.scale(w/960,.85);
+const rim=[[-540,618],[-310,525],[-137,471],[-43,451],[43,451],[137,471],[310,525],[540,618]];
+ctx.lineJoin='round';
+polygon(rim,yachtGradient(451,600,[[0,'#f2cb8a'],[1,'#ae663d']]));
+ctx.save();ctx.clip();
+for(let i=-17;i<=17;i++){
+yachtLine([[i*4,439],[i*34,604]],'#87482780',1.6);
+yachtLine([[i*4+1,439],[i*34+2,604]],'#ffdf9b77',1.2);
+}
+for(const y of [467,506,572])yachtLine([[-500,y],[500,y]],'#87482780',1);
+ctx.restore();
+yachtLine(rim,'#805640',27);yachtLine(rim,'#cbdbd8',23);yachtLine(rim,'#fff9e9',17);
+for(const [x,y] of rim){
+const top=y-49-Math.abs(x)*.085;
+ellipse(x,y,10,3,'#4a6372');
+yachtLine([[x,y],[x,top]],'#486376',6);yachtLine([[x-1,y],[x-1,top]],'#edf5eb',3);
+}
+for(const level of [.5,1]){
+const rail=rim.map(([x,y])=>[x,y-level*(49+Math.abs(x)*.085)]);
+yachtLine(rail,'#385761',level*7+1);yachtLine(rail.map(([x,y])=>[x,y-1]),'#fffef2',level*4);
+}
+ctx.restore();
+}
+
+function drawSlingGull(gull,t,w){
+ctx.save();ctx.translate(gull.x*w,gullHeight(gull,t)*600);
+const scale=gullScale(gull,w);
+ctx.scale(Math.sign(gull.speed)*scale,scale);ctx.rotate(gull.escape?-.68:.06*Math.cos(t*.003+gull.phase));
+const beat=Math.sin(t*(gull.escape?.023:.011)+gull.phase);
+function wing(near){
+const lift=beat*(near?1:.76),tip=lift*29-6,elbow=lift*13-7;
+ctx.save();if(!near){ctx.translate(3,-3);ctx.scale(-.68,.94);}
+polygon([[-9,1],[-26,elbow+6],[-44,tip+3],[-27,elbow-5],[5,-5]],near?'#516c83':'#627c92');
+polygon([[-9,0],[-26,elbow+4],[-36,tip+3],[-26,elbow-4],[4,-5]],near?'#e8f3fb':'#a2bacc');
+polygon([[-9,0],[-26,elbow+4],[-36,tip+3],[-26,elbow],[4,-5]],near?'#aec5d7':'#90acbc');
+polygon([[-32,elbow+1],[-45,tip+4],[-38,tip+4],[-41,tip+7],[-29,elbow+4]],'#29445a');
+ctx.restore();
+}
+wing(false);
+polygon([[-9,2],[-32,-4],[-28,5],[-13,7]],'#f0f6f6');
+ellipse(0,1,20,10,'#6688a0');ellipse(0,0,20,9,'#c7dce7');ellipse(3,-2,18,7,'#fffdf2');
+ellipse(16,-6,10,10,'#fffdf2');
+polygon([[23,-7],[33,-4],[34,0],[23,-1]],'#e58429');polygon([[23,-7],[33,-4],[23,-3]],'#ffcd48');
+ellipse(19,-8,2.8,3,'#162e42');ellipse(20,-9,.9,1,'white');
+wing(true);
+ctx.restore();
+}
+
+function drawGullFeathers(burst,w){
+const t=burst.age/1000,spread=1-Math.exp(-t*6),scale=Math.min(1,w/390);
+for(let i=0;i<6;i++){
+const phase=burst.phase+i*2.4,sway=phase+t*(5+i*.45);
+// Carry some of the gull's motion, then flutter sideways as the initial lift fades.
+const x=burst.x*w+scale*spread*((i-2.5)*23+burst.direction*15+14*Math.sin(sway));
+const y=burst.y*600+(85+12*(i%4))*t-spread*(12+17*(i%3)+8*Math.cos(sway));
+if(y>=BALLOON_WATER)continue;
+ctx.save();ctx.translate(x,y);
+ctx.globalAlpha=Math.min(1,(FEATHER_DURATION-burst.age)/400,(BALLOON_WATER-y)/18);
+ctx.rotate(Math.sin(sway)*1.15+Math.cos(phase)*.6);
+const size=scale*(.8+.12*(i%3));
+ctx.scale(size*(.78+.22*Math.cos(2*sway)),size);
+ctx.beginPath();ctx.moveTo(0,7);
+ctx.quadraticCurveTo(-8,2,-3,-6);ctx.quadraticCurveTo(0,-10,6,-11);
+ctx.quadraticCurveTo(7,-6,5,-2);ctx.lineTo(2,0);ctx.lineTo(5,-1);
+ctx.quadraticCurveTo(5,5,0,7);
+ctx.fillStyle=i%3?'#fffef4':'#d4e5f2';ctx.fill();
+ctx.strokeStyle='#526f87';ctx.lineWidth=1;ctx.stroke();
+ctx.beginPath();ctx.moveTo(-2,11);ctx.quadraticCurveTo(0,2,3,-6);ctx.stroke();
+ctx.restore();
+}
+}
+
+function drawWaterBalloon(x,y,r){
+ctx.save();ctx.translate(x,y);ctx.scale(r/20,r/20);
+polygon([[-3,16],[3,16],[6,24],[-5,24]],'#077cba');
+const gloss=ctx.createRadialGradient(-8,-11,1,0,0,22);
+gloss.addColorStop(0,'#d9fffd');gloss.addColorStop(.32,'#46eeff');gloss.addColorStop(.8,'#089fe6');gloss.addColorStop(1,'#155398');
+ellipse(0,0,20,21,gloss);ellipse(-7,-10,5,3,'#ffffffcb');ctx.restore();
+}
+
+function slingForkPose(aim,w,age){
+const recoil=age>0?Math.sin(Math.min(1,age/180)*Math.PI):0;
+return {x:w*.5+(aim.x-.5)*w*.14,y:449+(aim.y-.4)*32-9*recoil,scale:Math.min(1,w/390)};
+}
+
+function drawSlingPouch(x,y,tension){
+ctx.save();ctx.translate(x,y);ctx.scale(1+tension*.18,1+tension*.18);
+ctx.lineJoin='round';ctx.lineCap='round';
+// Curved leather cup, stitched edge, and the pull tab facing the player.
+const edge=[[-23,0],[-14,4],[0,6],[14,4],[23,0]];
+yachtLine(edge,'#4c2822',18);yachtLine(edge,'#975032',14);
+yachtLine(edge.map(([x,y])=>[x,y-6]),'#dc9355',2);
+for(const side of [-1,1]){
+ellipse(side*22,0,3.3,3.3,'#55281e');ellipse(side*22,0,2,2,'#ffce75');
+for(let i=0;i<3;i++)yachtLine([[side*(6+i*4),11-i],[side*(8+i*4),10-i]],'#ffd994',1.2);
+}
+yachtLine([[0,6],[5,19]],'#572b21',13);yachtLine([[0,5],[5,18]],'#b9673c',9);
+ctx.restore();
+}
+
+// The index finger passes behind the tab. The thumb closes over it from
+// the near side, then peels away as the wrist withdraws.
+function drawSlingHand(x,y,age,pouchX,pouchY,tension){
+// Ease into the pinch during the keyboard draw and out after release.
+const approach=Math.max(0,1-(age+SLING_DRAW)/SLING_REACH);
+const travel=approach+Math.max(0,age/300);
+const open=Math.sin(Math.min(1,travel*3)*Math.PI/2);
+const lift=open*15,reach=open*12;
+function wrist(){
+ctx.save();
+ctx.translate(x+5+travel*54+travel*travel*80,y+19+travel*travel*174);
+ctx.rotate(-.18+.24*travel);ctx.scale(.91,.91);
+ctx.lineCap='round';ctx.lineJoin='round';
+ctx.strokeStyle='#ac603d';ctx.lineWidth=1.7;
+}
+wrist();
+// A continuous contour from the forearm through the knuckles to the fingertip.
+ctx.beginPath();
+ctx.moveTo(51,96);
+ctx.bezierCurveTo(39,76,14,63,7,37);
+ctx.bezierCurveTo(5,26,12,18,16,11);
+ctx.quadraticCurveTo(23,0,15,-4-lift*.38);
+ctx.quadraticCurveTo(10,-6-lift*.59,5-reach,2-lift);
+ctx.bezierCurveTo(-2-reach,10-lift,-12-reach,2-lift,-6-reach,-7-lift);
+ctx.bezierCurveTo(1-reach,-17-lift,11,-24-lift*.6,21,-20-lift*.44);
+ctx.quadraticCurveTo(29,-17-lift*.32,34,-12-lift*.23);
+ctx.quadraticCurveTo(44,-13-lift*.2,49,-3);
+ctx.quadraticCurveTo(59,-2,62,9);
+ctx.bezierCurveTo(72,13,68,22,70,32);
+ctx.quadraticCurveTo(71,43,94,61);
+ctx.closePath();
+ctx.fillStyle='#f4c28b';ctx.fill();ctx.stroke();
+ctx.save();ctx.clip();
+ctx.beginPath();ctx.moveTo(-20,0);
+ctx.quadraticCurveTo(12,-22-lift*.7,30,-5-lift*.35);
+ctx.bezierCurveTo(43,9,26,30,55,54);
+ctx.lineTo(32,90);ctx.lineTo(-20,42);ctx.closePath();
+ctx.fillStyle='#dc8b55';ctx.fill();
+ctx.beginPath();ctx.moveTo(4,20);
+ctx.bezierCurveTo(24,15,35,38,49,47);
+ctx.quadraticCurveTo(59,53,84,55);ctx.lineTo(31,97);ctx.closePath();
+ctx.fillStyle='#edaa71';ctx.fill();
+ctx.restore();
+// Foreshortened middle, ring and little fingers overlap across the back.
+ctx.beginPath();
+ctx.moveTo(34,-12-lift*.23);ctx.quadraticCurveTo(39,-7-lift*.2,39,3);
+ctx.moveTo(49,-3);ctx.quadraticCurveTo(53,1,52,11);
+ctx.moveTo(62,9);ctx.quadraticCurveTo(64,14,63,20);
+ctx.strokeStyle='#c4784b';ctx.lineWidth=1.5;ctx.stroke();
+ctx.beginPath();ctx.moveTo(0,-9-lift);
+ctx.quadraticCurveTo(12,-23-lift*.49,23,-16-lift*.4);
+ctx.moveTo(35,-8-lift*.2);ctx.quadraticCurveTo(40,-10-lift*.2,44,-5);
+ctx.moveTo(52,1);ctx.quadraticCurveTo(56,2,58,6);
+ctx.strokeStyle='#ffdb9e';ctx.lineWidth=3;ctx.stroke();
+polygon([[39,91],[86,50],[255,250],[170,308]],'#147781');
+yachtLine([[39,91],[86,50]],'#ffe990',9);
+ctx.restore();
+drawSlingPouch(pouchX,pouchY,tension);
+wrist();
+// Rotate around the thumb joint, keeping the pad on the tab until release.
+ctx.translate(23,34);ctx.rotate(-open*.42);ctx.translate(-23,-34);
+ctx.beginPath();ctx.moveTo(13,48);
+ctx.bezierCurveTo(6,42,3,31,1,22);
+ctx.bezierCurveTo(0,16,-6,10,-7,5);
+ctx.bezierCurveTo(-10,-6,-1,-10,7,-4);
+ctx.quadraticCurveTo(15,1,19,12);
+ctx.bezierCurveTo(23,20,31,21,33,34);
+ctx.stroke();
+ctx.quadraticCurveTo(36,56,48,62);ctx.quadraticCurveTo(25,63,13,48);
+ctx.fillStyle=yachtGradient(9,52,[[0,'#ffcf96'],[1,'#edaa71']]);ctx.fill();
+ctx.beginPath();ctx.moveTo(-5,3);
+ctx.quadraticCurveTo(-5,-4,2,-3);ctx.quadraticCurveTo(8,-2,9,6);
+ctx.quadraticCurveTo(7,11,1,11);ctx.quadraticCurveTo(-3,9,-5,3);
+ctx.fillStyle='#ffe6bb';ctx.fill();
+ctx.beginPath();ctx.moveTo(8,18);ctx.quadraticCurveTo(12,18,14,15);
+ctx.lineWidth=1.2;ctx.strokeStyle='#db945e';ctx.stroke();
+ctx.restore();
+}
+
+function drawSlingFork(game,w){
+const {shot,drag}=game,age=shot?.age;
+const aim=shot&&age<300?shot:game.aim;
+const {x,y,scale}=slingForkPose(aim,w,age);
+const drawProgress=Math.max(-1,Math.min(0,(age??0)/(SLING_DRAW-SLING_REACH)));
+const pull=shot ? .5+.5*Math.cos(Math.PI*drawProgress) : Number(!!drag?.pulled);
+const tension=pull*(age>0?Math.max(0,1-(age/SLING_SNAP)**2):1);
+const offsetX=(.5-aim.x)*85,offsetY=9+(.65-aim.y)*100;
+const bounce=age>SLING_SNAP?Math.sin((age-SLING_SNAP)*.042)*Math.exp(-(age-SLING_SNAP)/70)*12:0;
+const pouchX=tension*offsetX,pouchY=5+tension*offsetY-bounce;
+ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+ctx.lineCap='round';ctx.lineJoin='round';
+for(const side of [-1,1]){
+const fork=[[0,127],[0,71],[side*36,39],[side*46,0]];
+yachtLine(fork,'#643b2b',23);yachtLine(fork,'#b56a35',18);
+yachtLine(fork.map(([x,y])=>[x-3,y]),'#efac5d',7);
+for(let i=0;i<4;i++)yachtLine([[side*46-11,i*4],[side*46+11,i*4]],i%2?'#b33233':'#fc6e4b',5);
+const end=pouchX+side*22*(1+tension*.18);
+yachtLine([[side*46,6],[end,pouchY+2]],'#513639',8);
+yachtLine([[side*46,4],[end,pouchY]],'#ffc253',4);
+}
+// Explorer's grip, cuff and sleeve.
+yachtLine([[-121,211],[-25,125]],'#ae6342',50);
+yachtLine([[-121,207],[-25,121]],'#f2c992',44);
+yachtLine([[-121,209],[-74,164]],'#157881',57);
+yachtLine([[-85,139],[-50,176]],'#ffe990',9);
+ellipse(-18,111,24,30,'#de935e');
+for(let i=0;i<4;i++){
+const y=91+i*12;
+yachtLine([[-4,y],[14-i*2,y+1]],'#a35739',15);yachtLine([[-4,y-1],[14-i*2,y]],'#f7c18d',12);
+}
+yachtLine([[-31,108],[-24,89],[-9,85]],'#bb7045',20);
+yachtLine([[-31,106],[-24,87],[-9,83]],'#ffcf97',16);
+if((!shot&&game.left)||(shot&&age<SLING_SNAP))drawWaterBalloon(pouchX,pouchY,20+4*tension);
+if(shot&&age>=SLING_SNAP&&age<BALLOON_FLIGHT){
+const ball=balloonPosition(shot,w,age);
+drawWaterBalloon((ball.x-x)/scale,(ball.y-y)/scale,ball.r/scale);
+}
+if(drag||(shot&&age<300))drawSlingHand(pull*offsetX,5+pull*offsetY,age??0,pouchX,pouchY,tension);
+else drawSlingPouch(pouchX,pouchY,tension);
+ctx.restore();
+}
+
+function drawBalloonMiss(miss,w){
+const ball=balloonPosition(miss,w,BALLOON_FLIGHT+miss.age);
+if(miss.age<miss.waterTime){drawWaterBalloon(ball.x,ball.y,ball.r);return;}
+const u=(miss.age-miss.waterTime)/SPLASH_DURATION;
+ctx.save();ctx.translate(ball.x,BALLOON_WATER);
+ctx.globalAlpha=1-u*u;ctx.strokeStyle='#ecfff6';ctx.lineWidth=2;
+ctx.beginPath();ctx.ellipse(0,0,5+u*28,1+u*5,0,0,2*Math.PI);ctx.stroke();
+ellipse(0,0,12*(1-u),3*(1-u),'#c5ffff');
+for(let i=0;i<13;i++){
+const t=u*(1.2+i%4*.18);
+if(t>=1)continue;
+const x=(i-6)*(1+t*3),y=-4*t*(1-t)*(10+(i*7)%15);
+ellipse(x,y,1.7,3-t,i%2?'#86edff':'#fffdf3');
+}
+ctx.restore();
+}
+
+function drawSlingshot(s){
+const game=s.sling,{aim,shot,drag}=game,h=WORLD.viewHeight,w=WORLD.viewWidth/h*600;
+ctx.save();ctx.scale(h/600,h/600);
+drawSlingCoast(w,s.clock);
+for(const burst of game.featherBursts)drawGullFeathers(burst,w);
+for(const gull of game.gulls)drawSlingGull(gull,s.elapsed,w);
+for(const miss of game.misses)drawBalloonMiss(miss,w);
+drawSlingBow(w);
+drawSlingFork(game,w);
+if(!shot&&game.left){
+const tx=aim.x*w,ty=aim.y*600;
+if(drag?.pulled){
+for(let i=1;i<12;i++){
+const ball=balloonPosition(aim,w,SLING_SNAP+(BALLOON_FLIGHT-SLING_SNAP)*i/12);
+ellipse(ball.x,ball.y,2,2,'#fffce4');
+}
+}
+for(const [color,width] of [['#183d56',4],['#fffce8',2]]){
+ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.arc(tx,ty,15,0,Math.PI*2);ctx.stroke();
+for(const side of [-1,1]){
+yachtLine([[tx+side*10,ty],[tx+side*20,ty]],color,width);
+yachtLine([[tx,ty+side*10],[tx,ty+side*20]],color,width);
+}
+}
+ellipse(tx,ty,2,2,'#f85233');
+}
+if(shot?.hit){
+const tx=shot.x*w,ty=shot.y*600,age=shot.age-BALLOON_FLIGHT;
+ctx.globalAlpha=Math.max(0,1-age/550);
+for(let i=0;i<20;i++){
+const a=i*2.4,r=(.4+(i%5)/7)*(16+age*.22);
+ellipse(tx+Math.cos(a)*r,ty+Math.sin(a)*r+age*age*.00042,3,5,i%2?'#fff':'#1dcffa');
+}
+ctx.textAlign='center';ctx.font='bold 23px sans-serif';ctx.strokeStyle='#174365';ctx.lineWidth=4;
+ctx.strokeText('+'+GULL_REWARD,tx,ty-age*.09);ctx.fillStyle='#ffed8c';ctx.fillText('+'+GULL_REWARD,tx,ty-age*.09);
+}
 ctx.restore();
 }

@@ -19,8 +19,8 @@ origin retains access to saves; a different origin has separate storage. Failed 
 | Legacy explorer age saves | `skyseed-v1` for 11–12; `skyseed-v1-${age}` for other ages |
 | Other explorer age saves | `skyseed-profile-${id}-${age}` |
 | Legacy age preference | `skyseed-age`; selected age is also kept in each profile |
-| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, permanent rocket ticket and earned launch fuel |
-| Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, island visits, space museum exhibit cursor, and saved travel state |
+| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, floatplane gas, permanent rocket ticket and earned launch fuel |
+| Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, island visits, Flight School lesson, parked floatplane and boarding point, space museum exhibit cursor, and saved travel state |
 | Session only | Active mini-game simulation, creature rides, effects, admin mode with unlimited energy and boat gas |
 
 Some profile-wide values are mirrored into `state` for runtime use. Field location alone does
@@ -76,6 +76,13 @@ home dock, so `save()` records safe dock recovery rather than a wreck or mid-bui
 Remaining ferry time and tickets, fuel/reserve, ownership, and unlocks retain their usual ownership
 and countdown rules. Reload restores one docked boat; `resetPetDragon()` clears crews on profile,
 age, and adventure/full-profile resets. See [boats and fishing](boats-and-fishing.md).
+
+The [floatplane](activities.md#driftwood-flight-school) starts with an empty `planeFuel`
+tank on each new or fully reset profile. Admin mode allows unlimited flight without
+changing earned gas. `flightIndex` and `parkedPlane` are adventure fields. Reloading
+during taxi, flight or rescue returns the player and plane to Driftwood. Reloading
+after stepping ashore preserves the aircraft and boarding spot. The active simulation
+and repair timer clear on reload, age or profile changes and resets.
 
 ## Admin override
 

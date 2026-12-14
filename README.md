@@ -33,7 +33,7 @@ Read the page relevant to the change, then follow its code references.
 | Curriculum, discoveries, crystals, collections, trading | [Learning and rewards](docs/learning-and-rewards.md) |
 | Map, island access, swimming, energy, mounts | [World and travel](docs/world-and-travel.md) |
 | Boats, ferry, anchoring, fuel, fishing | [Boats and fishing](docs/boats-and-fishing.md) |
-| Activity integration, watersports, beach games, rocket, yacht, racing | [Activities](docs/activities.md#activity-index) |
+| Activity integration, watersports, beach games, floatplane, rocket, yacht, racing | [Activities](docs/activities.md#activity-index) |
 | Sailing dock, windsurfing controls, jumps, rider and sail | [Sailing](docs/sailing.md) |
 | Surf rental, controls, physics, wave artwork | [Surfing](docs/surfing.md) |
 | Canvas layering, dragon fire, environmental reactions | [Rendering and effects](docs/rendering-and-effects.md#rendering-index) |

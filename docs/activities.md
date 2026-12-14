@@ -12,8 +12,9 @@ the row names another script under `dist/`. Search the last column in `tests/gam
 | Surfing | [Surfing](surfing.md) | `surfing.js`: `startSurfing()`, `advanceSurfing()` | `surf`, `barrel` |
 | Volleyball | [Beach volleyball](#beach-volleyball) | `startVolleyball()`, `hitVolleyball()`, `advanceVolleyball()`, `leaveVolleyball()` | `volleyball` |
 | Frisbee | [Frisbee](#frisbee) | `startFrisbee()`, `frisbeeAction()`, `advanceFrisbee()`, `leaveFrisbee()` | `frisbee` |
+| Floatplane | [Driftwood Flight School](#driftwood-flight-school) | `flight.js` with `useFlightSite()`, `advanceFlight()`, `drawFlightView()` | `floatplane`, `Flight School` |
 | Rocket | [Moonstone Spaceport](#moonstone-spaceport) | `rocket.js`: `advanceRocket()`, `updateRocketControls()`, `drawRocketGame()` | `rocket`, `space museum` |
-| Yacht | [Carnival Yacht and waterslides](#carnival-yacht-and-waterslides) | `yacht.js`: `boardYacht()`, `advanceYacht()`, `leaveYacht()` | `yacht`, `waterslide` |
+| Yacht | [Carnival Yacht and waterslides](#carnival-yacht-and-waterslides), [Seagull Slingshot](#seagull-slingshot) | `yacht.js`: `boardYacht()`, `advanceYacht()`, `leaveYacht()` | `yacht`, `waterslide`, `slingshot` |
 | Quad racing | [Baja Bonanza quad racing](#baja-bonanza-quad-racing) | `baja.js`: `startBajaRace()`, `advanceBaja()`, `leaveBaja()` | `baja`, `quad` |
 | Motocross | [Redline Ridge motocross](#redline-ridge-motocross) | `redline.js`: `startRedlineRace()`, `advanceRedline()`, `leaveRedlineRace()` | `redline` |
 
@@ -98,6 +99,40 @@ Mainland Beach walkers face their direction of travel and turn at either end of 
 WASD/arrows, press X to throw or catch a nearby disc, and Esc to leave. The compact top-center
 scoreboard shows the current catch streak and best streak, with play and leave actions below.
 
+## Driftwood Flight School
+
+On Driftwood Isle, walk east from the practice marker to Flight School. E or the nearby
+action starts a lesson. Each question covers aviation or weather at the selected age.
+Retry wrong answers freely. A correct answer earns 20% floatplane gas and 50 energy,
+both capped at 100. The lesson advances immediately in the save, so closing the dialog
+cannot repeat a reward. Lessons cycle independently of math discoveries and crystals.
+
+Walk south from the school door onto the labeled pier. E boards the plane for free
+with any gas and some energy. Admin mode bypasses both costs. In the overhead view,
+hold Up/W to accelerate, Down/S to brake or reverse, and Left/Right or A/D to steer.
+From rest, allow about seven seconds and 325 clear world pixels to reach 92.
+The initial eastbound heading has room. Slow bumps stop the plane. Above 30, a
+collision with land, timber or a boat triggers a crash.
+
+Liftoff opens the first-person cockpit. The arrows and WASD now climb, descend and bank.
+Q reduces throttle and E adds power. Touch uses the directional pad and throttle buttons.
+Release the direction controls to level off. Recover from a stall by adding power.
+The instrument panel shows airspeed, altitude above water, attitude, heading, energy,
+fuel, throttle and a north-up chart. `drawFlightView()` projects the world polygons
+and draws depth-sorted scenery. The chart edge turns the plane back into the map.
+
+To land, keep the default throttle, level the wings and hold Down/S over open sea.
+A stall, excessive bank, speed above 105 or descent faster than 16 at touchdown
+causes a crash. `planeTerrainHit()` also checks low passes against terrain, trees,
+buildings, boats and timber. `crashPlane()` reuses boat blast art, then rescues the
+explorer at the home dock for a free 12-second rebuild.
+
+After splashdown, slow below 25 near a pier or clear beach. X steps ashore and E boards
+again from the same spot. R returns to Driftwood from either view. Boarding at the
+home dock recalls a remotely parked plane. Gas or energy exhaustion returns the explorer
+safely. A full tank lasts five minutes airborne and taxiing uses gas according to speed.
+See [save ownership](saves-and-profiles.md) for parking and reloads.
+
 ## Moonstone Spaceport
 
 Moonstone Island has a Space Museum west of a rocket launchpad and boarding ladder. Sail to its
@@ -147,7 +182,7 @@ back ashore.
 Whispering Island’s south pier sells an explorer-wide Carnival Yacht pass for 500 crystals.
 Dragon fire closes the yacht for three minutes while a seven-person crew rebuilds it. Existing passes remain valid.
 Press E to buy it and board, or to reboard with an existing pass. The captain cruises a
-sheltered loop automatically. W selects Waterslides and X returns to the dock. The same
+sheltered loop automatically. W selects Waterslides, G starts Seagull Slingshot, and X returns to the dock. The same
 actions have onscreen buttons. Twin waterjets leave a turbulent trail that follows the turn. Cruising costs no energy.
 
 A raised chase camera follows just behind the seated explorer, keeping the rider and upcoming turns in view. The near flume wall hides any part of the rider it passes in front of. The rider sits feet-first with bent knees and leans from the hips as the flume banks. The flume takes 20 seconds at cruising speed. Hold the left or right arrow, A/D, or the onscreen arrows to steer. Release to drift back toward the middle. Banking high on the outside wall of a bend builds speed, widening the wake and throwing more spray off the rider’s feet and calves. A faster exit sends the rider higher, with extra height for a timed Space jump. At the lip the rider unfolds from the seated pose. Spins and flips tuck at the hips and knees. A missed jump pitches the rider chest-first with arms spread, and that pose continues into the splash. Each queued spin or flip completes before impact. The explorer plunges through a crown of spray and resurfaces inside expanding ripples before the scorecard appears. Press Space once during the final 360 milliseconds when “Jump now!” appears, then chain
@@ -157,6 +192,22 @@ and one per distinct trick, up to ten. Each point earns two crystals. X on the s
 starts an ordinary swim back to Whispering Island. Waterslides use watersports effort and
 exhaustion returns the rider to the pier. See `dist/yacht.js` for activity input, route,
 simulation, scoring and rendering.
+
+### Seagull Slingshot
+
+From the bow, drag down on the canvas to pull back a water balloon. Pull farther down to
+aim higher and sideways to aim in the opposite direction. Release to launch, or aim with
+the arrow keys and press Space. The right hand pulls the leather pouch back during a
+drag or a 180 ms keyboard draw. The balloon reaches the flock 320 ms after release.
+A splashed gull sheds a few fluttering feathers as it flies away. Each hit awards
+two crystals immediately. Misses arc into the
+ocean while the next balloon loads. The scorecard waits for the last splash.
+Each round has ten balloons.
+
+Enter replays from the results. X or Escape returns to the cruise at any time. Only
+active rounds use light effort. Exhaustion and reload return the explorer to the pier.
+`startSlingshot()`, `advanceSlingshot()`, and `drawSlingshot()` in `dist/yacht.js` keep
+the round within the temporary yacht session.
 
 ## Baja Bonanza quad racing
 

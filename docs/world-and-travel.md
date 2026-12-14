@@ -24,8 +24,10 @@ pier, with the ferry berthed in open water on its west side. Swim to Whispering 
 the woodland bridge connects Sunseed Island to Crystal Cavern; ferry tickets pay for rides and do
 not gate island access. Twelve outer islands have individual biomes, boat docks, and practice
 markers: Palm Cove, Coral Key, Turtle Lagoon, Sunset Atoll, Mango Isle, Starfish Bay, Moonstone
-Island, Bamboo Retreat, Ember Island, Aurora Cay, Pearl Haven, and Driftwood Isle. Swim toward any open stretch of Moonstone shoreline to climb ashore automatically and record your visit. The other outer islands require a boat arrival. Approach the pier on the island’s south side. When the exit button changes to “Step onto” followed by the island name, tap it or press X to land. Use E or Climb into boat
-to reboard. Island visits and the parked boat persist across reloads.
+Island, Bamboo Retreat, Ember Island, Aurora Cay, Pearl Haven, and Driftwood Isle. Swim or ride
+toward a clear shoreline on any island to climb or tumble ashore. From a boat, press X near a
+dock or a clear stretch of beach to step onto land. Use E or Climb into boat to reboard.
+Outer-island visits and parked boats persist across reloads. Mainland Beach has its own beach pass.
 
 Walk off any island shoreline to dive into the sea with the same animation as a boat dive. Bridges
 and docks keep walkers on the timber; press X or the Dive button to enter the water explicitly.
@@ -39,10 +41,11 @@ on the dock. `startDive()` turns the explorer toward the chosen landing point.
 Ordinary shoreline walking enters the water automatically and does not show a Dive suggestion. No
 sponsorship is required. Swimmers and swimming mounts pass underneath bridges, docks, and boat
 hulls, with their bodies and splashes hidden by the structures above. Swim onto land to reach onto
-the beach and pull yourself up before walking again; Crystal Cavern no longer requires a ferry pass.
+the beach and pull yourself up before walking again.
 The swimming action list has no Return to dock shortcut; swim ashore or reboard a nearby boat.
 Baja Bonanza occupies the northwest corner. Redline Ridge sits in the northeast corner.
 Swim ashore and approach either shop on foot. The Redline Learning Center is next to the bike shop.
+Driftwood Isle has a second pier for the [floatplane](activities.md#driftwood-flight-school).
 The compact, text-free miniature chart shows the islands, crossings, docks, your position, and
 the camera footprint.
 
@@ -62,7 +65,8 @@ Walking, standing on land, and all boat travel are free and remain available at 
 
 | Activity | Energy / second | Full meter |
 | --- | --- | --- |
-| Frisbee (light) | 0.417 | 4 minutes |
+| Floatplane taxiing and flight | 0.306 | About 5 minutes 27 seconds |
+| Frisbee, Seagull Slingshot (light) | 0.417 | 4 minutes |
 | Fishing, fish/sea creature rides, pet dragon swimming or flying, Baja racing, Redline motocross (moderate) | 0.556 | 3 minutes |
 | Swimming, volleyball, surfing, wakeboarding, waterskiing (strenuous) | 0.833 | 2 minutes |
 
@@ -87,7 +91,7 @@ roughly 1.5 times swimming speed, with gradual turns and an animated tail beat; 
 around islands. A fading foam wake trails behind the rider. Every ten seconds the shark smoothly
 submerges and resurfaces, briefly leaving only the rider’s bright snorkel above water; steering
 continues underwater. All swimmers also wear the snorkel alongside their goggles. X or Hop off shark
-returns to swimming, with a brief cooldown before another latch. Approaching an unlocked shoreline
+returns to swimming, with a brief cooldown before another latch. Approaching a clear shoreline
 makes the shark dive offshore while the rider rolls onto walkable beach. Shark rides clear when
 returning to shore, boarding a boat, or changing profiles/age levels.
 
@@ -103,15 +107,16 @@ remain available.
 
 Blue marlin also surface near swimmers, with a blue back, silver belly, forked tail, and long bill.
 Swim within reach to ride one; arrows/WASD steer and X or Hop off dismounts. Marlin dive beneath
-bridges and land riders safely on unlocked beaches. Riding does not award a fishing catch or require
+bridges and land riders safely on clear beaches. Riding does not award a fishing catch or require
 a lure.
 
 A violet pet dragon waits beside the cottage. Press E nearby or tap Fly on pet dragon, then steer
 with WASD/arrows. It flaps its wings, casts a ground shadow, and flies over land and water. X
-descends onto clear accessible island ground or splashes down in open water. In water the dragon
-folds its wings, paddles, and leaves a wake; X takes off again, and swimming toward an unlocked
+descends onto clear island ground or splashes down in open water. In water the dragon
+folds its wings, paddles, and leaves a wake; X takes off again, and swimming toward a clear
 beach climbs ashore. Swimming uses the rider’s energy; Return to cottage brings the rider home.
-Moonstone also accepts dragon landings on clear ground or from its open shoreline. Touchdown records the visit and gives the rider walking access to the spaceport. Other boat-only islands still require a boat arrival. Flight saves use the last safe takeoff point, and
+Landings on the outer islands record the visit, including on Moonstone near the spaceport.
+Flight saves use the last safe takeoff point, and
 the pet returns to the cottage on profile/age changes or reload.
 
 ## Verification

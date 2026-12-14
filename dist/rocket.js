@@ -56,7 +56,7 @@ const SPACE_QUESTIONS={
 function rocketAccess(){return currentProfile().rocketPass===true;}
 function nearSpaceSite(){
 if(rocketSession||boating||swimming||surfSession||windsurfSession||dragonFlight||wakeboardRide||volleyball||frisbeeGame||voyage||fishingActive||shoreRecovery||shoreClimb||beachTransfer||wakeboardCrash)return -1;
-if(state.boatIsland!=='moonstone'||!inside(player.x,player.y,islandPolys[locations.length+6]))return -1;
+if(!inside(player.x,player.y,islandPolys[locations.length+6]))return -1;
 if(Math.hypot(player.x-SPACE_MUSEUM.x,player.y-SPACE_MUSEUM.y)<37)return 108;
 if(Math.hypot(player.x-ROCKET_BASE.x,player.y-ROCKET_BASE.y)<42)return 107;
 return -1;

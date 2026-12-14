@@ -65,7 +65,9 @@ berth; dock exits take priority over beach anchoring. `dockedBoatPose()` keeps a
 to clear shore and trying the other side when occupied. It provides hull clearance
 and the same stern-first pose for Return boat. Dock boarding reach includes the clearance
 needed by parallel hulls beside narrow island shorelines. Saved ferries parked beside a dock
-adopt the snug berth on reload; occupied rides and offshore/beach moorings retain their positions. Offshore, the rider first throws an anchor with an unfurling
+adopt the snug berth on reload. At clear island shoreline away from a dock, X steps ashore
+without spending energy and leaves the boat within reboarding reach. The offshore boat position
+and heading persist on reload. Farther from shore, the rider first throws an anchor with an unfurling
 rope, then dives into the sea. The boat stays still during the throw and the rope remains while it
 is moored. Anchor throws land in clear water at least 72 pixels from the boat. Reboarding
 automatically hauls the rope and anchor aboard before steering resumes. Ambient world updates
