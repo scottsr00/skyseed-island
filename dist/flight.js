@@ -3,7 +3,8 @@
 const PLANE_DOCK={x:705,y:1410,islandId:'driftwood-isle'};
 const PLANE_BERTH={x:755,y:1410,heading:0};
 const FLIGHT_SCHOOL={x:705,y:1272};
-const PLANE_LIFTOFF=92, PLANE_REBUILD_MS=12000;
+const PLANE_LIFTOFF=120, PLANE_COCKPIT_FT=10, PLANE_REBUILD_MS=12000;
+const PLANE_WAKE_MS=1550, PLANE_WAKE_STEP=32;
 let planeSession=null, planeRepair=0, flightLesson=null;
 
 // Each row contains a prompt, the answer, two alternatives and an explanation.
@@ -117,7 +118,8 @@ function useFlightSite(){
   const parked=state.parkedPlane, here=parked&&Math.hypot(player.x-parked.shore.x,player.y-parked.shore.y)<25;
   const berth=here?parked:PLANE_BERTH;
   if(!boatPoseClear(berth.x,berth.y,berth.heading,'plane')){toast('Move the boat away from the floatplane berth first.');return;}
-  planeSession={phase:'taxi',speed:0,heading:berth.heading,alt:0,bank:0,climb:0,throttle:0,time:0,trail:[]};
+  planeSession={phase:'taxi',speed:0,heading:berth.heading,alt:0,bank:0,climb:0,throttle:0,time:0,
+    propPower:0,wakeClock:0,trail:[]};
   state.parkedPlane=null;
   player.x=berth.x;player.y=berth.y;
   $('.map-stage').setAttribute('data-plane','active');
@@ -198,14 +200,23 @@ function advanceFlight(dt){
     if(Math.ceil(before)!==Math.ceil(profile.planeFuel))save();
     if(!profile.planeFuel){returnPlane('Out of gas! Rescued at Driftwood Flight School.');return;}
   }
-  if(p.phase==='taxi')advancePlaneTaxi(p,seconds,turn,up);
-  else advancePlaneAir(p,seconds,turn,up);
+  if(p.phase==='air')advancePlaneAir(p,seconds,turn,up);
+  else{
+    const {x,y}=player;
+    const power=p.phase==='liftoff'||up>0?1:up<0?.32:0;
+    p.propPower+=(power-p.propPower)*(1-Math.exp(-dt/260));
+    if(p.phase==='taxi')advancePlaneTaxi(p,seconds,turn,up);
+    else advancePlaneLiftoff(p,seconds,turn);
+    if(p.phase==='taxi'||p.phase==='liftoff')advancePlaneWake(p,dt,x,y);
+  }
   updatePlaneControls();
 }
 function advancePlaneTaxi(p,dt,turn,up){
   const braking=(up&&up*p.speed<0);
   const target=up>0?PLANE_LIFTOFF:up<0?-23:0;
-  const step=dt*(braking?48:up?13:23);
+  // Thrust spools up first. As the floats plane over the surface they drag less.
+  const acceleration=p.propPower*(6+10*Math.max(0,p.speed)/PLANE_LIFTOFF);
+  const step=dt*(braking?48:up>0?acceleration:up<0?13:23);
   p.speed+=Math.max(-step,Math.min(step,target-p.speed));
   const ratio=Math.abs(p.speed)/PLANE_LIFTOFF;
   const heading=p.heading+turn*dt*(1.8-1.15*ratio)*(p.speed<0?-1:1);
@@ -215,11 +226,36 @@ function advancePlaneTaxi(p,dt,turn,up){
     p.speed=0;planeHint('Blocked · Reverse and steer clear');return;
   }
   player.x=x;player.y=y;p.heading=heading;
-  if(ratio>.12)p.trail.push({x,y,heading,time:p.time,ratio});
-  p.trail=p.trail.filter(t=>p.time-t.time<850);
   if(p.speed>=PLANE_LIFTOFF){
-    p.phase='air';p.time=0;p.hintUntil=0;p.trail=[];p.throttle=.65;p.climb=20;p.alt=.1;p.stall=false;
+    p.phase='liftoff';p.hintUntil=0;p.landed=false;
   }
+}
+function advancePlaneLiftoff(p,dt,turn){
+  // Keep the world camera, momentum and wake while the floats clear the water.
+  p.heading+=turn*dt*.55;
+  player.x+=dt*p.speed*Math.cos(p.heading);
+  player.y+=dt*p.speed*Math.sin(p.heading);
+  p.climb+=14*dt;
+  p.alt+=p.climb*dt;
+  if(planeTerrainHit(p)){crashPlane('Takeoff collision');return;}
+  if(p.alt>=PLANE_COCKPIT_FT){
+    p.phase='air';p.time=0;p.trail=[];p.throttle=.65;p.stall=false;
+  }
+}
+function advancePlaneWake(p,dt,x,y){
+  // Sample the path at a fixed rate so high frame rates do not make denser foam.
+  const speed=Math.abs(p.speed)/PLANE_LIFTOFF;
+  const wash=p.propPower*(1-p.alt/PLANE_COCKPIT_FT);
+  const spray=speed*Math.max(0,1-p.alt/2);
+  p.wakeClock+=dt;
+  while(p.wakeClock>=PLANE_WAKE_STEP){
+    p.wakeClock-=PLANE_WAKE_STEP;
+    if(wash<.05&&spray<.05)continue;
+    const t=1-p.wakeClock/dt, time=p.time-p.wakeClock;
+    p.trail.push({x:x+(player.x-x)*t,y:y+(player.y-y)*t,heading:p.heading,time,wash,spray,
+      seed:Math.floor(time/PLANE_WAKE_STEP)});
+  }
+  while(p.trail.length&&p.time-p.trail[0].time>=PLANE_WAKE_MS)p.trail.shift();
 }
 function advancePlaneAir(p,dt,turn,up){
   p.throttle=Math.max(0,Math.min(1,p.throttle+(Number(keys.has('e'))-Number(keys.has('q')))*dt*.44));
@@ -240,20 +276,24 @@ function advancePlaneAir(p,dt,turn,up){
   if(p.alt<80&&planeTerrainHit(p)){crashPlane('Terrain collision');return;}
   if(p.alt<=0){
     if(p.stall||p.climb<-16||p.speed>105||Math.abs(p.bank)>.38){crashPlane('Hard landing');return;}
-    p.phase='taxi';p.speed=Math.min(64,p.speed);p.alt=p.climb=p.bank=p.time=0;p.trail=[];
+    p.phase='taxi';p.speed=Math.min(64,p.speed);p.alt=p.climb=p.bank=p.time=p.propPower=p.wakeClock=0;p.trail=[];
     p.landed=true;p.hintUntil=0;keys.clear();
   }
 }
 function updatePlaneControls(){
   const p=planeSession, air=p.phase==='air', crash=p.phase==='crash';
-  $('#planeExit').hidden=air||crash;$('#planeHome').hidden=crash;
+  $('#planeExit').hidden=p.phase!=='taxi';$('#planeHome').hidden=crash;
   $('#planeThrottle').hidden=!air;$('#planePad').hidden=crash;
+  if(p.phase==='liftoff'){
+    $('#planeStatus').textContent='Liftoff · '+Math.floor(p.alt)+' / '+PLANE_COCKPIT_FT+' ft · ← → Steer';
+    return;
+  }
   const status=crash?p.reason+' · Rescue on the way':air?
     p.stall?'STALL · Hold E to add power':p.climb<0&&p.speed>105?'Too fast · Q to slow down':
     p.alt<30&&p.climb<0?'Level wings · Aim for open water':'↑ Climb · ↓ Descend to land · ← → Bank':
     p.time<p.hintUntil?p.hint:p.landed&&p.time<4000?'Splashdown · Taxi to shore':p.speed>30?'Hold ↑ for takeoff · Keep clear':
     '↑ Accelerate · ↓ Brake / reverse · ← → Steer';
-  const text=crash?status:air?status+(WORLD.viewHeight>WORLD.viewWidth?' · Speed '+Math.round(p.speed)+' · Alt '+Math.round(p.alt)+' · '+planeFuelLabel():''):status+'  ·  '+Math.round(p.speed)+' / '+PLANE_LIFTOFF+'  ·  '+planeFuelLabel();
+  const text=crash?status:air?status+(WORLD.viewHeight>WORLD.viewWidth?' · Speed '+Math.round(p.speed)+' · Alt '+Math.round(p.alt)+' · '+planeFuelLabel():''):status+'  ·  '+Math.trunc(p.speed)+' / '+PLANE_LIFTOFF+'  ·  '+planeFuelLabel();
   if($('#planeStatus').textContent!==text)$('#planeStatus').textContent=text;
 }
 
@@ -276,13 +316,57 @@ function drawFlightSchool(){
   for(let i=0;i<5;i++)rect(20+3*i,-50+i*.55+Math.sin(frame*.08-i)*.65,3,6-i*.7,i%2?'#ffefce':'#df4732');
   ctx.restore();
 }
+function drawPlaneWake(p){
+  for(const t of p.trail){
+    const age=(p.time-t.time)/PLANE_WAKE_MS, fade=1-age;
+    const {wash,spray,seed}=t;
+    const random=boatBlastRandom(Math.imul(seed,2654435761));
+    ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.heading);
+    // The propeller pushes a broad, churning patch aft even before the floats move.
+    // Water slows as it spreads. Older eddies stay behind when the pilot turns.
+    const drift=1-Math.exp(-age*3);
+    const aft=6-(16+46*wash)*drift, width=(6+21*drift)*wash;
+    if(wash>.05){
+      const roll=Math.sin(seed*.48+age*7);
+      ctx.globalAlpha=.16*wash*fade;
+      ellipse(aft,width*roll*.22,10,width,'#117e99');
+      ctx.globalAlpha=.35*wash*fade;
+      ellipse(aft-2,width*roll*.3,9,width*.72,'#89e5e9');
+      for(let i=0;i<9;i++){
+        const phase=random()*Math.PI*2+age*(i%2?6:-6);
+        const dx=aft+Math.cos(phase)*8,dy=width*((i-4)*.19+Math.sin(phase)*.27);
+        ctx.globalAlpha=wash*fade*(.35+.45*random());
+        ellipse(dx,dy,1+random()*4,1+wash*random()*1.8,i%4?'#d2fcff':'#399eb9');
+        ellipse(dx-4,dy+2,1,.8,'#ffffff');
+      }
+    }
+    // Twin pressure ridges spread from the pontoons. Detached spray travels
+    // outwards and drops back to the surface faster than the foam dissipates.
+    if(spray>.05)for(const side of [-1,1]){
+      const ripple=random()*2-1;
+      const out=side*(11+drift*spray*(32+4*ripple)),back=-8-drift*11;
+      ctx.globalAlpha=.75*fade*spray;
+      ellipse(back,out,6,3+spray*2,'#88dbdf');
+      ellipse(back+1,out+side*2,4+2*ripple,2,'#f1ffff');
+      if(age>.42)continue;
+      const flight=age/.42, lift=4*flight*(1-flight)*spray*(9+6*ripple);
+      ctx.globalAlpha=spray*(1-flight);
+      for(let i=0;i<3;i++){
+        const dx=back+8+random()*9-flight*(13+6*ripple);
+        const dy=out+side*flight*(5+20*random()+7*ripple);
+        ellipse(dx-Math.sin(t.heading)*lift,dy-Math.cos(t.heading)*lift,2.2-i*.5,1.4-i*.3,'#f5ffff');
+      }
+    }
+    ctx.restore();
+  }
+}
 function drawFloatplaneWorld(){
   const p=planeSession;
   drawDockSign({x:PLANE_DOCK.x,y:1383},'FLOATPLANE');
   if(p?.phase==='crash'){drawBoatExplosions([p.blast]);return;}
   const {x,y}=p?player:state.parkedPlane||PLANE_BERTH;
   const heading=p?p.heading:state.parkedPlane?.heading||0;
-  const lift=p?.phase==='air'?p.alt:0;
+  const lift=p?.phase==='liftoff'?p.alt:0;
   ctx.save();
   if(p?.phase==='taxi'&&p.landed&&p.time<800){
     const t=p.time/800;
@@ -293,20 +377,12 @@ function drawFloatplaneWorld(){
         y+Math.sin(heading)*aft+Math.cos(heading)*lateral-(i%7+3)*Math.sin(t*Math.PI),2,1.5,'#e0fffa');
     }
   }
-  if(p)for(const t of p.trail){
-    const age=(p.time-t.time)/850;
-    if(age<0)continue;
-    ctx.globalAlpha=.8*(1-age);
-    for(const side of [-1,1]){
-      const offset=(10+age*19*t.ratio)*side;
-      const sx=t.x-Math.cos(t.heading)*14-Math.sin(t.heading)*offset,sy=t.y-Math.sin(t.heading)*14+Math.cos(t.heading)*offset;
-      ellipse(sx,sy,2+t.ratio*2,1+t.ratio*2,'#b5eef4');
-      ellipse(sx,sy-7*Math.sin(age*Math.PI)*t.ratio,1.4,1.2,'#ffffff');
-    }
-  }
   ctx.globalAlpha=1;
-  ellipse(x+3,y+6,21,10,'#10344852');
-  ctx.translate(x,y-lift+Math.sin(frame*.065)*.6);ctx.rotate(heading);
+  ctx.save();ctx.translate(x+3+lift*.6,y+6+lift*.6);ctx.rotate(heading);
+  ctx.globalAlpha=.32-lift*.012;
+  polygon([[-22,-2],[-3,-5],[-3,-23],[8,-23],[10,-5],[21,-3],[21,3],[10,5],[8,23],[-3,23],[-3,5],[-22,2]],'#103448');
+  ctx.restore();
+  ctx.translate(x,y-lift*1.45+Math.sin(frame*.065)*.6);ctx.rotate(heading);
   if(planeRepair){
     ctx.beginPath();ctx.rect(-28,-28,56*(1-planeRepair/PLANE_REBUILD_MS),56);ctx.clip();
   }
@@ -358,7 +434,7 @@ function flightTimbers(){
 }
 function planeTerrainHit(p){
   const {x,y}=player;
-  if(p.alt<8&&!boatPoseClear(x,y,p.heading,'plane'))return true;
+  if((p.phase==='liftoff'||p.alt<8)&&!boatPoseClear(x,y,p.heading,'plane'))return true;
   if(p.alt<20&&boatObstacles('plane').some(poly=>boatPolygonsOverlap(boatHull(x,y,p.heading,'plane'),poly)))return true;
   if(p.alt<36)for(const tree of burnableTrees.values()){
     if(p.alt<tree.scale*28+6&&Math.hypot(x-tree.x,y-tree.y)<21)return true;
@@ -507,16 +583,13 @@ function drawFlightView(p){
     project:(u,z,height)=>[u*f/z,(p.alt+5-height)*f/z]
   };
   ctx.save();
-  const fade=Math.min(1,p.time/900);
-  if(fade<.5){
-    rect(0,0,w,h,'rgba(255,246,211,'+Math.sin(Math.PI*fade)+')');ctx.restore();return;
-  }
+  const fade=Math.min(1,p.time/450);
   ctx.save();ctx.translate(w/2,h*.365);ctx.rotate(-p.bank);
   ctx.translate(0,p.climb*f*.006);
   drawFlightSky(p,view);drawFlightCoasts(view);drawFlightObjects(p,view);
   ctx.restore();
   drawPlanePanel(p,w,h);
-  if(fade<1)rect(0,0,w,h,'rgba(255,246,211,'+Math.sin(Math.PI*fade)+')');
+  if(fade<1)rect(0,0,w,h,'rgba(255,246,211,'+.55*(1-fade)**2+')');
   ctx.restore();
 }
 
@@ -574,7 +647,7 @@ function drawPlanePanel(p,w,h){
     ellipse(x,y,2,2,'#182d39');ellipse(x,y-1,1,1,'#8a9e9b');
   }
   planeDial(-79,-43,'AIRSPEED',p.speed,140,p.speed>105||p.stall);
-  planeDial(79,-43,'ALTITUDE',p.alt,300);
+  planeDial(79,-43,'ALT FT',p.alt,300);
   const gas=adminMode?100:currentProfile().planeFuel;
   for(const [i,label,val] of [[0,'GAS',gas],[1,'THROTTLE',p.throttle*100],[2,'ENERGY',state.power]]){
     const x=-183,y=-60+i*19;

@@ -7755,7 +7755,7 @@ function draw(){
 if(redlineRace){drawRedlineRace();return;}
 if(bajaRace){drawBajaRace();return;}
 if(yachtSession&&yachtSession.phase!=='cruise'){frame++;if(yachtSession.sling)drawSlingshot(yachtSession);else drawYachtSlide();return;}
-if(planeSession?.phase==='air'&&planeSession.time>=900){frame++;drawFlightView(planeSession);return;}
+if(planeSession?.phase==='air'){frame++;drawFlightView(planeSession);return;}
 if(rocketSession&&!['boarding','egress'].includes(rocketSession.phase)){frame++;drawRocketGame();return;}
 if(surfSession&&surfSession.phase!=='paddling'){frame++;drawSurfGame();return;}
 frame++;const focus=frisbeeGame?{x:(player.x+frisbeeGame.partner.x)/2,y:(player.y+frisbeeGame.partner.y)/2}:volleyball?{x:volleyball.court.x+volleyball.court.w/2,y:volleyball.court.y+volleyball.court.h/2}:wakeboardRide?{x:(player.x+wakeboardRide.boat.x)/2,y:(player.y+wakeboardRide.boat.y)/2}:fishingActive?{x:(player.x+fishingZone.x+85)/2,y:(player.y+fishingZone.y+50)/2}:player;camera.x=Math.max(WORLD.left,Math.min(WORLD.right-WORLD.viewWidth,focus.x-WORLD.viewWidth/2));camera.y=Math.max(0,Math.min(WORLD.height-WORLD.viewHeight,focus.y-WORLD.viewHeight/2));
@@ -7764,6 +7764,7 @@ drawOceanSurface();
 const waveTime=state.surfRental?surfClock:frame*16.667;
 drawCoastalCrumble(waveTime);
 drawWakeboardWake();
+if(planeSession?.phase==='taxi'||planeSession?.phase==='liftoff')drawPlaneWake(planeSession);
 crossings.forEach(drawTimberShadow);activePiers().forEach(drawTimberShadow);
 if(state.upgrades.includes('bridge'))drawTimberShadow(woodlandBridge);
 islandPolys.forEach((poly,i)=>{if(allIslands[i].mainland||!islandInView(allIslands[i]))return;polygon(poly,'#4d9d9e',11);polygon(poly,'#e0ce95',5);polygon(poly,'#e7d7a2');const l=allIslands[i];polygon(poly.map(([x,y])=>[x+(x<l.x?7:-7),y+(y<l.y?7:-7)]),(l===bajaLand||l===redlineLand||l.biome?l.color:null)||['#9bb96b','#93bda0','#adc77e','#7ca276','#9ba995'][i%5]);});
@@ -7811,7 +7812,6 @@ drawFrisbeeGame();drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(drag
 if(aboveWave)drawPlayerWindsurfer(boardWave);
 drawVolleySprayReactions();drawBoatTrimSpray(player.x,player.y,boatMotion.heading,activeVessel,true);drawPlayerHairEffect();drawBoatExplosions();drawBoatRepairs();ctx.restore();
 drawMiniMap();
-if(planeSession?.phase==='air')drawFlightView(planeSession);
 }
 function drawMiniMap(){
 const width=Math.min(108,WORLD.viewWidth-24),scale=(width-10)/WORLD.width,height=WORLD.height*scale+10;

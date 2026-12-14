@@ -745,6 +745,10 @@ body:has(.map-stage[data-patrol-view="active"]) .touch-controls { display:none; 
   #planeThrottle button { min-height:44px; }
   #planeActions { top:68px; }
 }
+@media (max-aspect-ratio:2/3) {
+  #planePad { bottom:14%; }
+  #planeThrottle { bottom:17%; }
+}
 @media (max-height:470px) {
   #planeStatus { top:5px; left:6px; max-width:52%; transform:none; }
   #planeActions { top:6px; right:6px; }

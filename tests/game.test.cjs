@@ -7321,6 +7321,10 @@ function floatplaneGame(gas=100){
   const g=game();
   g.run(`player.x=PLANE_DOCK.x;player.y=PLANE_DOCK.y;currentProfile().planeFuel=${gas};
     const flySteps=n=>{for(let i=0;i<n;i++)advanceSwimming(40);};
+    function flyTo(phase){
+      for(let i=0;i<400&&planeSession?.phase!==phase;i++)flySteps(1);
+      if(planeSession?.phase!==phase)throw Error("Did not reach "+phase);
+    }
     useFlightSite();`);
   return g;
 }
@@ -7356,7 +7360,7 @@ test('floatplane requires earned gas and energy, while admin can fly without spe
   assert.ok(g.run('!planeSession&&nearby()===116'));
   g.run('currentProfile().planeFuel=20;state.power=0;useFlightSite()');
   assert.equal(g.run('planeSession'),null);
-  g.run('currentProfile().planeFuel=0;$("#adminPassword").value="admin";applyAdminOverride();useFlightSite();keys.add("up");flySteps(250);draw()');
+  g.run('currentProfile().planeFuel=0;$("#adminPassword").value="admin";applyAdminOverride();useFlightSite();keys.add("up");flyTo("air");draw()');
   assert.equal(g.run('planeSession.phase'),'air');
   assert.equal(g.run('currentProfile().planeFuel'),0);
   assert.equal(g.run('state.power'),100);
@@ -7367,11 +7371,13 @@ test('floatplane requires earned gas and energy, while admin can fly without spe
 test('floatplane run takes open water, pauses, banks, changes throttle, and lands on the chart',()=>{
   const g=floatplaneGame();
   assert.equal(g.run('currentEnergyActivity()'),'plane');
-  g.run('keys.add("w");flySteps(160);draw()');
+  g.run('keys.add("w");flySteps(290);draw()');
   assert.equal(g.run('planeSession.phase'),'taxi');
-  assert.ok(g.run('player.x>PLANE_BERTH.x+250&&planeSession.trail.length>0'));
-  g.run('flySteps(18);keys.clear();draw()');
-  assert.ok(g.run('planeSession.phase==="air"&&player.x-PLANE_BERTH.x>320'));
+  assert.ok(g.run('player.x>PLANE_BERTH.x+500&&planeSession.speed>110&&planeSession.trail.length>0'));
+  g.run('flyTo("liftoff");keys.clear();draw()');
+  assert.ok(g.run('planeSession.phase==="liftoff"&&planeSession.speed===120&&player.x-PLANE_BERTH.x>550'));
+  g.run('flyTo("air");draw()');
+  assert.ok(g.run('planeSession.phase==="air"&&planeSession.alt>=10&&player.x-PLANE_BERTH.x>690'));
   g.run('flySteps(65);draw()');
   const paused=g.run('JSON.stringify([player,planeSession,currentProfile().planeFuel,state.power])');
   g.run('$("#challenge").showModal();flySteps(30);$("#challenge").close()');
@@ -7381,8 +7387,51 @@ test('floatplane run takes open water, pauses, banks, changes throttle, and land
   assert.ok(g.run('currentProfile().planeFuel<100&&state.power<100'));
   const loaded=game(null,g.snapshot());
   assert.ok(loaded.run('!planeSession&&player.x===PLANE_DOCK.x&&player.y===PLANE_DOCK.y&&canWalk(player.x,player.y)'));
-  g.run('keys.clear();keys.add("down");flySteps(135);draw()');
+  g.run('keys.clear();keys.add("down");flySteps(160);draw()');
   assert.ok(g.run('planeSession.phase==="taxi"&&planeSession.alt===0&&player.y<1300&&player.x>1400'));
+});
+
+test('floatplane acceleration increases throughout the water run at different frame rates',()=>{
+  for(const dt of [16,40]){
+    const g=floatplaneGame();
+    const speeds=g.run(`keys.add("w");Array.from({length:6},()=>{
+      for(let i=0;i<2000/${dt};i++)advanceFlight(${dt});
+      return planeSession.speed;
+    })`);
+    assert.ok(speeds[0]<13&&speeds[5]>118&&speeds[5]<120);
+    for(let i=2;i<speeds.length;i++)assert.ok(speeds[i]-speeds[i-1]>speeds[i-1]-speeds[i-2]);
+    assert.ok(g.run('planeSession.phase==="taxi"&&player.x-PLANE_BERTH.x>580'));
+    g.run('advanceFlight(40)');
+    assert.equal(g.run('planeSession.phase'),'liftoff');
+  }
+});
+
+test('floatplane prop wash builds before the run, trails the floats and fades on release',()=>{
+  const g=floatplaneGame();
+  g.run('flySteps(5);keys.add("up");flySteps(10)');
+  assert.ok(g.run('planeSession.speed<6&&planeSession.trail.at(-1).wash>.7&&planeSession.trail.at(-1).spray<.05'));
+  g.run('flySteps(280);draw()');
+  assert.ok(g.run('planeSession.trail.at(-1).spray>.9&&planeSession.trail[0].x<player.x-140'));
+  g.run('keys.clear();flySteps(180);draw()');
+  assert.ok(g.run('planeSession.speed===0&&!planeSession.trail.length'));
+});
+
+test('floatplane keeps the map and collision checks until ten feet, then stays in cockpit during descent',()=>{
+  const g=floatplaneGame();
+  g.run(`let views=0;const cockpit=drawFlightView;
+    drawFlightView=p=>{views++;cockpit(p);};
+    keys.add("up");flyTo("liftoff");flySteps(29);draw()`);
+  assert.ok(g.run('planeSession.phase==="liftoff"&&planeSession.alt>9&&planeSession.alt<10&&views===0'));
+  assert.ok(g.run('planeSession.trail.some(t=>t.spray>.8)&&planeSession.trail.at(-1).wash<.25'));
+  assert.ok(g.node('#planeExit').hidden&&g.node('#planeThrottle').hidden);
+  g.run('flySteps(1);draw()');
+  assert.ok(g.run('planeSession.phase==="air"&&planeSession.alt>=10&&views===1&&!planeSession.trail.length'));
+  g.run('planeSession.alt=6;draw()');
+  assert.equal(g.run('views'),2);
+  const blocked=floatplaneGame();
+  blocked.run(`keys.add("up");flyTo("liftoff");flySteps(29);
+    piers.push({x:player.x+23,y:player.y-10,w:18,h:20});flySteps(1)`);
+  assert.equal(blocked.run('planeSession.phase'),'crash');
 });
 
 test('floatplane can park, reload and board at a remote shore without moving the boat',()=>{
@@ -7414,7 +7463,7 @@ test('floatplane takeoff collision, low terrain and hard landings explode, rescu
 
 test('floatplane has a five-minute tank, recoverable stalls and safe fuel and energy exits',()=>{
   const g=floatplaneGame();
-  g.run('keys.add("w");flySteps(200);keys.clear();Object.assign(planeSession,{alt:200,time:3000});keys.add("q");flySteps(100)');
+  g.run('keys.add("w");flyTo("air");keys.clear();Object.assign(planeSession,{alt:200,time:3000});keys.add("q");flySteps(100)');
   assert.ok(g.run('planeSession.stall&&planeSession.climb<0'));
   g.run('keys.clear();keys.add("e");flySteps(70);keys.clear()');
   assert.ok(g.run('!planeSession.stall&&planeSession.speed>70'));

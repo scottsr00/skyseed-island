@@ -110,11 +110,17 @@ cannot repeat a reward. Lessons cycle independently of math discoveries and crys
 Walk south from the school door onto the labeled pier. E boards the plane for free
 with any gas and some energy. Admin mode bypasses both costs. In the overhead view,
 hold Up/W to accelerate, Down/S to brake or reverse, and Left/Right or A/D to steer.
-From rest, allow about seven seconds and 325 clear world pixels to reach 92.
-The initial eastbound heading has room. Slow bumps stop the plane. Above 30, a
-collision with land, timber or a boat triggers a crash.
+Thrust builds gradually and acceleration increases as the floats rise onto the surface.
+From rest, hold forward for about 12 seconds over 595 clear world pixels to reach 120.
+The propeller churns the surface before the plane picks up speed. The two float wakes
+widen with speed and fade as the floats lift clear.
 
-Liftoff opens the first-person cockpit. The arrows and WASD now climb, descend and bank.
+The overhead view tracks the initial climb for another 145 pixels. Steer clear of
+obstacles until the height indicator reaches 10 feet and the cockpit opens. The
+initial eastbound heading has room. Slow bumps stop the plane. Above 30, a collision
+with land, timber or a boat triggers a crash, including during the initial climb.
+
+In the cockpit, arrows and WASD climb, descend and bank.
 Q reduces throttle and E adds power. Touch uses the directional pad and throttle buttons.
 Release the direction controls to level off. Recover from a stall by adding power.
 The instrument panel shows airspeed, altitude above water, attitude, heading, energy,
