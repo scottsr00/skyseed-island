@@ -187,6 +187,10 @@ and water target stay fixed afterward. The existing 1300 ms cleanup and profile/
 
 ## Swimming characters
 
+`drawSwimmerShadow()` layers soft shading beneath the head, torso and legs. The offset
+stays screen-down through turns. Only the head shadow remains at rest, and paddling
+on a board skips the swimmer shadow.
+
 `drawSwimmingCharacter()` uses a shaped shirt with shoulders, a tapered waist, a waistband,
 and shading that rolls with the arm stroke. `swimmingHandPose()` sets the reach for both hands
 and their ripples. The elbows bend back as the hands recover past the shoulders.
@@ -331,7 +335,8 @@ Flight and swimming headings toward screen up/down blend into a dorsal view with
 a top-facing skull, paired horns and two eyes. The same pose projects into the shadow.
 Horizontal travel retains the side profile. The swimming waterline wraps around the body
 as the view moves overhead. The violet body has a pale belly and three small scale marks.
-Cream accents are confined to the horns, eyes and fang.
+The tapered muzzle has a straight jaw that fades from view overhead. Amber eyes sit beneath
+angular brow ridges, with cream accents on the horns and fang.
 The far horn passes behind the skull as the view turns. On northward headings the
 rider sits farther back so the dragon's face stays visible above the rider.
 The mouth remains anchored to the existing fire origin and collision sampling.
@@ -440,8 +445,8 @@ ladder; returning guards walk to its foot and reverse the climb into their seats
 Animation uses simulation time, pauses for dialogs, and is not saved.
 `sprayBeachLifeguards()` sweeps each boat-spray droplet against the guard’s visible sprite bounds using
 the rendered `y - z` projection, including seated and climbing guards. Real maximum-trim spray
-peaks below the seat height, so requiring that physical elevation would miss visible splashes. A splashed guard uses the same ladder/run/wave sequence,
-with a WATCH THE SPRAY warning even when the boater owns a beach pass. The reaction lasts up to
+peaks below the seat height, so requiring that physical elevation would miss visible splashes. A splashed guard uses the same ladder/run/wave sequence without a text popup,
+even when the boater owns a beach pass. The reaction lasts up to
 12 seconds and ends early when the boater leaves the coast or vessel. Repeated spray does not
 restart it. Spray checks use their own per-droplet cursor so other beach reactions still work.
 `resetBeachLifeguards()` clears reactions and approach reminders on profile/age/adventure changes.
@@ -464,6 +469,12 @@ dragon reset, reload, and profile/age/adventure changes restore the original cha
 See [boats and fishing](boats-and-fishing.md) for pass access and approach behavior.
 
 ## Watersports riders and wakes
+
+`drawWakeboardDeck()` draws the twin tips, deck graphics, and angled bindings.
+It shares `WAKEBOARD_STANCE` and `WAKEBOARD_BOOT_ANGLE` with `watersportsRiderPose()`
+so the feet turn with the board throughout a 360. As the rider slows,
+`drawWatersportsRider()` pitches the nose up and moves the waterline from
+the tail toward the middle of the deck in board coordinates.
 
 Waterskis and wakeboards also use `recordHullWake()` and `drawBoatWake()` for their own
 world-space whitewater arms, central churn, and speed-driven airborne spray. They

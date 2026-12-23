@@ -22,7 +22,6 @@ function startSkydive(p){
   $('#planeExit').hidden=$('#planeHome').hidden=$('#planeThrottle').hidden=true;
   $('#planeStatus').hidden=$('#planeActions').hidden=$('#planePad').hidden=false;
   updateSkydiveControls();save();canvas.focus({preventScroll:true});
-  toast('Skydiving! ← → steer · ↑ track forward · ↓ slow down · Space opens the chute. Land on the target ring!');
 }
 // Open land with room for the rings, ahead of the jump and within glide range.
 function skydiveTarget(x,y,heading){
@@ -214,7 +213,7 @@ function drawSkydiveCompass(s,x,y){
   for(const [radius,color] of [[29,'#10212a'],[26,'#132a34']])ellipse(0,0,radius,radius,color);
   const bearing=Math.atan2(s.target.y-player.y,s.target.x-player.x)-s.heading;
   ctx.save();ctx.rotate(bearing);polygon([[-4,6],[0,-20],[4,6]],'#ff9459');ctx.restore();
-  ctx.textAlign='center';ctx.fillStyle='#e6e4cb';ctx.font='bold 5px monospace';ctx.fillText('TARGET',0,17);
+  ctx.textAlign='center';ctx.fillStyle='#e6e4cb';ctx.font='700 5px "Barlow Condensed",sans-serif';ctx.fillText('TARGET',0,17);
   ctx.restore();
 }
 // One skeleton from the door to touchdown. A brief asymmetric kick opens

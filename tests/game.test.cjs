@@ -1538,6 +1538,40 @@ const slack=JSON.parse(g.run(`(()=>{const boat={x:500,y:800},rider=initialWakebo
 assert.ok(slack.forward>0);assert.ok(slack.reach<g.run('WAKEBOARD_ROPE+WAKEBOARD_HANDLE'));
 });
 
+test('wakeboard glides on slack without being pushed and slows until the boat pulls again',()=>{
+const g=game();
+for(const heading of [0,Math.PI/2,Math.PI,-.73]){
+g.run(`(()=>{
+ const heading=${heading},c=Math.cos(heading),s=Math.sin(heading);
+ const boat={x:500,y:800},eye=wakeboardTowPoint(boat,heading);
+ const reach=WAKEBOARD_ROPE+WAKEBOARD_HANDLE;
+ const ride={boat,heading,lift:0,taut:true};
+ const step=(along,travel)=>{
+  const from={x:eye.x+c*along,y:eye.y+s*along,vx:c*150,vy:s*150};
+  ride.boat={x:boat.x+c*travel,y:boat.y+s*travel};
+  const rider=predictWakeboardRider(from,boat,ride.boat,heading,heading,16,{board:true,x:0,y:0});
+  tensionWakeboardLine(ride,from,rider,16);
+  return rider.vx*c+rider.vy*s;
+ };
+ for(const [along,travel] of [[reach,2.4],[-reach/2,2.4],[-reach,0]]){
+  const glide=step(along,travel);
+  if(glide<=130||glide>=150||ride.taut)throw Error('expected decaying glide');
+ }
+ let rider={x:eye.x,y:eye.y,vx:150*c,vy:150*s};
+ ride.boat=boat;
+ for(let i=0;i<80;i++){
+  const from=rider;
+  rider=predictWakeboardRider(from,boat,boat,heading,heading,16,{board:true,x:0,y:0,slack:ride.slack});
+  tensionWakeboardLine(ride,from,rider,16);
+ }
+ if(ride.sink<.85||Math.hypot(rider.vx,rider.vy)>10)throw Error('board still planing');
+ for(let i=0;i<30;i++)step(-reach,2.4);
+ if(ride.sink>.05)throw Error('board did not rise');
+ if(Math.abs(step(-reach,2.4)-150)>1e-6||!ride.taut)throw Error('lost tow');
+})()`);
+}
+});
+
 test('wakeboarder carries momentum to the outside of right and left turns, with a bounded rope',()=>{
 const g=game(),results=[];
 for(const direction of [1,-1]){
@@ -1698,6 +1732,7 @@ assert.equal(g.run('!!beachLifeguards[2].sprayReaction'),true,`${vessel} should 
 test('boat spray summons a seated lifeguard even with a beach pass and does not restart the reaction',()=>{
 const g=game({beachPass:true});g.run(`boating=true;activeVessel='speedboat';player.x=BEACH_LIFEGUARDS[2].x+50;player.y=beachShoreY(player.x)-50;
 boatMotion.spray=[{x:BEACH_LIFEGUARDS[2].x,y:BEACH_LIFEGUARDS[2].y,vx:0,vy:0,vz:80,gravity:0,age:0,life:1}];advanceBoatSpray(500);`);
+assert.match(g.node('#toast').textContent,/splashed a lifeguard/);
 assert.equal(g.run('!!beachLifeguards[2].sprayReaction'),true);assert.equal(g.run('beachLifeguards.filter(g=>g.sprayReaction).length'),1);
 g.run('advanceBeachLifeguards(16)');assert.equal(g.run('beachLifeguards[2].phase'),'descending');
 g.run('advanceBeachLifeguards(LIFEGUARD_LADDER_DURATION);advanceBeachLifeguards(1000);draw()');assert.equal(g.run('beachLifeguards[2].phase'),'waving');assert.equal(g.run('beachLifeguards[2].warning'),'spray');
@@ -2363,6 +2398,62 @@ advanceWakeboarding(1600)`);
 return g;
 }
 
+test('a hard cut carries speed past the tow speed before the line reloads',()=>{
+const g=straightWakeboardRun();
+g.run(`keys.add('up');advanceWakeboarding(800);keys.clear();keys.add('down');
+const forward=()=>ride.rider.vx*Math.cos(ride.heading)+ride.rider.vy*Math.sin(ride.heading);
+advanceWakeboarding(16);const exitSpeed=forward()`);
+assert.ok(g.run('!ride.taut&&exitSpeed>WAKEBOARD_SPEED*1000'));
+g.run('advanceWakeboarding(320)');
+assert.ok(g.run('!ride.taut&&forward()>0&&forward()<exitSpeed'));
+g.run('for(let i=0;i<60&&!ride.taut;i++)advanceWakeboarding(16)');
+assert.ok(g.run('ride.taut&&ride.sink<.1'));
+});
+
+test('Space gives a small flat-water hop and a taut arc toward the boat',()=>{
+const g=straightWakeboardRun();
+g.run(`const pressSpace=repeat=>window.listeners.keydown.find(l=>!l.capture).handler({key:' ',repeat,target:canvas,preventDefault(){}});
+const reach=()=>{const a=wakeboardTowPoint(ride.boat,ride.heading);return Math.hypot(player.x-a.x,player.y-a.y)};
+const initial=reach();
+pressSpace(true)`);
+assert.ok(!g.run('ride.airborne'));
+g.run('pressSpace(false);advanceWakeboarding(128);const speed=ride.verticalSpeed;pressSpace(true)');
+assert.ok(g.run('!ride.spin'));
+g.run('pressSpace(false)');
+assert.ok(g.run('ride.spin?.progress===0'));
+assert.ok(g.run('ride.airborne&&ride.verticalSpeed===speed&&ride.lift>5&&ride.lift<10&&reach()<initial'));
+assert.ok(g.run(`(()=>{
+ for(let i=0;i<24&&ride.airborne;i++){
+  advanceWakeboarding(16);
+  if(Math.abs(Math.hypot(reach(),ride.lift)-initial)>1e-6)return false;
+ }
+ return !ride.airborne&&!ride.spin&&ride.landing>0;
+})()`));
+});
+
+test('airborne 360 passes the taut handle behind the back once and resets on landing',()=>{
+const g=straightWakeboardRun();
+g.run(`jumpWakeboard();advanceWakeboarding(32)`);
+const button=g.node('#mapWakeboardJump');
+assert.match(button.textContent,/360/);
+button.onclick();
+g.run(`const spin=ride.spin,quarter=spin.duration/4;
+const spinPose=()=>watersportsRiderPose(ride);
+advanceWakeboarding(quarter);jumpWakeboard()`);
+assert.ok(g.run('ride.spin===spin&&spinPose().release.join()==="0,1"'));
+g.run('advanceWakeboarding(quarter);const back=spinPose(),bar=wakeboardHandle(ride)');
+assert.ok(g.run('back.release.every(x=>x===0)&&back.facing[0]*bar.dx+back.facing[1]*bar.dy<-.99'));
+assert.ok(g.run('(bar.x-back.chest[0])*back.facing[0]+(bar.y-back.chest[1])*back.facing[1]<0'));
+g.run('advanceWakeboarding(quarter)');
+assert.ok(g.run('spinPose().release.join()==="1,0"'));
+g.run('advanceWakeboarding(quarter);jumpWakeboard()');
+assert.ok(g.run('ride.spin===spin&&spin.progress===1&&spinPose().release.every(x=>x===0)'));
+g.run('advanceWakeboarding(80)');
+assert.ok(g.run('!ride.airborne&&!ride.spin'));
+assert.match(button.textContent,/Jump/);
+assert.equal(button.disabled,false);
+});
+
 test('wakeboard cuts load either ramp, clear the wash and land with a new trail',()=>{
 for(const direction of ['up','down']){
 const g=straightWakeboardRun();
@@ -2372,17 +2463,22 @@ let climbed=false;
 for(let i=0;i<80;i++){
  advanceWakeboarding(16);
  if(!ride.airborne&&ride.wave?.offset>0&&ride.lift>1)climbed=true;
- if(ride.airborne&&ride.verticalSpeed>100)break;
+ if(climbed&&ride.wave?.offset<=0){
+ if(ride.airborne)throw Error('automatic jump');
+ jumpWakeboard();break;
+ }
 }`);
 assert.ok(g.run('climbed&&ride.airborne&&ride.wave.offset<=0'));
 g.run('const launchY=player.y,lastSpray=watersportsRiderWake.wakeSerial;advanceWakeboarding(300)');
 assert.ok(g.run('ride.lift>25&&ride.airborne'));
 assert.equal(g.run('watersportsRiderWake.wakeSerial'),g.run('lastSpray'));
 assert.ok(g.run(`(()=>{const a=wakeboardTowPoint(ride.boat,ride.heading),h=wakeboardHandle(ride);
-return Math.hypot(h.x-a.x,h.y+6+ride.lift-a.y,ride.lift)<=WAKEBOARD_ROPE+1e-6})()`));
+return Math.abs(Math.hypot(h.x-a.x,h.y+6+ride.lift-a.y,ride.lift)-WAKEBOARD_ROPE)<1e-6})()`));
 const frozen=g.run('JSON.stringify(ride)');
 g.node('#challenge').showModal();g.run('advanceSwimming(400);drawWakeboardWake();drawWatersports()');g.node('#challenge').close();
 assert.equal(g.run('JSON.stringify(ride)'),frozen);
+g.run('jumpWakeboard();advanceWakeboarding(600)');
+assert.ok(g.run('ride.airborne&&ride.lift>25&&ride.spin.progress<.8'));
 g.run('for(let i=0;i<40&&ride.airborne;i++)advanceWakeboarding(16);advanceWakeboarding(48);drawWatersports()');
 assert.ok(g.run('ride.landing>0&&!ride.airborne&&wakeboardRide===ride'));
 assert.ok(g.run('(launchY-ride.boat.y)*(player.y-ride.boat.y)<0'));
@@ -2404,7 +2500,7 @@ for(let i=0;i<1450&&wakeboardRide;i++){
  longest[side]=Math.max(straight,longest[side]);
 }`);
 assert.ok(g.run('wakeboardRide===ride&&closest>60'));
-assert.ok(g.run('jumps>=4&&longest.every(ms=>ms>4000)'));
+assert.ok(g.run('jumps===0&&longest.every(ms=>ms>4000)'));
 g.run('finishWakeboarding();advanceReturningWakeboardBoat(50000)');
 assert.equal(g.run('wakeboardBoatTrip'),null);
 });
@@ -4659,15 +4755,15 @@ assert.doesNotMatch(g.node('#toast').textContent,/Deep water ahead/);
 test('boarding either owned boat at its dock hints when tank and reserve are empty',()=>{
 for(const vessel of ['fishing','speedboat']){
 const g=game();g.run(`state.catches={bass:5};state.sponsorshipAnnounced=true;state.speedboat=true;currentProfile().fuel.${vessel}=0;currentProfile().reserveGas=0;player.x=${vessel==='fishing'?'fishingDock':'SPEEDBOAT_DOCK'}.x;player.y=${vessel==='fishing'?'fishingDock':'SPEEDBOAT_DOCK'}.y;near=nearby();interact();${vessel==='fishing'?'$("#mapFishingBoat").onclick()':''}`);
-assert.equal(g.run('boating'),true);assert.equal(g.run('activeVessel'),vessel);assert.equal(g.run('boatMotion.engineStage'),'off');assert.match(g.node('#toast').textContent,/Out of gas! Press F to catch fish and refill your tank/);
+assert.equal(g.run('boating'),true);assert.equal(g.run('activeVessel'),vessel);assert.equal(g.run('boatMotion.engineStage'),'off');assert.match(g.node('#toast').textContent,/^Out of gas!$/);
 g.run('openFishing()');assert.equal(g.run('fishingActive'),true);
 }
 });
 
 test('boarding empty boats uses reserve gas before deciding whether to show the hint',()=>{
 for(const vessel of ['fishing','speedboat']){
-const g=game();g.run(`state.catches={bass:5};state.sponsorshipAnnounced=true;state.speedboat=true;currentProfile().fuel.${vessel}=0;currentProfile().reserveGas=5;${vessel==='fishing'?'launchBoat':'launchSpeedboat'}()`);
-assert.equal(g.run(`currentProfile().fuel.${vessel}`),5);assert.equal(g.run('boatMotion.engineStage'),'starting');assert.doesNotMatch(g.node('#toast').textContent,/Out of gas/);
+const g=game();g.run(`state.catches={bass:5};state.sponsorshipAnnounced=true;state.speedboat=true;currentProfile().fuel.${vessel}=0;currentProfile().reserveGas=5;$("#toast").textContent="";${vessel==='fishing'?'launchBoat':'launchSpeedboat'}()`);
+assert.equal(g.run(`currentProfile().fuel.${vessel}`),5);assert.equal(g.run('boatMotion.engineStage'),'starting');assert.equal(g.node('#toast').textContent,'');
 }
 });
 

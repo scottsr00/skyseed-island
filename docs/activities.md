@@ -125,17 +125,27 @@ at the dock. The button and keyboard command bring it straight back to its berth
 ride, without spending energy or crystals. A blocked berth must be cleared first. The call
 is unavailable during a ride, recovery, dialogs, or boat destruction/repairs. When the Woodland Bridge crosses the
 usual launch position, the rider starts closer to the tow boat with slack in the rope.
+Wakeboards and waterskis share the 120-pixel tow line set by `WAKEBOARD_ROPE`.
 Waterskis appear as twin skis. Both purchases save per explorer and age level.
 `buildWakeboardCourse()` leads the boat down the island channel and west into
 open water. Two 900-pixel straights and broad turns keep the circuit north of the
 beach breakers and over 200 pixels from shore.
 
 WASD/arrows steer the rider. On a wakeboard, steer across the boat's path to carve.
-Cut outside a white crest, then turn back hard to jump toward the other side.
-`predictWakeboardRider()` applies water drag when the rope goes slack and limits
-steering in flight. `advanceWakeboardJump()` follows the actual wake surface.
-A slow crossing stays on the water, a quick outward cut gives a small hop, and
-a fast inward cut gives more airtime. Waterskis keep their surface steering.
+Press Space or tap Jump once the tow line tightens. Crossing a wake alone keeps
+the board on the surface. `jumpWakeboard()` gives a small flat-water hop and
+more height the closer the board is to the white lip, especially on a fast carve.
+Press Space again or tap 360 in the air for one full turn per jump. The rider
+passes the handle between hands behind their back halfway through the turn.
+The turn takes up to 0.92 seconds and fits the remaining airtime without adding lift. Holding Space does
+not trigger the trick.
+`advanceWakeboardJump()` tracks the wake surface for landing.
+`tensionWakeboardLine()` lets the board glide with its exit velocity after a hard
+cut or boat turn. As slack grows, water drag slows the rider and steering weakens.
+Below planing speed the board settles into the water, then rises as speed returns.
+A taut line draws the board toward the boat as the rider rises.
+The rope draws above the board during towing and release.
+Waterskis keep their surface steering.
 X / Finish wakeboarding drops the rope and settles the rider into the water, then resumes swimming
 at your current position while the empty boat returns to the dock. Hitting an obstacle releases the
 rider while the empty boat finishes its programmed route and docks. A release
@@ -200,8 +210,7 @@ Walk south from the school door onto the labeled pier. E boards the plane for fr
 with any gas and some energy. Admin mode bypasses both costs. On the water (taxi and
 liftoff, `planeOnWater()`), the stage switches to `data-plane="water"` and the plane uses the
 boat HUD: `updateBoatInstruments()` shows gas, speed as a percentage of the 120 takeoff
-speed, and a throttle gauge in place of trim. Hints go to `#waterControls` and to toasts, as
-they do for boats. The action buttons offer throttle up and down, plus an X button labeled
+speed, and a throttle gauge in place of trim. Like other rides, boarding skips the control tip popup. The action buttons offer throttle up and down, plus an X button labeled
 "Step ashore" beside a landing (`planeLanding()`) or "Dive off" elsewhere. Touch steering uses
 the map joystick.
 
@@ -270,7 +279,7 @@ the prop while taxiing or lifting off. Below 40 ft, an airborne pass also scours
 sand beneath and behind the plane. `advanceBeachGust()` raises the sand dust and
 knocks over sunbathers, volleyball and soccer players, and strollers. It also sends
 umbrellas and court balls flying. The nearest lifeguard heads to the plane's tail
-to yell. `lifeguardWindStep()` slows them in the headwind, and gusts sometimes push
+to wave. `lifeguardWindStep()` slows them in the headwind, and gusts sometimes push
 them back. After a calm spell, visitors get up and walk home, and umbrellas and balls
 come back. While a court or stroller is blown over, it can't be joined. All of this
 lasts only for the session: `resetFlight()` clears it on full resets, but parking

@@ -35,7 +35,7 @@ function drawWestChannel(){
     ctx.globalAlpha=1;ellipse(0,-28,5,5,color);ellipse(0,-28,1.6+2*pulse,1.6+2*pulse,'#fffed5');
     ctx.restore();
   }
-  ctx.textAlign='center';ctx.font='bold 9px sans-serif';
+  ctx.textAlign='center';ctx.font='700 9px "Barlow Condensed",sans-serif';
   rect(-39,-r-56,78,15,'#133f52');ctx.fillStyle='#fff4ca';ctx.fillText('FERRY ONLY',0,-r-45);
   ctx.restore();
 }
@@ -71,7 +71,6 @@ function startCrossing(){
   $('.map-stage').setAttribute('data-crossing','active');
   $('#crossingHud').hidden=false;
   $('#crossingProgress').max=CROSSING_LENGTH;
-  $('#toast').classList.remove('show');
   canvas.focus({preventScroll:true});
   updateCrossingHud();
 }

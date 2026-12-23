@@ -33,7 +33,6 @@ resetYacht();keys.clear();
 if(swim&&hasSwimPower()){
 player.x=pose.x;player.y=pose.y+43;swimming=true;yachtSwim=true;resetSwimMotion();
 waterEntrySplash={x:player.x,y:player.y,elapsed:0,owner:profileId,level:ageLevel,scale:1.5};
-toast('Swim north toward Whispering Island.');
 }else{player.x=YACHT_DOCK.x;player.y=YACHT_DOCK.y;}
 save();updateWaterControls();canvas.focus();
 }
@@ -1036,7 +1035,7 @@ for(let i=0;i<20;i++){
 const a=i*2.4,r=(.4+(i%5)/7)*(16+age*.22);
 ellipse(tx+Math.cos(a)*r,ty+Math.sin(a)*r+age*age*.00042,3,5,i%2?'#fff':'#1dcffa');
 }
-ctx.textAlign='center';ctx.font='bold 23px sans-serif';ctx.strokeStyle='#174365';ctx.lineWidth=4;
+ctx.textAlign='center';ctx.font='700 23px "Barlow Condensed",sans-serif';ctx.strokeStyle='#174365';ctx.lineWidth=4;
 ctx.strokeText('+'+GULL_REWARD,tx,ty-age*.09);ctx.fillStyle='#ffed8c';ctx.fillText('+'+GULL_REWARD,tx,ty-age*.09);
 }
 ctx.restore();

@@ -77,6 +77,14 @@ Do not assume every open panel pauses the world.
 
 ## Rendering and UI
 
+`toast()` updates a visually hidden live region for screen readers. Temporary status messages do not appear over gameplay.
+
+`dist/style.css` defines `--body` (DM Sans for reading and controls), `--display`
+(Barlow Condensed for headings and labels), and `--accent` (Knewave for titles and
+score highlights). Canvas labels use Barlow Condensed directly. Keep stacked decimal
+arithmetic monospaced so columns align. The Latin WOFF2 files and licenses in
+`dist/fonts/` come from Fontsource 5.2.5 and ship with the static site.
+
 `draw()` orchestrates Canvas layers; `resizeMap()` sets the backing resolution, world viewport,
 and transform. `camera` maps world coordinates into the viewport. See
 [rendering and effects](rendering-and-effects.md#layering-boundaries) for layering rules.

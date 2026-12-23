@@ -357,7 +357,7 @@ for(const dx of [-24,14])drawPane(dx,-19,10,14,'#39576a');
 drawGlassDoors(0,8);
 drawHipRoof(0,-30,34,'#426490');
 rect(-24,-43,48,11,'#213b60');
-ctx.textAlign='center';ctx.font='bold 6px monospace';ctx.fillStyle='#fff1c5';ctx.fillText('SPACE MUSEUM',0,-35);
+ctx.textAlign='center';ctx.font='700 6px "Barlow Condensed",sans-serif';ctx.fillStyle='#fff1c5';ctx.fillText('SPACE MUSEUM',0,-35);
 // A ringed planet above the sign.
 ellipse(0,-48,6,6,'#cf663f');ellipse(-1,-49,5,4,'#ffbb54');
 polygon([[-11,-44],[-5,-48],[-7,-46],[7,-50],[5,-51],[11,-52],[6,-48],[-6,-44]],'#ffea9b');
@@ -376,14 +376,14 @@ if(repair.blast&&repair.elapsed<10000){
 drawBoatExplosions([repair.blast]);
 }
 for(let i=0;i<2;i++){const progress=Math.min(1,Math.max(0,(repair.elapsed-1500)/3000)),wx=x-75+progress*(i?88:42);drawBoatRepairWorker(wx,y+13+i*5,{workerPose:progress<1?'walk':'work'},repair.elapsed,i);}
-ctx.fillStyle='#354c60';ctx.font='6px monospace';ctx.fillText('CREW REBUILDING',x,y+33);
+ctx.fillStyle='#354c60';ctx.font='600 6px "Barlow Condensed",sans-serif';ctx.fillText('CREW REBUILDING',x,y+33);
 }
 if(rocketSession?.phase==='boarding'){
 rect(x+10,y-42,24,2,'#9aaeb2');
 for(const dx of [13,19,25])rect(x+dx,y-42,2,1,'#d9cf9c');
 drawBoardingClimb(x+33,y,rocketSession.elapsed);
 }
-if(!repair&&rocketFireLaunchElapsed===null){ctx.font='6px monospace';ctx.fillStyle='#284b53';ctx.fillText('LAUNCH · 250 ◆ TICKET',x,y+27);}
+if(!repair&&rocketFireLaunchElapsed===null){ctx.font='600 6px "Barlow Condensed",sans-serif';ctx.fillStyle='#284b53';ctx.fillText('LAUNCH · 250 ◆ TICKET',x,y+27);}
 }
 // Clip in longitude before projecting. This keeps far-side islands behind the limb,
 // including the mainland polygon that stretches across the map's longitude seam.
@@ -563,7 +563,7 @@ function drawRocketSplash(){
   ctx.restore();
   drawCapsuleFoam(time,sink);ctx.restore();
 }
-function cockpitText(text,x,y,size=8,color='#dce9dd'){ctx.font=`${size}px monospace`;ctx.fillStyle=color;ctx.textAlign='center';ctx.fillText(text,x,y);}
+function cockpitText(text,x,y,size=8,color='#dce9dd'){ctx.font=`600 ${size}px "Barlow Condensed",sans-serif`;ctx.fillStyle=color;ctx.textAlign='center';ctx.fillText(text,x,y);}
 function drawRocketGame(){
 const s=rocketSession,w=WORLD.viewWidth,h=WORLD.viewHeight;
 if(['boarding','egress'].includes(s.phase))return false;

@@ -424,7 +424,7 @@ function drawBajaTerrain(g,track){
   // Race control board beside the mechanic bays, with a checkered end panel.
   box(266,194,1.4,9,'#78634d');box(317,194,1.4,9,'#78634d');
   box(262,182,61,14,'#815943');box(261,180,61,14,'#285e60');
-  box(262,181,59,.8,'#b9d6be');g.font='bold 7px monospace';g.fillStyle='#fff1cf';g.fillText('BAJA BONANZA',266,190);
+  box(262,181,59,.8,'#b9d6be');g.font='700 7px "Barlow Condensed",sans-serif';g.fillStyle='#fff1cf';g.fillText('BAJA BONANZA',266,190);
   for(let i=0;i<28;i++){const x=264+i*2,y=192;box(x,y,1.9,1,(i%2)?'#e8d9b9':'#3b5450');}
   g.restore();
 }

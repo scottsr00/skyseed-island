@@ -71,7 +71,7 @@ Five total catches unlock a Skyseed Angling Co. sponsorship celebration, unlimit
 steerable fishing boat at the fishing dock. The fishing boat launches and returns there, with a
 Launch fishing boat action in the normal map actions near the fishing dock, outside the fishing menu.
 Dock commands are Go fishing (F), Launch fishing boat (E, once sponsored), and Dive into the sea
-(X, when clear water is within reach). `canFishAtDock()` gates the dock actions and fishing shortcut. Persistent map hints explain casting and boat controls. X /
+(X, when clear water is within reach). `canFishAtDock()` gates the dock actions and fishing shortcut. Boarding and reboarding skip control tips. An empty tank still triggers a warning after reserve gas is applied. X /
 Exit boat automatically moors at a nearby dock, parallel to the pier, with the stern toward land and bow facing open
 water, then steps ashore. `nearbyBoatDock()` includes the berth approach and picks the closest
 berth; dock exits take priority over beach anchoring. `dockedBoatPose()` keeps a small hull gap (2.5 pixels for the ferry, four for owned boats) alongside the pier, sliding along its length
@@ -147,7 +147,7 @@ then its cowling, one engine at a time. The speedboat adds its windscreen frame 
 tow boat fits then finishes its tower. The ferry separately builds cabin walls, roof, windows,
 chimney, flagpole, and flag, each in two steps. Dock labels name the current feature and step.
 The crew descends under colored parachutes, lands on the pier, and folds the canopies before
-construction starts. Workers stand and hammer while building. On completion, each worker jumps
+construction starts. Workers grip the risers during descent. `drawRepairSprite` keeps their boots planted as they lean into staggered hammer swings while building. On completion, each worker jumps
 onto a waiting windsurfer and sails away through a clear sea lane, leaving an independent,
 0.42-scale shared boat foam wake. The bow-mounted mast and aft sail follow the heading,
 using the same surfboard, northwest wind-oriented rig, and articulated upwind rider

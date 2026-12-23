@@ -492,7 +492,7 @@ function drawOuterLandmarks(island){
 }
 
 function drawIslandTitle(title,x,y){
-  ctx.save();ctx.font='bold 7px monospace';ctx.textAlign='center';
+  ctx.save();ctx.font='700 7px "Barlow Condensed",sans-serif';ctx.textAlign='center';
   ctx.lineJoin='round';ctx.lineWidth=1.8;ctx.strokeStyle='#fff4c9c9';ctx.strokeText(title,x,y);
   ctx.fillStyle='#23483f';ctx.fillText(title,x,y);ctx.restore();
 }
@@ -503,6 +503,6 @@ function drawIslandBadge(x,y,done){
   polygon([[-8,-5],[-5,-8],[5,-8],[8,-5],[8,5],[5,8],[2,8],[0,11],[-2,8],[-5,8],[-8,5]],edge);
   rect(-7,-5,14,10,face);rect(-5,-7,10,14,face);
   rect(-5,-7,10,1,done?'#a8d873':'#ffffed');
-  ctx.font='bold 10px monospace';ctx.textAlign='center';ctx.fillStyle=done?'#fffbd3':edge;
+  ctx.font='700 10px "Barlow Condensed",sans-serif';ctx.textAlign='center';ctx.fillStyle=done?'#fffbd3':edge;
   ctx.fillText(done?'✓':'!',0,4);ctx.restore();
 }

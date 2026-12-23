@@ -139,7 +139,6 @@ function enterVillage(){
   closeMapPanel();
   state.village={...VILLAGE.landing};
   restoreVillage();update();canvas.focus({preventScroll:true});
-  toast('Ski to a building and press E or tap it. Find routes in the field journal.');
 }
 function villageNearby(){
   if(!snow)return -1;
@@ -164,7 +163,6 @@ function villageRide(ride){
   snow.sled=ride==='snowmobile'?{speed:0,bar:0,lean:0,stance:0,tread:0,air:null,landing:0,spray:[],emission:0}:null;
   if(snow.sled){
     snow.dx=-1;snow.dy=0;
-    toast('↑ Drive · ↓ Brake / reverse · ← → Steer · Hold Space to stand');
   }
   if(ride!=='walking'){snow.shovel=null;snow.toss=null;}
   snow.drag=null;snow.climbing=false;snow.gliding=false;snow.ride=ride;updateBoatInstruments();keys.clear();snow.moving=false;
@@ -187,7 +185,6 @@ function useVillageSite(){
       snow.fallenShovels.delete(action.jump);
       snow.shovel=action.jump;
       villageRide('walking');
-      toast('Find open snow in the western meadows to build a jump. Space to dig · X for skis');
     }
     canvas.focus({preventScroll:true});return;
   }

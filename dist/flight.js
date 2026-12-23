@@ -164,7 +164,6 @@ function useFlightSite(){
   $('.map-stage').setAttribute('data-plane','water');
   $('#planeControls').hidden=false;
   canvas.focus({preventScroll:true});updatePlaneControls();save();
-  toast('Floatplane ready! Space raises the throttle and Shift+Space lowers it. Full throttle lifts off. Arrows steer; ↓ brakes; X steps ashore; R returns home.');
 }
 function resetFlight(clearCrew=true){
   planeSession=null;flightLesson=null;
@@ -757,7 +756,7 @@ function drawFlightSchool(){
   rect(-9,0,18,2,'#db9961');rect(-9,0,18,1,'#ffdfa1');
   drawHipRoof(0,-20,30,'#c44c35');
   rect(-24,-31,48,10,'#274957');
-  ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillStyle='#fff3cd';ctx.fillText('FLIGHT SCHOOL',0,-24);
+  ctx.font='700 6px "Barlow Condensed",sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff3cd';ctx.fillText('FLIGHT SCHOOL',0,-24);
   rect(19,-50,1,15,'#48595a');
   for(let i=0;i<5;i++)rect(20+3*i,-50+i*.55+Math.sin(frame*.08-i)*.65,3,6-i*.7,i%2?'#ffefce':'#df4732');
   ctx.restore();
@@ -905,7 +904,7 @@ function drawPlaneRepair(){
   ctx.save();ctx.translate(PLANE_BERTH.x,PLANE_BERTH.y-59);
   const width=part.length*4+8;
   rect(-width/2,-6,width,11,'#244c5b');
-  ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillStyle='#fff2ba';
+  ctx.font='700 6px "Barlow Condensed",sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff2ba';
   ctx.fillText(part.toUpperCase(),0,2);ctx.restore();
 }
 
@@ -1341,8 +1340,8 @@ function planeDial(x,y,label,value,max,warning=false){
   ctx.save();ctx.rotate(-2.36+value/max*4.72);
   polygon([[-2,4],[0,-21],[2,4]],warning?'#f5492f':'#ffad59');ctx.restore();
   ellipse(0,0,3,3,'#aebab9');ellipse(0,0,1.6,1.6,'#20333c');
-  ctx.textAlign='center';ctx.fillStyle='#e6e4cb';ctx.font='bold 5px monospace';ctx.fillText(label,0,-7);
-  rect(-13,6,26,12,'#081f27');ctx.fillStyle=warning?'#ff9459':'#abf2cf';ctx.font='bold 10px monospace';ctx.fillText(Math.round(value),0,15);
+  ctx.textAlign='center';ctx.fillStyle='#e6e4cb';ctx.font='700 5px "Barlow Condensed",sans-serif';ctx.fillText(label,0,-7);
+  rect(-13,6,26,12,'#081f27');ctx.fillStyle=warning?'#ff9459':'#abf2cf';ctx.font='700 10px "Barlow Condensed",sans-serif';ctx.fillText(Math.round(value),0,15);
   ctx.restore();
 }
 function planeChart(p,x,y){
@@ -1389,12 +1388,12 @@ function drawPlanePanel(p,w,h){
   const gas=adminMode?100:currentProfile().planeFuel;
   for(const [i,label,val] of [[0,'GAS',gas],[1,'THROTTLE',p.throttle*100],[2,'ENERGY',state.power]]){
     const x=-183,y=-60+i*19;
-    ctx.font='bold 7px monospace';ctx.textAlign='left';ctx.fillStyle='#e2e7d3';ctx.fillText(label,x,y);
+    ctx.font='700 7px "Barlow Condensed",sans-serif';ctx.textAlign='left';ctx.fillStyle='#e2e7d3';ctx.fillText(label,x,y);
     ctx.textAlign='right';ctx.fillText(adminMode&&i!==1?'∞':Math.ceil(val)+'%',x+60,y);
     rect(x,y+3,60,5,'#152c33');rect(x+1,y+4,val*.58,3,val<15?'#ff845c':i===1?'#ffcd73':'#84e7c2');
   }
   ctx.save();ctx.translate(121,-58);ctx.scale(.69,.85);planeChart(p,0,0);ctx.restore();
-  ctx.font='bold 7px monospace';ctx.textAlign='center';ctx.fillStyle='#fff1c8';
+  ctx.font='700 7px "Barlow Condensed",sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff1c8';
   const bearing=(Math.round(p.heading*180/Math.PI+90)%360+360)%360;
   ctx.fillText(['N','NE','E','SE','S','SW','W','NW'][Math.round(bearing/45)%8]+'  '+String(bearing).padStart(3,'0')+'°',157,-17);
   // Artificial horizon and rotating yoke.
@@ -1660,20 +1659,5 @@ function drawBeachGust(){
       characterLimb([[d.x,d.y-3],[d.x-d.vx*.07,d.y-3-d.vy*.07]],'#a98551',.8);
     }
     ctx.restore();
-  }
-  drawLifeguardComplaint();
-}
-function drawLifeguardComplaint(){
-  const c=beachGust.complaint;
-  if(!c||!planeSession)return;
-  const guard=beachLifeguards[c.guard];
-  if(guard.warning!=='plane')return;
-  const {x,y}=guard;
-  ctx.font='bold 7px monospace';ctx.textAlign='center';
-  if(guard.phase==='waving'){
-    rect(x-47,y-49,94,13,'#fff6dd');ctx.fillStyle='#a03f36';ctx.fillText('STOP BLASTING SAND!',x,y-40);
-  }else if(guard.phase==='running'){
-    const shout=Math.floor(guard.gait/40)%2?'HEY!':'STOP!';
-    rect(x-15,y-41,30,11,'#fff6dd');ctx.fillStyle='#a03f36';ctx.fillText(shout,x,y-33);
   }
 }

@@ -17,7 +17,7 @@ function rentSurfboard(){
 if(!nearSurfShack()||state.surfRental)return;
 if(state.crystals<SURF_RENTAL_COST){toast('A surfboard rental costs 20 crystals. Solve more problems to earn the rest.');return;}
 state.crystals-=SURF_RENTAL_COST;state.surfRental=true;surfClock=0;update();updateSurfUI();
-toast('Surfboard rented! The swell is building. Paddle out from the beach, then press Space near a curling lip.');
+toast('Surfboard rented!');
 }
 function startSurfing(){
 if(!requireActivityPower())return;
@@ -426,8 +426,8 @@ for(const dx of [-2,1])rect(x+dx,y-15,1,1,'#483236');
 rect(x-4,y-11,8,4,'#e96f42');
 rect(x-20,y-7,40,4,'#85482f');rect(x-20,y-7,40,1,'#ffda87');
 rect(x-25,y-43,50,10,'#224958');
-ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillStyle='#fff0c5';ctx.fillText('SURF RENTALS',x,y-35);
-ctx.font='6px monospace';ctx.fillStyle='#48615a';ctx.fillText(state.surfRental?'YOUR BOARD IS READY':'20 ◆ · RENT A BOARD',x,y+10);
+ctx.font='700 6px "Barlow Condensed",sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff0c5';ctx.fillText('SURF RENTALS',x,y-35);
+ctx.font='600 6px "Barlow Condensed",sans-serif';ctx.fillStyle='#48615a';ctx.fillText(state.surfRental?'YOUR BOARD IS READY':'20 ◆ · RENT A BOARD',x,y+10);
 for(let i=0;i<3;i++){ctx.save();ctx.translate(x+39+i*7,y-11);ctx.rotate(.12+i*.05);ellipse(0,0,3,15,['#df9b78','#8cb3b9','#e9ce8c'][i]);rect(-.5,-11,1,22,'#f7ebc7');ctx.restore();}
 }
 // Quantized contours keep the water in the same pixel scale as the island art.
@@ -1846,7 +1846,7 @@ if(s.phase!=='takeoff'&&s.phase!=='popup')drawSurfTubeOccupant(()=>drawSurfRider
 // A board on top of the crest stays in front of its foam fringe.
 if(s.phase==='takeoff'||s.phase==='popup'){drawSurfBoardWake();drawSurfTakeoffRider(x,y);}
 for(let i=0;i<35;i++){const x=((i*41+(s.scroll||0)*1.15)%510+510)%510-15;rect(x,282+i%5*4,8+i%4*3,2,i%3?'#b9e6db':'#e0f5e5');}
-if(s.phase==='takeoff'||s.phase==='popup'){ctx.font='7px monospace';ctx.textAlign='left';ctx.fillStyle='#dff0ce';ctx.fillText(s.phase==='takeoff'?'TAP SPACE · CATCH THE WAVE':'PUSH UP · FEET THROUGH · DROP IN',14,117);}
-if(s.phase==='results'){rect(94,105,292,89,'#1d5350e8');ctx.fillStyle='#fff0c7';ctx.textAlign='center';ctx.font='bold 16px monospace';ctx.fillText('HEAT COMPLETE',240,130);ctx.font='12px monospace';ctx.fillText(`${Math.floor(s.score)} POINTS`,240,153);ctx.font='8px monospace';ctx.fillText(`BEST ${state.surfBest||0} · RENTAL STILL ACTIVE`,240,175);}
+if(s.phase==='takeoff'||s.phase==='popup'){ctx.font='600 7px "Barlow Condensed",sans-serif';ctx.textAlign='left';ctx.fillStyle='#dff0ce';ctx.fillText(s.phase==='takeoff'?'TAP SPACE · CATCH THE WAVE':'PUSH UP · FEET THROUGH · DROP IN',14,117);}
+if(s.phase==='results'){rect(94,105,292,89,'#1d5350e8');ctx.fillStyle='#fff0c7';ctx.textAlign='center';ctx.font='700 16px "Barlow Condensed",sans-serif';ctx.fillText('HEAT COMPLETE',240,130);ctx.font='600 12px "Barlow Condensed",sans-serif';ctx.fillText(`${Math.floor(s.score)} POINTS`,240,153);ctx.font='600 8px "Barlow Condensed",sans-serif';ctx.fillText(`BEST ${state.surfBest||0} · RENTAL STILL ACTIVE`,240,175);}
 ctx.restore();
 }
