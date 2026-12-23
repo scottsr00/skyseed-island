@@ -19,13 +19,45 @@ origin retains access to saves; a different origin has separate storage. Failed 
 | Legacy explorer age saves | `skyseed-v1` for 11–12; `skyseed-v1-${age}` for other ages |
 | Other explorer age saves | `skyseed-profile-${id}-${age}` |
 | Legacy age preference | `skyseed-age`; selected age is also kept in each profile |
-| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, floatplane gas, permanent rocket ticket and earned launch fuel |
+| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, floatplane gas, permanent rocket ticket, earned launch fuel, free Frostpine travel, pine positions and jump shapes |
 | Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, island visits, Flight School lesson, parked floatplane and boarding point, space museum exhibit cursor, and saved travel state |
 | Session only | Active mini-game simulation, creature rides, effects, admin mode with unlimited energy and boat gas |
+
+The age save holds `friends` (completed favors by venue name) and `practice` (skill scores from −2 to 3). Missing maps start empty. Adventure resets clear both. Flags, Parcel Run and vehicle trim derive from the favor counts. Incomplete requests are session-only.
 
 Some profile-wide values are mirrored into `state` for runtime use. Field location alone does
 not establish ownership: inspect normalization and `save()` too. Travel state includes a
 single-use ferry ticket and remaining ride time; ferry access is not permanent gear.
+
+The first successful West Passage saves `villagePass` on the explorer, including when
+the player immediately sails back. Changing age or restarting the adventure keeps access.
+A full profile reset clears it. The age save holds `village` coordinates only while ashore
+in Frostpine. The usual `x` and `y` remain the island return position. Reloading in the
+village restores skis, with invalid coordinates falling back to the terminal. The borrowed
+vehicle, blade position, temporary tracks and destination arrow last only for the session.
+The age save keeps `groomedTrails` as polylines until a Weather Station snowfall or adventure reset.
+Requesting snow commits the reset immediately. The storm and plow runs last only for
+the visit. Leaving or reloading restores the original roads immediately. The explorer
+profile keeps `plowedTrees` keyed by forest generator index across ages, ferry trips,
+reloads and adventure resets. `loadVillageForest()` imports older age saves once,
+preferring the active level on conflicts. An empty profile map records a restored
+forest so older saves cannot undo a visit to Reforestation House.
+
+Each successful shovel stroke saves the height and both tabletop edges in
+the explorer’s `jumpShapes`, keyed by the original peak coordinates. These
+survive age changes and adventure restarts. A full profile reset clears them.
+Player-built jumps use the same format with `custom: true` and integer
+peak coordinates in the western meadows. `jumpOrigins()` includes those
+locations alongside the five original peaks when loading. `normalizeJumpShapes()`
+ignores malformed builds and unmarked locations outside the original five.
+When older builds crowd another ramp, it trims the longer facing extension
+one stroke at a time until the required clearance is restored. Heights and
+unrelated ends are preserved.
+`restoreMeadowJumps()` uses the original shape for any missing jump.
+Height 5 saves the last step before removal. At zero, a custom jump’s entry
+is deleted. An original peak keeps a `removed: true` marker so it stays
+absent and its site is available for new builds across reloads.
+The shovel and walking mode are temporary.
 
 ## Profile management and resets
 
@@ -88,11 +120,13 @@ and repair timer clear on reload, age or profile changes and resets.
 
 ## Admin override
 
-Settings → Admin override accepts password `12346`. Unlocking sets the active explorer’s current
+While active, the Jump to controls call `adminTravel()` to end the current activity and save a new location on Main Island, Mainland Beach, Rocket Island, the yacht dock, or Frostpine Village.
+
+Settings → Admin override accepts password `admin`. Unlocking sets the active explorer’s current
 math level to 100,000 crystals and grants all crystal purchases without charging the balance.
 The current level receives all island upgrades, a surfboard rental, one ferry ticket, five bait,
 lures, a windsurfer, a wakeboard, and waterskis. The explorer receives the beach pass, jet ski,
-permanent rocket ticket, and Carnival Yacht pass. The balance also unlocks the speedboat.
+permanent rocket ticket, Carnival Yacht pass and free Frostpine travel without a crossing. The balance also unlocks the speedboat.
 The grants save immediately under their normal ownership and reset rules. Unlocking leaves the
 explorer in place and preserves any running ferry timer.
 

@@ -170,6 +170,73 @@ if(p.x<camera.x-180||p.x>camera.x+WORLD.viewWidth+180||p.y<camera.y-110||p.y>cam
 if(yachtSession)drawYachtJetWash(yachtSession.clock);
 drawYachtHull(p);
 }
+function drawYachtDeck(step){
+const deck=[[-64,-23],[-35,-29],[24,-29],[49,-21],[66,0],[49,21],[24,29],[-35,29],[-64,23]];
+polygon(deck,'#ac7649');
+for(let x=-60;x<64;x+=4){
+const w=boatSprayHullWidth(deck.slice(4),x)-.8;
+characterRect(x-1.6,-w,3.45,w*2,'#e7b779');
+}
+if(step!==2)return;
+characterLimb([...deck,deck[0]],'#fffae0',1.2);
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+// Covered lifeboats hanging from pairs of davits.
+for(let x=-50;x<=22;x+=14){
+const y=x<-35?25:27;
+for(const dx of [-3,3])characterLimb([[x+dx,y-4],[x+dx,y+3]],'#819ca1',1.4);
+characterLimb([[x-3,y],[x+3,y]],'#ac432c',5.8);
+characterLimb([[x-3,y-.4],[x+3,y-.4]],'#ff8041',5);
+rect(x-3,y-2,6,3,'#fff1b9');rect(x-2,y-1,4,1,'#487887');
+}
+characterLimb([[33,26],[50,19],[66,0]],'#fffbe5',1.4);
+for(const a of [39,43,47])rect(a,20,1,3,'#d0e4d9');
+ctx.restore();
+}
+for(const x of [-60,58]){
+rect(x-2,-5,4,10,'#875937');
+for(const y of [-3,3]){
+ellipse(x,y,2.3,2.3,'#284e5f');ellipse(x,y,1.4,1.4,'#c9dcd6');
+}
+}
+}
+function drawYachtBridge(){
+polygon([[-51,-13],[31,-15],[31,14],[-51,13]],'#b6d2cc');
+rect(-49,-11,78,22,'#fce5b9');
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+for(let x=-48;x<30;x+=6){
+rect(x,14,4,3,'#204763');rect(x,14,3,1,'#79c7ce');
+}
+for(const x of [15,21]){
+rect(x,4,4,7,'#c88d5a');rect(x,3,4,7,'#fff9e3');rect(x,5,4,4,'#47b9c3');
+}
+ctx.restore();
+}
+// Faceted bridge glazing with swept reflections and a pair of radar domes.
+polygon([[31,-16],[43,-13],[50,-8],[50,8],[43,13],[31,16]],'#20445c');
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+polygon([[36,1],[48,1],[48,7],[36,9]],'#4189a3');
+polygon([[36,2],[46,2],[41,6],[36,7]],'#a1e6df');
+polygon([[36,10],[48,8],[42,12],[34,14]],'#81cfdb');
+characterLimb([[35,0],[34,10],[31,16]],'#f9fff2',2);
+ellipse(30,8,3,3,'#689399');ellipse(30,7,2.6,2.6,'#ffffff');
+ctx.restore();
+}
+drawBoatRunningLights(38,17);
+}
+function drawYachtPool(step){
+ellipse(-36,0,12,10,'#388099');ellipse(-36,0,11,9,'#ffffef');
+ellipse(-36,0,9,7,'#1faab8');ellipse(-36,1,8,5,'#61e3d8');
+for(const y of [-2,1,4])characterLimb([[-40,y],[-38,y-.7],[-36,y]],'#cbfff1',.9);
+if(step!==2)return;
+const tube=Array.from({length:40},(_,i)=>[-18-i*.73,-4+Math.sin(i*.22)*7]);
+characterLimb(tube.map(([x,y])=>[x,y+2]),'#3750675c',5);
+characterLimb(tube,'#27587a',5);characterLimb(tube,'#40c7df',3.7);
+characterLimb(tube.map(([x,y])=>[x,y-.7]),'#b7ffff',1.2);
+for(const i of [4,15,28,38])characterLimb([tube[i],tube[i+1]],'#fff6c7',4.3);
+}
 function drawYachtHull(p,build){
 const part=name=>boatBuildPart(build,name);
 ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.heading);
@@ -178,30 +245,36 @@ yachtLine([[-68,0],[75,0]],'#a0774a',3);
 for(let x=-60;x<=60;x+=12){const width=x>40?16:28;yachtLine([[x-4,-width],[x,0],[x-4,width]],'#d3ab78',2);}
 ctx.restore();return;
 }
-polygon(YACHT_HULL,'#356975',4);polygon(YACHT_HULL,'#d24c41',2);polygon(YACHT_HULL,boatBuildColor(build,'#faf4df'));
-if(part('deck')){
-polygon([[-64,-24],[24,-29],[49,-21],[66,0],[48,20],[23,29],[-64,24]],'#d9b381');
-if(part('deck')===2)for(const side of [-1,1]){
-for(let x=-59;x<33;x+=9){rect(x,side*27-2,6,4,'#eb7945');rect(x,side*27-2,6,1,'#fff1b9');}
-}
-}
+// Lift each tier vertically on screen as the yacht changes course.
+const lift=(height)=>ctx.translate(-Math.sin(p.heading)*height,-Math.cos(p.heading)*height);
+lift(-5);polygon(YACHT_HULL,boatBuildColor(build,'#214760'));
+lift(2);polygon(YACHT_HULL,boatBuildColor(build,'#e7553f'));
+lift(2);polygon(YACHT_HULL,boatBuildColor(build,'#315d73'));
+lift(2);polygon(YACHT_HULL,boatBuildColor(build,'#faf4df'));
+if(part('deck'))drawYachtDeck(part('deck'));
 if(part('bridge')){
-polygon([[-54,-18],[36,-21],[52,-12],[54,10],[38,20],[-54,18]],'#a2bec1',3);
-polygon([[-54,-18],[36,-21],[52,-12],[54,10],[38,20],[-54,18]],'#fffdf2');
-if(part('bridge')===2){
-rect(-48,-13,78,24,'#d5e1da');rect(-42,-10,68,18,'#f6f1de');
-polygon([[32,-16],[43,-13],[49,-8],[49,7],[43,12],[32,15]],'#376477');
-for(let i=-48;i<32;i+=7){rect(i,15,4,2,'#355a70');rect(i,-17,4,2,'#355a70');}
-}}
-if(part('flume')){
-ellipse(-39,0,9,8,'#fffbed');ellipse(-39,0,7,6,'#45c8c8');
-// Looping aqua flume and crimson split exhaust funnel.
-const tube=Array.from({length:39},(_,i)=>[-56+i*.86,-4+Math.sin(i*.23)*7]);
-if(part('flume')===2){yachtLine(tube,'#438fa4',3.8);yachtLine(tube,'#a4f8ed',1.8);}
+const bridge=[[-54,-18],[36,-21],[52,-12],[54,10],[38,20],[-54,18]];
+polygon(bridge,'#31677e');lift(2);polygon(bridge,'#9cc5c9');
+lift(3);polygon(bridge,'#fffdf2');
+if(part('bridge')===2)drawYachtBridge();
 }
-if(part('funnel'))polygon([[-9,8],[4,7],[6,1],[13,-12],[11,-17],[-1,-11],[-14,-18],[-18,-14],[-10,-3]],'#cb4344');
-if(part('funnel')===2)polygon([[-18,-14],[-14,-18],[-1,-11],[11,-17],[13,-12],[-1,-6]],'#24475c');
-if(!build&&yachtSession?.phase==='cruise')character(20,1,false);
+if(part('flume'))drawYachtPool(part('flume'));
+if(part('funnel')){
+const stack=[[-9,8],[4,7],[6,1],[13,-12],[11,-17],[-1,-11],[-14,-18],[-18,-14],[-10,-3]];
+polygon(stack,'#922d34');lift(3);polygon(stack,'#f15d45');
+if(part('funnel')===2){
+polygon([[-18,-14],[-14,-18],[-1,-11],[11,-17],[13,-12],[-1,-6]],'#24475c');
+for(const side of [-1,1]){
+for(let a=4;a<=12;a+=3)characterLimb([[-1+side*a,-7-a*.5],[-1+side*(a-1),-10-a*.5]],'#69969d',1);
+}
+characterLimb([[-11,-4],[-1,1],[7,-4]],'#fff5d8',2);
+characterLimb([[-7,4],[2,4]],'#b33036',1.2);
+}
+lift(-3);
+}
+if(!build&&yachtSession?.phase==='cruise'){
+ctx.translate(20,1);ctx.rotate(-p.heading);character(0,0,false);
+}
 ctx.restore();
 }
 // A broad work deck sits along the south side of the yacht.
@@ -217,15 +290,31 @@ return [[-63,-11],[48,-11],[65,-3],[68,1],[48,12],[-63,12]].map(([dx,dy])=>[x+dx
 }
 function drawYachtWorkboat(repair){
 const hull=yachtWorkboatHull(repair),[stern,rail]=hull;
-polygon(hull,'#234651',3);polygon(hull,'#d98a42');
+polygon(hull,'#234651',4);polygon(hull,'#ab4b2e',2);polygon(hull,'#f39539');
 ctx.save();ctx.translate(stern[0],stern[1]);
-rect(3,2,rail[0]-stern[0]-4,17,'#ac946e');
-for(let x=7;x<109;x+=9)rect(x,3,1,15,'#97805d');
-for(let x=8;x<116;x+=24)ellipse(x,21,4,2.5,'#364a50');
-polygon([[112,5],[118,6],[123,11],[112,15]],'#e9e5c9');
-rect(113,7,4,6,'#496e77');
-yachtLine([[4,15],[4,-18],[20,-30],[8,-20],[4,1]],'#edb753',2);
-yachtLine([[20,-30],[20,-17],[22,-15],[24,-17]],'#475a59',1);
+rect(3,2,rail[0]-stern[0]-4,17,'#926644');
+for(let x=4;x<108;x+=8){
+rect(x,3,7,15,'#d3a56e');rect(x,3,1,15,'#efc28b');
+for(const y of [4,17])characterEllipse(x+3,y,.6,.6,'#806045');
+}
+for(let x=8;x<110;x+=24)drawWorkboatFender(x,22);
+for(const x of [24,56,88]){
+rect(x,7,11,7,'#74543d');rect(x,6,11,7,'#4b646b');
+for(let i=1;i<10;i+=2)rect(x+i,7,1,5,'#81999a');
+}
+// Forward wheelhouse and the stern derrick with a reeved hook.
+rect(116,-5,10,20,'#244557');rect(117,-4,8,16,'#fff0bd');
+rect(118,-2,6,8,'#28576e');rect(119,-1,2,6,'#86d7d9');rect(122,-1,1,6,'#57a7b3');
+rect(114,-7,14,4,'#d34e2d');rect(115,-7,12,1,'#ffbb67');
+rect(119,-10,4,3,'#ffe379');
+rect(1,5,8,12,'#384e57');
+const boom=[[5,12],[5,-17],[21,-29]];
+characterLimb(boom,'#314853',5);characterLimb(boom,'#ffab28',3);
+characterLimb([[5,-4],[10,-18],[20,-28]],'#d1892a',1.6);
+characterLimb([[21,-29],[21,-16],[23,-14],[25,-16]],'#354b55',1.2);
+for(const [x,y] of boom){
+ellipse(x,y,2.6,2.6,'#334753');ellipse(x,y,1.35,1.35,'#ffdb6b');
+}
 ctx.restore();
 }
 function yachtGradient(y1,y2,stops){

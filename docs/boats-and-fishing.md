@@ -43,8 +43,10 @@ Passes, and Watersports. The jet ski button includes its dock location. Ferry Pa
 Buying a pass here does not move the player or start the timer.
 E at the dock shows a compact map confirmation: Enter/E uses the ticket (or buys and
 boards for 25 crystals), and Escape cancels. The upper-right countdown matches the speed and trim
-instruments. Time pauses during fishing, question dialogs and the West Passage, but continues ashore; reboard the
-parked ferry while time remains. At zero the ferry stops in place and cannot be controlled, but
+instruments. Time pauses during fishing, question dialogs and the West Passage, but continues ashore.
+While time remains, reboard beside the parked ferry or use either ferry dock to recall it
+and resume the ride. This also works after switching boats or reloading. Reboarding
+costs no crystals and keeps the remaining time. At zero the ferry stops in place and cannot be controlled, but
 fishing and disembarking still work. After its rider leaves, the expired ferry returns to the main
 dock. Occupied rides and remaining time survive reloads. Legacy permanent passes are removed;
 Crystal Cavern no longer requires one.
@@ -54,6 +56,11 @@ The red and green buoys on the western edge and minimap mark the
 and gives the ferry clearance between the markers. `moveBoat()` checks the swept path
 for westbound entry before the world-edge turn. Ordinary ferry travel remains free at
 zero energy, including the return from a crossing.
+
+Finishing West Passage unlocks a separate [Frostpine](world-and-travel.md#frostpine-village)
+trip at either pier. The crossing ferry parks at the main pier when the explorer steps
+ashore. The ride timer stays paused in Frostpine. Returning from the village leaves the
+explorer on the departure pier with the remaining ferry time intact.
 
 Tickets and remaining time belong to the current age save. See the save document for migration
 from obsolete permanent passes.
@@ -259,6 +266,8 @@ explorer-wide lifetime badge total.
 `drawFishingAngler()` renders the detailed explorer, braced legs, jointed arms, and attached reel for
 idle aiming, casting, and hooked-fish retrieval on shore and all three boats. `hookedFishingPose()`
 drives the loaded-rod lean and reel crank from elapsed simulation time and each accepted pull.
+The angler shifts weight over planted shoes, braces the rod with the far hand and turns
+the crank with the near hand. The head stays angled toward the water as the torso leans.
 Fishing replaces the ordinary walking/boat occupant sprite so no static arms remain beneath the pose.
 Drawing does not advance fishing state; dialogs pause the cast and reel animation clocks.
 

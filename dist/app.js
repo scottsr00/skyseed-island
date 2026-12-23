@@ -7,10 +7,8 @@ const JETSKI_DOCK={x:805,y:510},JETSKI_MOORING={x:827,y:537},JETSKI_COST=150;
 const SPEEDBOAT_DOCK={x:318,y:256},SPEEDBOAT_MOORING={x:345,y:271},SPEEDBOAT_UNLOCK_CRYSTALS=100;
 // Island shores span x=48…3008. Equal ocean margins center them in the expanded map.
 const WORLD={left:-1672,right:4728,width:6400,height:1800,viewWidth:480,viewHeight:300};
-const POWER_ENABLED=true,POWER_MAX=100,POWER_PER_ANSWER=50,ENERGY_BASE_SECONDS=180;
-// Register new activities here, in currentEnergyActivity(), and in finishExhaustedActivity().
-// Full-meter durations: light 4 minutes, moderate 3, strenuous 2.
-const ENERGY_ACTIVITY_EFFORT=Object.freeze({crossing:.55,frisbee:.75,slingshot:.75,fishing:1,riding:1,swimming:1.5,volleyball:1.5,surfing:1.5,watersports:1.5,windsurfing:1.5,rocket:1,plane:.55,skydiving:.45,quad:1,motocross:1});
+const POWER_ENABLED=true,POWER_MAX=100,POWER_PER_ANSWER=20,ENERGY_BASE_SECONDS=600;
+const RECHARGE_SECONDS=300;
 const defaults={patrolBest:0,spaceQuestionIndex:0,flightIndex:0,parkedPlane:null,surfRental:false,surfBest:0,beachPass:false,speedboat:false,jetski:false,windsurfer:false,wakeboard:false,waterskis:false,power:POWER_MAX,boatIsland:null,boatIslandsVisited:[],parkedBoat:null,crystals:0,earnedCrystals:0,solved:[],upgrades:[],x:230,y:176,sound:false,ferryTicket:false,ferryRemaining:0,ferryAboard:false,travelRules:2,bait:0,fishingLure:false,sponsorshipAnnounced:false,catches:{},tradingTickets:0,squishyInventory:null,squishyClaims:0};
 const FERRY_PRICE=25,FERRY_RIDE_DURATION=5*60*1000,FUEL_TANK_DURATION=5*60*1000;
 const FISH_IDS=['bass','salmon','catfish','snook','redfish','trout','tarpon','wahoo','kingfish','tuna','octopus','shark'];
@@ -25,7 +23,7 @@ try{
 ageLevel=normalizeAge(localStorage.getItem('skyseed-age'));
 const stored=JSON.parse(localStorage.getItem(PROFILE_KEY));
 if(stored&&Array.isArray(stored.profiles)){
-const ids=new Set();profiles=stored.profiles.filter(p=>p&&typeof p.id==='string'&&/^(legacy|p[0-9]+)$/.test(p.id)&&!ids.has(p.id)&&ids.add(p.id)&&typeof p.name==='string'&&p.name.trim()).map(p=>({id:p.id,name:p.name.trim().slice(0,24),character:p.character==='girl'?'girl':'boy',quad:p.quad===true,dirtBike:p.dirtBike===true,yachtPass:p.yachtPass===true,planeFuel:p.planeFuel,rocketPass:p.rocketPass===true,rocketFuel:Number.isSafeInteger(p.rocketFuel)?Math.max(0,Math.min(999,p.rocketFuel)):0,fuel:p.fuel?{fishing:clampFuel(p.fuel.fishing),speedboat:clampFuel(p.fuel.speedboat),jetski:clampFuel(p.fuel.jetski)}:undefined,reserveGas:Math.max(0,Number(p.reserveGas)||0),lifetimeCatches:p.lifetimeCatches?normalizeCounts(p.lifetimeCatches):undefined,beachPass:p.beachPass===true||p.anchor===true,speedboat:p.speedboat===true,jetski:p.jetski===true,power:Number.isFinite(p.power)?Math.max(0,Math.min(POWER_MAX,p.power)):undefined,age:normalizeAge(p.age)}));
+const ids=new Set();profiles=stored.profiles.filter(p=>p&&typeof p.id==='string'&&/^(legacy|p[0-9]+)$/.test(p.id)&&!ids.has(p.id)&&ids.add(p.id)&&typeof p.name==='string'&&p.name.trim()).map(p=>({id:p.id,name:p.name.trim().slice(0,24),character:p.character==='girl'?'girl':'boy',villagePass:p.villagePass===true,plowedTrees:p.plowedTrees,jumpShapes:normalizeJumpShapes(p.jumpShapes),quad:p.quad===true,dirtBike:p.dirtBike===true,yachtPass:p.yachtPass===true,planeFuel:p.planeFuel,rocketPass:p.rocketPass===true,rocketFuel:Number.isSafeInteger(p.rocketFuel)?Math.max(0,Math.min(999,p.rocketFuel)):0,fuel:p.fuel?{fishing:clampFuel(p.fuel.fishing),speedboat:clampFuel(p.fuel.speedboat),jetski:clampFuel(p.fuel.jetski)}:undefined,reserveGas:Math.max(0,Number(p.reserveGas)||0),lifetimeCatches:p.lifetimeCatches?normalizeCounts(p.lifetimeCatches):undefined,beachPass:p.beachPass===true||p.anchor===true,speedboat:p.speedboat===true,jetski:p.jetski===true,power:Number.isFinite(p.power)?Math.max(0,Math.min(POWER_MAX,p.power)):undefined,age:normalizeAge(p.age)}));
 if(profiles.length){profileId=profiles.some(p=>p.id===stored.active)?stored.active:profiles[0].id;ageLevel=profiles.find(p=>p.id===profileId).age;}
 }
 }catch{storageOK=false;}
@@ -60,18 +58,38 @@ crystals:100000,power:POWER_MAX,upgrades:upgrades.map(upgrade=>upgrade.id),
 beachPass:true,jetski:true,windsurfer:true,wakeboard:true,waterskis:true,
 surfRental:true,ferryTicket:true,bait:5,fishingLure:true
 });
-Object.assign(profile,{rocketPass:true,yachtPass:true});
+Object.assign(profile,{rocketPass:true,yachtPass:true,villagePass:true});
 Object.assign(profile.fuel,{fishing:100,speedboat:100,jetski:100});
 if(restartBoat)startBoatEngines(false);
 update();chime();
-feedback.className='feedback success';feedback.textContent='Balance set to 100,000 crystals. All purchases are ready.';
+feedback.className='feedback success';feedback.textContent='Balance set to 100,000 crystals. All purchases are ready. Travel to Frostpine free from either ferry pier.';
 }
 $('#adminOverrideForm').onsubmit=e=>{e.preventDefault();applyAdminOverride();};
 function updateAdminModeUI(){
 $('#adminModeStatus').textContent=adminMode?'Admin mode active · unlimited energy, boat gas and plane gas':'Admin mode inactive';
 $('#exitAdminMode').hidden=!adminMode;
+$('#adminTravel').hidden=!adminMode;
 $('#adminOverrideForm').hidden=adminMode;
 }
+function clearTravelSession(){
+closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetFlight();resetCrossing();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;sharkFins=[];boatPosition={...BOAT_MOORING};resetBoatMotion();pendingCast=null;keys.clear();
+voyage=null;walkingHop=null;sharkRide=null;sharkWake=[];
+}
+function adminTravel(destination){
+if(!adminMode)return;
+save();
+clearTravelSession();
+restoreParkedBoat();
+state.village=destination===VILLAGE.landing?{...destination}:null;
+const landing=state.village?dock:destination;
+player.x=landing.x;player.y=landing.y;
+restoreVillage();update();draw();canvas.focus({preventScroll:true});
+}
+$('#jumpMain').onclick=()=>adminTravel({x:230,y:176});
+$('#jumpBeach').onclick=()=>adminTravel(mainlandBeach);
+$('#jumpRocket').onclick=()=>adminTravel(ROCKET_SAFE);
+$('#jumpYacht').onclick=()=>adminTravel(YACHT_DOCK);
+$('#jumpFrostpine').onclick=()=>adminTravel(VILLAGE.landing);
 function exitAdminMode(){
 adminMode=false;updateAdminModeUI();updatePowerMeter();
 $('#adminFeedback').textContent='';$('#adminFeedback').className='feedback';
@@ -108,11 +126,11 @@ function switchProfile(id,{saveCurrent=true,force=false}={}){
 if((id===profileId&&!force)||!profiles.some(p=>p.id===id))return;
 if(voyage){$('#profileFeedback').textContent='Switch profiles after the ferry arrives.';$('#profileSelect').value=profileId;return;}
 if(saveCurrent)save();adminMode=false;cancelFlash();for(const dialog of ['challenge','flash','sponsorship'])if($('#'+dialog).open)$('#'+dialog).close();
-closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetFlight();resetCrossing();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;sharkFins=[];boatPosition={...BOAT_MOORING};resetBoatMotion();pendingCast=null;keys.clear();
+clearTravelSession();
 profileId=id;ageLevel=currentProfile().age;KEY=progressKey();state=loadProgress();restoreParkedBoat();questions=questionsByAge[ageLevel];
 player.x=Number.isFinite(state.x)?state.x:230;player.y=Number.isFinite(state.y)?state.y:176;
 if(!canWalk(player.x,player.y)){player.x=230;player.y=176;}
-active=0;answerComplete=false;near=-1;update();checkSponsorship();openMapPanel('settingsPanel');$('#profileFeedback').textContent='';draw();toast(`${currentProfile().name}’s island is ready!`);
+active=0;answerComplete=false;restoreVillage();update();checkSponsorship();openMapPanel('settingsPanel');$('#profileFeedback').textContent='';draw();toast(`${currentProfile().name}’s island is ready!`);
 }
 // Confirm against the saved profile identity, rather than the editable name field.
 let pendingProfileAction=null;
@@ -164,6 +182,7 @@ $('#confirmProfileAction').onclick=confirmProfileAction;
 function loadProgress(){
 let loaded={...defaults,solved:[],upgrades:[]};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.solved)&&Array.isArray(s.upgrades))loaded={...defaults,...s,travelRules:s.travelRules===2?2:1,solved:[...new Set(s.solved.filter(n=>Number.isInteger(n)&&n>=0&&n<QUESTION_COUNT))],upgrades:[...new Set(s.upgrades.filter(n=>['cottage','garden','bridge'].includes(n)))],crystals:Math.max(0,Number(s.crystals)||0)};}catch{storageOK=false;}
+loadVillageForest(currentProfile(),loaded);
 loaded.surfRental=loaded.surfRental===true;loaded.surfBest=Number.isFinite(loaded.surfBest)?Math.max(0,Math.floor(loaded.surfBest)):0;
 loaded.patrolBest=Number.isSafeInteger(loaded.patrolBest)?Math.max(0,loaded.patrolBest):0;
 const plane=loaded.parkedPlane;
@@ -175,6 +194,10 @@ loaded.flightIndex=Number.isSafeInteger(loaded.flightIndex)?Math.max(0,loaded.fl
 currentProfile().planeFuel=Number.isFinite(currentProfile().planeFuel)?clampFuel(currentProfile().planeFuel):0;
 loaded.spaceQuestionIndex=Number.isInteger(loaded.spaceQuestionIndex)?Math.max(0,loaded.spaceQuestionIndex)%20:0;
 currentProfile().rocketFuel=Number.isSafeInteger(currentProfile().rocketFuel)?Math.max(0,Math.min(999,currentProfile().rocketFuel)):0;
+for(const key of ['friends','practice']){
+  loaded[key]=Object.fromEntries(Object.entries(loaded[key]??{}).filter(([,n])=>
+    Number.isSafeInteger(n)&&(key==='friends'?n>=0:n>=-2&&n<=3)));
+}
 loaded.wakeboard=loaded.wakeboard===true;
 loaded.waterskis=loaded.waterskis===true;
 loaded.power=Number.isFinite(currentProfile().power)?currentProfile().power:(Number.isFinite(loaded.power)?Math.max(0,Math.min(POWER_MAX,loaded.power)):POWER_MAX);
@@ -213,13 +236,14 @@ loaded.tradingTickets=Number.isSafeInteger(loaded.tradingTickets)&&loaded.tradin
 return loaded;
 }
 let state=loadProgress();
-function requireActivityPower(){if(hasSwimPower())return true;toast('Out of energy! Solve a discovery to restore energy before playing again.');return false;}
+function requireActivityPower(){if(hasSwimPower())return true;toast('Out of energy! Walk to recharge or help a neighbor.');return false;}
 function hasSwimPower(){return adminMode||!POWER_ENABLED||state.power>0;}
 $('#powerSolve').onclick=()=>{
 if(!POWER_ENABLED)return;
+if(snow){villageQuestion();return;}
 stopFishing();keys.clear();
 const location=locations.find((l,i)=>l.ids.some(id=>!state.solved.includes(id)));
-openQuestion(location?location.ids.find(id=>!state.solved.includes(id)):0);
+openDiscoverySite(location??locations[0]);
 };
 function updatePowerMeter(){
 $('#powerMeter').hidden=!POWER_ENABLED;if(!POWER_ENABLED)return;
@@ -232,9 +256,9 @@ const value=Math.max(0,Math.min(POWER_MAX,state.power)),shown=Math.ceil(value);
 $('#powerValue').textContent=`${shown} / ${POWER_MAX}`;
 $('#powerBar').style.width=`${value}%`;
 $('#powerGauge').setAttribute('aria-valuenow',String(shown));
-$('#powerGauge').setAttribute('aria-valuetext',value>0?`${shown} energy. Correct answers restore 50 energy.`:'No energy. Solve a problem before playing again.');
+$('#powerGauge').setAttribute('aria-valuetext',value>0?`${shown} energy. Correct answers restore 20 energy.`:'No energy. Solve a problem before playing again.');
 $('#powerMeter').setAttribute('data-level',value===0?'empty':value<=25?'low':'ready');
-$('#powerHelp').textContent=value===0?'Solve a problem to play again':'Correct answer: +50 energy';
+$('#powerHelp').textContent=value===0?'Rest or help a neighbor':'Correct answer: +20 energy';
 }
 function restorePower(){if(!POWER_ENABLED)return;state.power=Math.min(POWER_MAX,state.power+POWER_PER_ANSWER);currentProfile().power=state.power;updatePowerMeter();}
 function nearestPoweredShore(){
@@ -250,12 +274,13 @@ return best;
 }
 function returnToShoreWithoutPower(){
 waterChute=null;
-const shore=nearestPoweredShore();if(dragonFlight){dragonFlight=null;petDragonPosition={...shore};}stopFishing();clearSharkRide();resetSwimMotion();
+const shore=nearestPoweredShore();stopFishing();clearSharkRide();resetSwimMotion();
 swimming=false;boating=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;goggleToss=null;
-player.x=shore.x;player.y=shore.y;recordIslandArrival();keys.clear();save();updateFishing();
-toast('Out of energy! You are safely back on land. Solve a problem to play again.');
+player.x=shore.x;player.y=shore.y;if(dragonFlight)dismountPetDragon();recordIslandArrival();keys.clear();save();updateFishing();
+toast('Out of energy! You are safely back on land. Rest or help a neighbor.');
 }
 function currentEnergyActivity(){
+if(snow)return snow.ride==='skis'||snow.ride==='walking'?null:snow.ride;
 if(ferryCrossing)return ferryCrossing.phase==='sailing'?'crossing':null;
 if(skydive)return skydiveEnergyActivity();
 if(planeSession)return planeSession.phase==='crash'?null:'plane';
@@ -267,7 +292,7 @@ if(rocketSession)return ['launch','patrol','space'].includes(rocketSession.phase
 if(windsurfSession)return 'windsurfing';
 if(surfSession)return surfSession.paused||surfSession.phase==='results'?null:'surfing';
 if(frisbeeGame)return 'frisbee';
-if(volleyball)return 'volleyball';
+if(volleyball)return volleyball.phase==='finished'?null:'volleyball';
 if(wakeboardRide)return 'watersports';
 if(dragonFlight)return 'riding';
 if(fishingActive)return 'fishing';
@@ -276,6 +301,7 @@ if(swimming)return sharkRide?'riding':'swimming';
 return null; // Walking, idle land time, and boat travel remain free.
 }
 function finishExhaustedActivity(){
+if(snow){villageRide('skis');toast('Back on skis! Solve a village quiz to restore energy.');return;}
 if(ferryCrossing){leaveCrossing();toast('Out of energy! Back in the channel. You can still drive the ferry.');return;}
 if(skydive){exhaustSkydive();return;}
 if(planeSession){returnPlane('Out of energy! Back at Driftwood Flight School.');return;}
@@ -293,17 +319,39 @@ swimming=false;player.x=safe.x;player.y=safe.y;resetSwimMotion();
 }
 else if(swimming||dragonFlight){returnToShoreWithoutPower();return;}
 else if(fishingActive)stopFishing();
-keys.clear();save();updateFishing();toast('Out of energy! Solve a discovery to restore energy before playing again.');
+keys.clear();save();updateFishing();toast('Out of energy! Walk to recharge or help a neighbor.');
 }
-function advancePower(dt){
-if(!POWER_ENABLED||adminMode||dt<=0||document.querySelector('dialog[open]'))return;
-const activity=currentEnergyActivity();if(!activity)return;
-const before=state.power,drainRate=POWER_MAX/ENERGY_BASE_SECONDS*ENERGY_ACTIVITY_EFFORT[activity];
-state.power=Math.max(0,state.power-dt/1000*drainRate);
-if(state.power<1e-9)state.power=0;
-currentProfile().power=state.power;
-if(Math.ceil(before)!==Math.ceil(state.power)){updatePowerMeter();save();}
-if(!hasSwimPower())finishExhaustedActivity();
+// Let a round resolve, or a driver stop, before enforcing the entry gate.
+function finishingTurn(activity){
+  switch(activity){
+    case 'quad':case 'motocross':case 'volleyball':case 'surfing':case 'crossing':return true;
+    case 'snowmobile':case 'snowcat':return snow.moving||snow.sled?.air||Math.abs(snow.sled?.speed||0)>.01;
+    case 'plane':return planeSession.phase!=='taxi'||Math.abs(planeSession.speed)>.01;
+    case 'frisbee':return !!frisbeeGame.disc;
+    case 'fishing':return pendingCast||hookedFish;
+    case 'slingshot':return true;
+    case 'rocket':return ['launch','patrol'].includes(rocketSession.phase);
+    default:return false;
+  }
+}
+function talkingToNeighbor(){return $('#challenge').open||$('#flightSchool').open||$('#spaceMuseum').open;}
+function advancePower(dt,activity=currentEnergyActivity()){
+  if(!POWER_ENABLED||adminMode||dt<=0||document.querySelector('dialog[open]')&&(activity||!talkingToNeighbor()))return;
+  const before=state.power;
+  if(activity){
+    state.power=Math.max(0,before-dt/1000*POWER_MAX/ENERGY_BASE_SECONDS);
+    if(state.power<1e-9)state.power=0;
+  }else{
+    if(before>=POWER_MAX||surfSession||bajaRace||redlineRace||planeSession||ferryCrossing||rocketSession?.phase==='checkpoint')return;
+    state.power=Math.min(POWER_MAX,before+dt/1000*POWER_PER_ANSWER/RECHARGE_SECONDS);
+  }
+  currentProfile().power=state.power;
+  if(Math.ceil(before)!==Math.ceil(state.power))updatePowerMeter();
+  if(Math.floor(before)!==Math.floor(state.power)||before>0&&!state.power||!before&&state.power)save();
+  if(activity&&!state.power){
+    if(!finishingTurn(activity))finishExhaustedActivity();
+    else if(before>0)toast('Finish this turn or park safely. Help a neighbor to recharge!');
+  }
 }
 
 const squishyTiers=[
@@ -721,13 +769,13 @@ if(voyage){toast('Choose your math level after the ferry arrives.');$('#ageLevel
 try{localStorage.setItem('skyseed-age',level);}catch{storageOK=false;}
 cancelFlash();closeMapPanel();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetFlight();resetCrossing();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;boatPosition={...BOAT_MOORING};resetBoatMotion();state=loadProgress();restoreParkedBoat();pendingCast=null;questions=questionsByAge[level];
 player.x=Number.isFinite(state.x)?state.x:230;player.y=Number.isFinite(state.y)?state.y:176;
-keys.clear();active=0;answerComplete=false;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+restoreVillage();active=0;answerComplete=false;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
 update();toast(`Ages ${level.replace('-','–')} selected. Your adventure is ready!`);
 }
 function save(){state.jetski=state.jetski===true||currentProfile().jetski===true;currentProfile().jetski=state.jetski;if(qualifiesForSpeedboat(state))state.speedboat=true;state.speedboat=state.speedboat===true||currentProfile().speedboat===true;currentProfile().speedboat=state.speedboat;if(surfSession)state.surfBest=Math.max(state.surfBest||0,Math.floor(surfSession.score));state.beachPass=state.beachPass===true||currentProfile().beachPass===true;currentProfile().beachPass=state.beachPass;if(typeof boatPosition!=="undefined"&&(state.boatIsland||state.beachAnchor||activeVessel==='ferry'&&state.ferryRemaining>0))state.parkedBoat={...boatPosition,heading:boatMotion.heading,vessel:activeVessel};currentProfile().power=state.power;state.ferryAboard=boating&&activeVessel==='ferry';if(state.ferryAboard)state.ferryPose={...boatPosition,heading:boatMotion.heading};state.x=planeSession||skydive?PLANE_DOCK.x:yachtSession||yachtSwim?YACHT_DOCK.x:rocketSession?rocketSession.safe.x:rocketRecovery?ROCKET_SAFE.x:windsurfSession?windsurfSession.safe.x:typeof wakeboardCrash!=='undefined'&&wakeboardCrash?wakeboardCrash.safe.x:frisbeeGame?frisbeeGame.exit.x:surfSession?surfSession.safe.x:typeof frisbeeGame!=='undefined'&&frisbeeGame?frisbeeGame.exit.x:typeof volleyball!=='undefined'&&volleyball?volleyball.exit.x:beachTransfer?(beachTransfer.boarding?beachTransfer.from.x:beachTransfer.to.x):typeof wakeboardRide!=='undefined'&&wakeboardRide?wakeboardRide.safe.x:typeof dragonFlight!=='undefined'&&dragonFlight?dragonFlight.safe.x:typeof boating!=='undefined'&&(boating||swimming)?boatHomeDock().x:typeof voyage!=='undefined'&&voyage?voyage.from.x:typeof walkingHop!=='undefined'&&walkingHop?walkingHop.from.x:player.x;state.y=planeSession||skydive?PLANE_DOCK.y:yachtSession||yachtSwim?YACHT_DOCK.y:rocketSession?rocketSession.safe.y:rocketRecovery?ROCKET_SAFE.y:windsurfSession?windsurfSession.safe.y:typeof wakeboardCrash!=='undefined'&&wakeboardCrash?wakeboardCrash.safe.y:frisbeeGame?frisbeeGame.exit.y:surfSession?surfSession.safe.y:typeof frisbeeGame!=='undefined'&&frisbeeGame?frisbeeGame.exit.y:typeof volleyball!=='undefined'&&volleyball?volleyball.exit.y:beachTransfer?(beachTransfer.boarding?beachTransfer.from.y:beachTransfer.to.y):typeof wakeboardRide!=='undefined'&&wakeboardRide?wakeboardRide.safe.y:typeof dragonFlight!=='undefined'&&dragonFlight?dragonFlight.safe.y:typeof boating!=='undefined'&&(boating||swimming)?boatHomeDock().y-(boatHomeDock()===fishingDock?8:18):typeof voyage!=='undefined'&&voyage?voyage.from.y-18:typeof walkingHop!=='undefined'&&walkingHop?walkingHop.from.y:player.y;try{localStorage.setItem(KEY,JSON.stringify(state));currentProfile().age=ageLevel;localStorage.setItem(PROFILE_KEY,JSON.stringify({active:profileId,profiles}));storageOK=true;}catch{storageOK=false;}$('#saveState').textContent=storageOK?'✓ Saved':'Session only';}
 let toastTimer;function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3500);}
 let audio;function chime(){if(!state.sound)return;try{audio??=new(window.AudioContext||window.webkitAudioContext)();audio.resume();[523,659,784].forEach((f,i)=>{let o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.035,audio.currentTime+i*.1);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+i*.1+.4);o.connect(g).connect(audio.destination);o.start(audio.currentTime+i*.1);o.stop(audio.currentTime+i*.1+.4);});}catch{}}
-function update(){updateJetskiUI();updateSpeedboatUI();updateSurfUI();updateBeachPassGear();updateWakeboardUI();updatePowerMeter();updateProfileUI();syncSquishies();updateFishing();$('#ageLevel').value=ageLevel;save();updateSquishies();$('#crystals').textContent=state.crystals;$('#solvedCount').textContent=`${state.solved.length} / ${questions.length}`;$('#discoveryBar').style.width=state.solved.length/questions.length*100+'%';$('#discoveryGauge').setAttribute('aria-valuemax',questions.length);$('#discoveryGauge').setAttribute('aria-valuenow',state.solved.length);$('#restoreCount').textContent=state.upgrades.length+' / 3';$('#restoreBar').style.width=state.upgrades.length/3*100+'%';$('#upgrades').innerHTML=upgrades.map(u=>`<div class="upgrade"><span class="upgrade-icon">${u.icon}</span><div><h3>${u.name}</h3><small>${state.upgrades.includes(u.id)?'Restored. Looking lovely!':u.sub}</small></div><button data-upgrade="${u.id}" ${state.upgrades.includes(u.id)?'disabled':''}>${state.upgrades.includes(u.id)?'✓':u.cost+' ◆'}</button></div>`).join('');document.querySelectorAll('[data-upgrade]').forEach(b=>b.onclick=()=>buy(b.dataset.upgrade));$('#petBar').style.width=Math.min(100,state.solved.length/8*100)+'%';if(state.solved.length>=8){$('#eggArt').textContent='✿';$('#eggArt').classList.add('hatched');$('#petTitle').textContent='Meet Sprout!';$('#petText').textContent='Your little leaf friend follows you everywhere.';}else{$('#eggArt').textContent='◈';$('#eggArt').classList.remove('hatched');$('#petTitle').textContent='Someone’s in there…';$('#petText').textContent=`${state.solved.length} / 8 discoveries until your friend hatches.`;}$('#soundBtn').innerHTML=RAIL_SOUND_ICON+'<span>Sound '+(state.sound?'on':'off')+'</span><span class="submenu-arrow" aria-hidden="true">›</span>';$('#soundBtn').setAttribute('aria-label',state.sound?'Disable sound':'Enable sound');}
+function update(){updateJetskiUI();updateSpeedboatUI();updateSurfUI();updateBeachPassGear();updateWakeboardUI();updatePowerMeter();updateProfileUI();syncSquishies();updateFishing();$('#ageLevel').value=ageLevel;save();updateSquishies();$('#crystals').textContent=state.crystals;$('#solvedCount').textContent=`${state.solved.length} / ${questions.length}`;$('#discoveryBar').style.width=state.solved.length/questions.length*100+'%';$('#discoveryGauge').setAttribute('aria-valuemax',questions.length);$('#discoveryGauge').setAttribute('aria-valuenow',state.solved.length);$('#restoreCount').textContent=state.upgrades.length+' / 3';$('#restoreBar').style.width=state.upgrades.length/3*100+'%';$('#upgrades').innerHTML=upgrades.map(u=>`<div class="upgrade"><span class="upgrade-icon">${u.icon}</span><div><h3>${u.name}</h3><small>${state.upgrades.includes(u.id)?'Restored. Looking lovely!':u.sub}</small></div><button data-upgrade="${u.id}" ${state.upgrades.includes(u.id)?'disabled':''}>${state.upgrades.includes(u.id)?'✓':u.cost+' ◆'}</button></div>`).join('');document.querySelectorAll('[data-upgrade]').forEach(b=>b.onclick=()=>buy(b.dataset.upgrade));$('#soundBtn').innerHTML=RAIL_SOUND_ICON+'<span>Sound '+(state.sound?'on':'off')+'</span><span class="submenu-arrow" aria-hidden="true">›</span>';$('#soundBtn').setAttribute('aria-label',state.sound?'Disable sound':'Enable sound');}
 function buy(id){const u=upgrades.find(u=>u.id===id);if(state.upgrades.includes(id))return;if(state.crystals<u.cost){toast(`You need ${u.cost-state.crystals} more crystals. Visit a glowing marker to earn them!`);return;}state.crystals-=u.cost;state.upgrades.push(id);update();chime();toast(`${u.name} restored! ${id==='bridge'?'Crystal cavern is now open.':'Your island feels more like home.'}`);}
 function visit(index){
 if(beachTransfer||volleyball||frisbeeGame)return;
@@ -737,18 +785,18 @@ if(index>=locations.length){visitBoatIsland(index-locations.length);return;}
 if(voyage||shoreRecovery)return;stopFishing();if(boating||swimming)returnBoat();
 const loc=locations[index];state.boatIsland=null;
 if(index===4&&!onFinalIsland()){openFerry();return;}
-player.x=loc.x;player.y=loc.y+48;save();const next=loc.ids.find(i=>!state.solved.includes(i));openQuestion(next??loc.ids[0]);
+player.x=loc.x;player.y=loc.y+48;save();openDiscoverySite(loc);
 }
 
 const RAIL_SOUND_ICON="<svg class=\"pixel-icon\" viewBox=\"0 0 24 24\" width=\"28\" height=\"28\" aria-hidden=\"true\" focusable=\"false\" shape-rendering=\"crispEdges\"><path fill=\"#608376\" d=\"M3 9h5V6h3V3h3v18h-3v-3H8v-3H3z\"/><path fill=\"#b08c54\" d=\"M17 7h2v10h-2zM21 4h2v16h-2z\"/></svg>";
-const RAIL_GROUPS=['explore','treasures','island','water','education','settings'];
+const RAIL_GROUPS=['explore','island','water','education','settings'];
 let activeSubmenu=null;
 function closeSubmenu(){for(const group of RAIL_GROUPS){$('#'+group+'Submenu').hidden=true;$('#'+group+'MenuBtn').setAttribute('aria-expanded','false');}activeSubmenu=null;}
 function toggleSubmenu(group){if(!RAIL_GROUPS.includes(group))return;const wasOpen=activeSubmenu===group;closeMapPanel();keys.clear();if(wasOpen)return;activeSubmenu=group;$('#'+group+'Submenu').hidden=false;$('#'+group+'MenuBtn').setAttribute('aria-expanded','true');}
-const MAP_PANELS=['settingsPanel','upgradesPanel','companionPanel','journal','stash','ferry','welcome','catchHistory'];
+const MAP_PANELS=['settingsPanel','upgradesPanel','journal','stash','ferry','welcome','catchHistory'];
 let activeMapPanel=null;
-function closeMapPanel(id=activeMapPanel){closeSubmenu();if(!id)return;$('#'+id).hidden=true;if(activeMapPanel===id)activeMapPanel=null;for(const buttonId of ['settingsBtn','upgradesBtn','companionBtn','journalBtn','quickStashBtn','mapHelp','catchHistoryBtn'])$('#'+buttonId).setAttribute('aria-expanded','false');}
-function openMapPanel(id){if(!MAP_PANELS.includes(id))return;closeMapPanel();keys.clear();activeMapPanel=id;$('#'+id).hidden=false;const trigger={settingsPanel:'settingsBtn',upgradesPanel:'upgradesBtn',companionPanel:'companionBtn',journal:'journalBtn',stash:'quickStashBtn',welcome:'mapHelp',catchHistory:'catchHistoryBtn'}[id];if(trigger)$('#'+trigger).setAttribute('aria-expanded','true');}
+function closeMapPanel(id=activeMapPanel){closeSubmenu();if(!id)return;$('#'+id).hidden=true;if(activeMapPanel===id)activeMapPanel=null;for(const buttonId of ['settingsBtn','upgradesBtn','journalBtn','quickStashBtn','mapHelp','catchHistoryBtn'])$('#'+buttonId).setAttribute('aria-expanded','false');}
+function openMapPanel(id){if(!MAP_PANELS.includes(id))return;closeMapPanel();keys.clear();activeMapPanel=id;$('#'+id).hidden=false;const trigger={settingsPanel:'settingsBtn',upgradesPanel:'upgradesBtn',journal:'journalBtn',stash:'quickStashBtn',welcome:'mapHelp',catchHistory:'catchHistoryBtn'}[id];if(trigger)$('#'+trigger).setAttribute('aria-expanded','true');}
 function toggleMapPanel(id){if(activeMapPanel===id)closeMapPanel();else openMapPanel(id);}
 function closeSurface(id){if(MAP_PANELS.includes(id))closeMapPanel(id);else $('#'+id).close();}
 function openTimesTables(){
@@ -765,7 +813,34 @@ $('#'+id).showModal();
 }
 $('#metricsGuideBtn').onclick=()=>openEducationGuide('metricsGuide');
 $('#moneyGuideBtn').onclick=()=>openEducationGuide('moneyGuide');
-let active=0,hintStep=0,work={},answerComplete=false,activeDiscoverySite=null;function openQuestion(i,site=null){activeDiscoverySite=site;closeMapPanel();answerComplete=false;active=i;hintStep=0;work={};const q=questions[i];$('#challengeCategory').textContent=`${(site??locations.find(l=>l.ids.includes(i))).name} / ${q.skill}`;$('#challengeBody').innerHTML=`<header class="challenge-heading"><span class="challenge-kicker">A LITTLE ISLAND DISCOVERY</span><h2 id="challengeTitle">${q.title}</h2></header><p class="question">${q.q}</p><div class="tool"><div class="tool-title"><span aria-hidden="true">✦</span> Explorer’s workbench <span class="tool-invite">Try it out</span></div><div id="workbench"></div></div><form class="answer-form" id="answerForm"><label for="answer">Your answer</label><div class="answer-controls"><input id="answer" autocomplete="off" placeholder="${Array.isArray(q.answer)?'Area, perimeter':q.kind==='compare'?'Select a value above':['5-6','7-8'].includes(ageLevel)?'Your answer':'Your answer (fractions welcome)'}" required><button class="primary" type="submit">Check answer ↗</button></div></form><div id="feedback" class="feedback" aria-live="polite"></div><button id="hintBtn" class="text-button">A little hint?</button><div id="hint"></div>`;renderTool(q);$('#answerForm').onsubmit=e=>{e.preventDefault();checkAnswer();};$('#hintBtn').onclick=()=>{$('#hint').innerHTML=`<div class="hint-box">${q.hint[0]}</div>`;$('#hintBtn').disabled=true;$('#hintBtn').textContent='Hint shown';};if(!$('#challenge').open)$('#challenge').showModal();$('#answer').focus();}
+let active=0,hintStep=0,work={},answerComplete=false,activeDiscoverySite=null;
+function openQuestion(i,site=null){
+  activeDiscoverySite=site;closeMapPanel();answerComplete=false;requestMissed=false;
+  active=i;hintStep=0;work={};
+  const q=questions[i],loc=site??locations.find(l=>l.ids.includes(i)),job=jobFor(q,loc);
+  const placeholder=Array.isArray(q.answer)?'Area, perimeter':q.kind==='compare'?'Select a value above':['5-6','7-8'].includes(ageLevel)?'Your answer':'Fractions welcome';
+  $('#challengeCategory').textContent=loc.name+' / '+q.skill;
+  $('#challengeBody').innerHTML=`<h2 id="challengeTitle">${q.title}</h2>
+    ${chat(loc,q.q)}${job?jobControls(job,q):replyChoices(q)}
+    <details class="tool" ${!job||q.visual?'open':''}><summary>Explorer’s workbench</summary><div id="workbench"></div></details>
+    <form class="answer-form" id="answerForm"><label for="answer">Your answer</label>
+    <div class="answer-controls"><input id="answer" autocomplete="off" placeholder="${placeholder}" required>
+    <button class="primary" type="submit">${job?'Send it':'Tell '+speaker(loc)[0]} ↗</button></div></form>
+    <div id="feedback" class="feedback" aria-live="polite"></div><button id="hintBtn" class="text-button">A little hint?</button><div id="hint"></div>`;
+  renderTool(q);
+  if(job)wireJob();
+  else for(const button of document.querySelectorAll('[data-reply]'))button.onclick=()=>{setAnswer(button.dataset.reply);checkAnswer();};
+  $('#answerForm').onsubmit=e=>{e.preventDefault();checkAnswer();};
+  $('#hintBtn').onclick=()=>{
+    const hints=Array.isArray(q.hint)?q.hint:[q.hint];
+    $('#hint').innerHTML=`<div class="hint-box">${hints[Math.min(hintStep++,hints.length-1)]}</div>`;
+    $('#hintBtn').disabled=hintStep>=hints.length;
+    $('#hintBtn').textContent=hintStep>=hints.length?'Hint shown':'Another hint';
+  };
+  if(!$('#challenge').open)$('#challenge').showModal();
+  if(!job&&!document.querySelector('[data-reply]'))$('#answer').focus({preventScroll:true});
+  $('#challenge').scrollTop=0;
+}
 function setAnswer(v){$('#answer').value=v;}
 function renderTool(q){const w=$('#workbench');const button=(label,fn)=>{const b=document.createElement('button');b.className='tile';b.textContent=label;b.onclick=fn;return b;};
 if(q.kind==='guided'){w.innerHTML=(q.visual?`<div class="math-picture">${escapeHTML(q.visual)}</div>`:'')+'<div class="visual-result">Work through the problem, then enter your answer below. Use a hint if you need a starting point.</div>';}
@@ -793,20 +868,31 @@ if($('#rewardTotal')!==counter||!$('#challenge').open)return;
 counter.textContent=total-5+i;
 },400+(i-1)*180);
 }
-function checkAnswer(){if(answerComplete)return;const q=questions[active],raw=$('#answer').value;let correct;if(Array.isArray(q.answer)){const a=raw.split(/[,;]/).map(parseNumber);correct=a.length===2&&a.every((n,i)=>Math.abs(n-q.answer[i])<.00001);}else correct=Math.abs(parseNumber(raw)-q.answer)<.00001;if(!correct){$('#feedback').className='feedback error';$('#feedback').textContent='Keep exploring! Adjust your workbench or ask for a hint, then try again.';return;}answerComplete=true;restorePower();const first=!state.solved.includes(active),rewarded=first||state.solved.length===questions.length,previousSquishies=earnedSquishies();if(first)state.solved.push(active);if(rewarded){state.crystals+=5;state.earnedCrystals+=5;}const unlocked=earnedSquishies()>previousSquishies?squishies[previousSquishies]:null;update();chime();const loc=activeDiscoverySite??locations.find(l=>l.ids.includes(active));
+function checkAnswer(){if(answerComplete)return;const q=questions[active],raw=$('#answer').value;let correct;if(Array.isArray(q.answer)){const a=raw.split(/[,;]/).map(parseNumber);correct=a.length===2&&a.every((n,i)=>Math.abs(n-q.answer[i])<.00001);}else correct=Math.abs(parseNumber(raw)-q.answer)<.00001;const loc=activeDiscoverySite??locations.find(l=>l.ids.includes(active));
+if(!correct){
+  if(!requestMissed)adaptSkill(q.skill,false);
+  requestMissed=true;save();
+  $('#feedback').className='feedback error';
+  retryChoices(loc,()=>$('#hintBtn').onclick(),()=>loc.ids.length===1?routeGame(loc,false):tryAnother(loc));
+  return;
+}
+answerComplete=true;
+if(!requestMissed)adaptSkill(q.skill,true);
+const thanks=chat(loc,'That works! '+q.explain);
+const progress=recordHelp(loc);
+restorePower();const first=!state.solved.includes(active),rewarded=first||state.solved.length===questions.length,previousSquishies=earnedSquishies();if(first)state.solved.push(active);if(rewarded){state.crystals+=5;state.earnedCrystals+=5;}const unlocked=earnedSquishies()>previousSquishies?squishies[previousSquishies]:null;update();chime();
 const next=loc.ids.find(i=>!state.solved.includes(i))??loc.ids[(loc.ids.indexOf(active)+1)%loc.ids.length];
 $('#challengeBody').innerHTML=`<div class="celebration discovery-result">
 <h2 id="challengeTitle">${first?'Discovery made!':'Practice complete!'}</h2>
-<p class="discovery-answer">${q.explain}</p>
+<div class="discovery-answer">${thanks}</div><p>${progress}</p>
 ${rewarded?`<div class="crystal-reward" role="status" aria-label="5 crystals collected. Your total is ${state.crystals} crystals."><div class="crystal-shower" aria-hidden="true">${Array.from({length:5},(_,i)=>`<span class="reward-crystal" style="--i:${i}">◆</span>`).join('')}</div><div class="reward-balance" aria-hidden="true"><b class="reward-gain">+5 crystals</b><span class="reward-total">Total <strong id="rewardTotal">${state.crystals-5}</strong></span></div></div>`:'<p class="practice-note">Already discovered · keep practicing!</p>'}
 ${unlocked?`<div class="squishy-unlock" role="status">${squishyArt(unlocked)}<div class="eyebrow">NEW SQUISHY · ${earnedSquishies()*50} CRYSTALS EARNED</div><h3>${unlocked.name}</h3>${unlocked.detail?`<p>${unlocked.detail}</p>`:""}<p>Tucked safely into your secret stash!</p></div>`:""}
-${state.solved.length===8&&first?'<div class="completion">Your egg hatched! Sprout will now follow you around the island.</div>':''}
 ${state.solved.length===questions.length?`<div class="completion">All ${questions.length} discoveries made! Your journal is full of new ideas. Revisit any challenge to earn 5 more crystals!</div>`:''}
-<p class="practice-note">+50 energy · ready for more exploring!</p>
+<p class="practice-note">+20 energy · ready for more exploring!</p>
 <div class="discovery-actions"><button class="primary" id="nextQuestion" aria-keyshortcuts="Enter"><span>Next discovery</span><kbd>Enter</kbd></button><button id="backIsland" aria-keyshortcuts="Escape"><span>Keep exploring</span><kbd>Esc</kbd></button></div>
 </div>`;
 if(rewarded)animateCrystalReward(state.crystals);
-$('#nextQuestion').onclick=()=>openQuestion(next,activeDiscoverySite);
+$('#nextQuestion').onclick=()=>activeDiscoverySite?offerRequest(loc):openQuestion(next);
 $('#backIsland').onclick=()=>$('#challenge').close();
 $('#challenge').onkeydown=e=>{
 if(!answerComplete||!$('#challenge').open||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -815,27 +901,157 @@ else if(e.key==='Enter'&&(!e.target?.tagName||e.target.tagName!=='BUTTON'||e.tar
 };
 $('#nextQuestion').focus();
 }
-function journal(){ $('#journalList').innerHTML=locations.map((l,i)=>`<button class="journal-row" data-location="${i}"><span style="font-size:24px">${l.icon}</span><span><strong>${l.name}</strong><small>${l.ids.map(n=>questions[n].skill).slice(0,2).join(' · ')}</small></span><span class="badge">${l.ids.filter(n=>state.solved.includes(n)).length} / ${l.ids.length} ↗</span></button>`).join('');document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>{closeMapPanel('journal');visit(+b.dataset.location);});$('#journalList').innerHTML+=boatIslands.map((l,i)=>`<button class="journal-row" data-boat-island="${i}"><span style="font-size:24px">⚓</span><span><strong>${l.name}</strong><small>${l.id==='driftwood-isle'?'Flight School & floatplane · ':''}${state.boatIslandsVisited.includes(l.id)?'Visited · practice ashore':'Explore its shores to visit'}</small></span></button>`).join('');document.querySelectorAll('[data-boat-island]').forEach(b=>b.onclick=()=>visitBoatIsland(+b.dataset.boatIsland));$('#journalList').innerHTML+='<button class="journal-row" id="beachJournal"><span style="font-size:24px">☀</span><span><strong>Mainland Beach</strong><small>Southern coast · Maritime Museum, Snack Shack & Aquarium discoveries restore energy · beach pass 50 crystals</small></span></button>';$('#beachJournal').onclick=()=>{openBeachPassShop();toast('Sail to the southern coast, then press Q near the beach to anchor and go ashore.');};openMapPanel('journal');}
+function journal(){if(snow){villageJournal();return;} $('#journalList').innerHTML=locations.map((l,i)=>`<button class="journal-row" data-location="${i}"><span style="font-size:24px">${l.icon}</span><span><strong>${l.name}</strong><small>${l.ids.map(n=>questions[n].skill).slice(0,2).join(' · ')}</small></span><span class="badge">${l.ids.filter(n=>state.solved.includes(n)).length} / ${l.ids.length} ↗</span></button>`).join('');document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>{closeMapPanel('journal');visit(+b.dataset.location);});$('#journalList').innerHTML+=boatIslands.map((l,i)=>`<button class="journal-row" data-boat-island="${i}"><span style="font-size:24px">⚓</span><span><strong>${l.name}</strong><small>${l.id==='driftwood-isle'?'Flight School & floatplane · ':''}${state.boatIslandsVisited.includes(l.id)?'Visited · practice ashore':'Explore its shores to visit'}</small></span></button>`).join('');document.querySelectorAll('[data-boat-island]').forEach(b=>b.onclick=()=>visitBoatIsland(+b.dataset.boatIsland));$('#journalList').innerHTML+='<button class="journal-row" id="beachJournal"><span style="font-size:24px">☀</span><span><strong>Mainland Beach</strong><small>Southern coast · Maritime Museum, Snack Shack & Aquarium discoveries restore energy · beach pass 50 crystals</small></span></button>';$('#beachJournal').onclick=()=>{openBeachPassShop();toast('Sail to the southern coast, then press Q near the beach to anchor and go ashore.');};openMapPanel('journal');}
 $('#profileSelect').onchange=e=>switchProfile(e.target.value);$('#saveProfile').onclick=editProfile;$('#createProfile').onclick=createProfile;$('#characterChoice').onchange=()=>renderCharacterPreview($('#characterChoice').value);
 $('#startFlash').onclick=startFlash;$('#tradeGive').onchange=updateTradeOptions;$('#tradeSubmit').onclick=tradeSquishy;$('#flash').addEventListener('close',cancelFlash);$('#flash').addEventListener('cancel',cancelFlash);
-$('#catchHistoryBtn').onclick=()=>{updateCatchHistory();toggleMapPanel('catchHistory');};$('#mapDockFishing').onclick=openFishing;$('#mapFishingBoat').onclick=launchBoat;$('#settingsBtn').onclick=()=>toggleMapPanel('settingsPanel');$('#upgradesBtn').onclick=()=>toggleMapPanel('upgradesPanel');$('#companionBtn').onclick=()=>toggleMapPanel('companionPanel');$('#quickStashBtn').onclick=()=>{updateSquishies();toggleMapPanel('stash');};$('#mapBoatFish').onclick=openFishing;$('#mapBoatTrim').onclick=()=>{cycleBoatTrim();canvas.focus({preventScroll:true});};$('#mapBoatExit').onclick=exitBoat;$('#mapDive').onclick=diveFromIsland;$('#mapSharkExit').onclick=dismountShark;$('#mapBoatBoard').onclick=boardOwnBoat;$('#stopFishing').onclick=()=>{stopFishing();canvas.focus({preventScroll:true});};$('#buyJetski').onclick=buyJetski;$('#buyRod').onclick=buyRod;$('#buyLure').onclick=buyLure;$('#buyFerryPass').onclick=buyFerryTicket;$('#useFerryPass').onclick=()=>openFerry(true);$('#buyTicket').onclick=confirmFerryBoarding;$('#boardFerry').onclick=confirmFerryBoarding;$('#ageLevel').onchange=e=>{switchAge(e.target.value);openMapPanel('settingsPanel');};$('#stashBtn').onclick=()=>{updateSquishies();openMapPanel('stash');};$('#journalBtn').onclick=journal;$('#exploreBtn').onclick=()=>{const next=locations.findIndex((l,i)=>l.ids.some(n=>!state.solved.includes(n)));if(next<0){journal();return;}visit(next);};$('#soundBtn').onclick=()=>{state.sound=!state.sound;update();chime();};$('#mapHelp').onclick=()=>openMapPanel('welcome');document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeSurface(b.dataset.close));$('#resetBtn').onclick=()=>{keys.clear();$('#resetConfirm').showModal();$('#cancelReset').focus();};$('#cancelReset').onclick=()=>$('#resetConfirm').close();$('#confirmReset').onclick=()=>{if(!$('#resetConfirm').open)return;$('#resetConfirm').close();adminMode=false;cancelFlash();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetFlight();resetCrossing();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;state={...defaults,power:currentProfile().power,speedboat:currentProfile().speedboat===true,jetski:currentProfile().jetski===true,beachPass:currentProfile().beachPass===true,boatIslandsVisited:[],ferryTicket:false,solved:[],upgrades:[],catches:{}};pendingCast=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;restoreParkedBoat();player.x=230;player.y=176;update();closeMapPanel('journal');toast('A fresh island adventure awaits.');};document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{keys.clear();canvas.focus({preventScroll:true});}));
+$('#catchHistoryBtn').onclick=()=>{updateCatchHistory();toggleMapPanel('catchHistory');};$('#mapDockFishing').onclick=openFishing;$('#mapFishingBoat').onclick=launchBoat;$('#settingsBtn').onclick=()=>toggleMapPanel('settingsPanel');$('#upgradesBtn').onclick=()=>toggleMapPanel('upgradesPanel');$('#quickStashBtn').onclick=()=>{updateSquishies();toggleMapPanel('stash');};$('#mapBoatFish').onclick=openFishing;$('#mapBoatTrim').onclick=()=>{cycleBoatTrim();canvas.focus({preventScroll:true});};$('#mapBoatExit').onclick=exitBoat;$('#mapDive').onclick=diveFromIsland;$('#mapSharkExit').onclick=dismountShark;$('#mapBoatBoard').onclick=boardOwnBoat;$('#stopFishing').onclick=()=>{stopFishing();canvas.focus({preventScroll:true});};$('#buyJetski').onclick=buyJetski;$('#buyRod').onclick=buyRod;$('#buyLure').onclick=buyLure;$('#buyFerryPass').onclick=buyFerryTicket;$('#useFerryPass').onclick=()=>openFerry(true);$('#buyTicket').onclick=confirmFerryBoarding;$('#boardFerry').onclick=confirmFerryBoarding;$('#ageLevel').onchange=e=>{switchAge(e.target.value);openMapPanel('settingsPanel');};$('#stashBtn').onclick=()=>{updateSquishies();openMapPanel('stash');};$('#journalBtn').onclick=journal;$('#exploreBtn').onclick=()=>{if(snow){villageQuestion();return;}const next=locations.findIndex((l,i)=>l.ids.some(n=>!state.solved.includes(n)));if(next<0){journal();return;}visit(next);};$('#soundBtn').onclick=()=>{state.sound=!state.sound;update();chime();};$('#mapHelp').onclick=()=>snow?villageJournal():openMapPanel('welcome');document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeSurface(b.dataset.close));$('#resetBtn').onclick=()=>{keys.clear();$('#resetConfirm').showModal();$('#cancelReset').focus();};$('#cancelReset').onclick=()=>$('#resetConfirm').close();$('#confirmReset').onclick=()=>{if(!$('#resetConfirm').open)return;$('#resetConfirm').close();adminMode=false;cancelFlash();stopFishing();clearLochDragon();clearBlueMarlin();resetPetDragon();resetRocket();resetFlight();resetCrossing();resetYacht();leaveBaja();leaveRedlineRace();resetWatersports();resetSurfing();resetVolleyball();resetFrisbee();resetSunbathers();resetBeachLifeguards();goggleToss=null;state={...defaults,power:currentProfile().power,speedboat:currentProfile().speedboat===true,jetski:currentProfile().jetski===true,beachPass:currentProfile().beachPass===true,boatIslandsVisited:[],ferryTicket:false,solved:[],upgrades:[],catches:{}};pendingCast=null;boating=false;swimming=false;diveAnimation=null;shoreClimb=null;shoreRecovery=null;timberStep=null;beachTransfer=null;restoreParkedBoat();player.x=230;player.y=176;restoreVillage();update();closeMapPanel('journal');toast('A fresh island adventure awaits.');};document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{keys.clear();canvas.focus({preventScroll:true});}));
 // Tiny original pixel-art world. All art is drawn locally; no image assets required.
-const canvas=$('#world'),ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.imageSmoothingEnabled=false;let frame=0,near=-1;const keys=new Set();
+const canvas=$('#world'),islandCanvasLabel=canvas.getAttribute?.('aria-label'),ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.imageSmoothingEnabled=false;let frame=0,near=-1;const keys=new Set();
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}function ellipse(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y),rx,ry,0,0,Math.PI*2);ctx.fill();}
 const mainPoly=[[50,139],[61,117],[74,116],[74,92],[99,80],[128,72],[151,77],[167,67],[197,70],[215,83],[246,79],[265,90],[282,92],[294,109],[318,111],[330,132],[346,141],[343,168],[357,182],[346,205],[329,211],[323,232],[297,239],[283,250],[250,251],[235,260],[206,256],[193,249],[166,251],[149,242],[125,243],[113,227],[86,223],[83,204],[64,198],[62,175],[48,163]];
 const cavePoly=[[359,72],[374,58],[406,57],[425,71],[439,83],[436,112],[447,125],[431,145],[401,149],[380,135],[356,126],[350,101]];
 function polygon(points,c,dy=0){ctx.fillStyle=c;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y+dy):ctx.moveTo(x,y+dy));ctx.closePath();ctx.fill();}
 function inside(x,y,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],b=poly[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
-function tree(x,y,s=1){if(!drawBurningTree(x,y))drawTreeSprite(x,y,s);}
-function drawTreeSprite(x,y,s=1){ellipse(x,y+12*s,13*s,5*s,'#4b84524a');rect(x-2*s,y-5*s,5*s,18*s,'#806346');rect(x-3*s,y+6*s,3*s,6*s,'#a38551');rect(x-13*s,y-13*s,26*s,14*s,'#346a45');rect(x-10*s,y-23*s,20*s,26*s,'#427c49');rect(x-6*s,y-28*s,12*s,31*s,'#4a8951');rect(x-10*s,y-19*s,10*s,4*s,'#6b9c59');rect(x+3*s,y-10*s,7*s,5*s,'#376d43');rect(x-8*s,y+1*s,18*s,4*s,'#356c44');}
-function pine(x,y){if(!drawBurningTree(x,y))drawPineSprite(x,y);}
-function drawPineSprite(x,y){rect(x-2,y,4,13,'#87684b');for(let i=0;i<3;i++){let w=18-i*4;rect(x-w/2,y-i*8,w,7,'#396c50');rect(x-w/2+3,y-i*8-4,w-6,5,'#52845a');}}
-function drawPalmSprite(x,y){
-rect(x-1,y-1,3,19,'#94704c');
-for(const direction of [-1,1]){polygon([[x,y],[x+direction*18,y-4],[x+direction*10,y+5]],'#4c865e');polygon([[x,y],[x+direction*10,y-13],[x+direction*3,y-4]],'#66965d');}
+function treeRootY(t){return t.y+(t.kind==='palm'?18:13)*t.scale;}
+function drawIslandTree(x,y,walkers){
+const t=burnableTrees.get(`${x},${y}`),root=treeRootY(t);
+function paint(){
+if(drawBurningTree(x,y))return;
+if(t.kind==='palm')drawPalmSprite(x,y);
+else if(t.kind==='pine')drawPineSprite(x,y);
+else drawTreeSprite(x,y,t.scale,t.kind==='orchard');
 }
-function crystal(x,y,c='#b8a2d8'){polygon([[x,y-10],[x+5,y-4],[x+4,y+4],[x,y+8],[x-4,y+3],[x-5,y-4]],c);rect(x-2,y-5,2,7,'#ece0f1');}
-function house(){let built=state.upgrades.includes('cottage');rect(188,126,56,32,'#7f925d44');rect(190,113,49,34,built?'#ecd7a5':'#b5a784');rect(194,119,41,26,built?'#f2e0b5':'#c1b392');polygon([[183,115],[214,88],[246,115]],built?'#b96e50':'#8d7861');for(let i=0;i<4;i++)rect(190+i*5,110-i*5,47-i*10,3,built?'#d18b5e':'#a08b6c');rect(209,127,11,20,'#685f43');rect(211,130,7,17,'#806846');rect(218,137,2,2,'#ebc581');rect(195,123,9,10,built?'#9fc7ba':'#786f56');rect(224,123,9,10,built?'#9fc7ba':'#786f56');if(built){rect(231,93,6,15,'#a45d48');rect(230,91,8,3,'#784d41');ellipse(236,83-Math.sin(frame/50)*3,4,3,'#fcf4db99');rect(195,134,9,3,'#729055');rect(224,134,9,3,'#729055');}else{rect(194,126,12,3,'#a18761');rect(225,123,3,14,'#9b8566');}}
+// Keep distant trees under map labels. Only nearby foreground trees can cover the walkers.
+if(walkers&&root>player.y&&root-player.y<=48&&Math.abs(x-player.x)<=40)walkers.atDepth(root,paint);
+else paint();
+}
+function drawTreeTrunk(){
+ellipse(2,13,10,3.5,'#28574240');
+ellipse(0,13,5,1.5,'#25483955');
+polygon([[-5,13],[-2,10],[-2,5],[-7,0],[-5,-1],[0,3],[6,-2],[7,0],[3,5],[3,10],[6,13],[2,12],[1,14],[-2,12]],'#604532');
+polygon([[-4,12],[-1,9],[-1,4],[-4,1],[1,4],[2,11],[1,13],[-1,11]],'#aa7241');
+rect(-1,6,1,4,'#e3ac60');
+}
+function drawTreeSprite(x,y,s=1,orchard=false){
+// Keep each tree's crown and sunlit shoots stable through burning and regrowth.
+const variant=Math.abs(Math.round(x*13+y*7))%3;
+const [shade,leaf,light,tip]=[
+['#2e6947','#42894b','#73ac4d','#bbd76a'],
+['#27654b','#368454','#61a957','#a3d273'],
+['#396e3e','#588e40','#8eb64b','#d4dc6d']
+][variant];
+ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+drawTreeTrunk();
+polygon([[-13,-4],[-13,-14],[-9,-19],[-3,-23],[7,-20],[12,-15],[14,-5],[10,1],[5,1],[2,4],[-5,3],[-7,0],[-10,0]],'#214f3b');
+// Overlapping clumps have stepped edges and a darker, receding lower face.
+function clump(cx,cy,size){
+ctx.save();ctx.translate(cx,cy);ctx.scale(size,size);
+polygon([[-8,2],[-8,-3],[-5,-6],[0,-7],[5,-6],[8,-2],[8,4],[5,7],[-2,7],[-5,5]],shade);
+polygon([[-8,2],[-8,-3],[-5,-6],[0,-7],[5,-6],[7,-3],[4,2],[1,2],[-1,5],[-5,4]],leaf);
+polygon([[-8,-1],[-8,-4],[-5,-4],[-5,-6],[-2,-6],[-2,-7],[3,-7],[5,-5],[1,-4],[-1,-1],[-4,-2],[-6,0]],light);
+rect(-4,-5,3,1.5,tip);rect(-6,-3,2,1,tip);rect(2,0,2,1.5,light);
+ctx.restore();
+}
+clump(6,-14+variant,.87);clump(-6,-10-variant,.95);
+clump(7,-6,.82);clump(-2+variant,-5,.96);clump(variant*3-4,-21,1);
+if(orchard)for(const [u,v] of [[-7,-10],[6,-6],[3,-17],[-2,-3]])drawMango(u,v);
+ctx.restore();
+}
+function drawPineSprite(x,y){
+ctx.save();ctx.translate(x,y);drawTreeTrunk();
+for(let i=0;i<3;i++){
+const w=10-i*2,base=6-i*6,top=base-14;
+polygon([[-w,base],[-w+3,base-5],[-w+1,base-5],[0,top],[w-1,base-5],[w-3,base-5],[w,base],[4,base-1],[1,base+2],[-3,base-1]],'#1e5140');
+polygon([[-w,base-1],[-w+4,base-6],[-w+2,base-6],[0,top],[w-2,base-5],[3,base-6],[5,base-2],[1,base-3],[0,base],[-3,base-3]],i===2?'#458e5b':'#327a50');
+polygon([[-w,base-1],[-w+4,base-6],[-w+2,base-6],[0,top],[0,base-8],[-3,base-5],[-2,base-5]],i===2?'#a3c85f':'#71ab58');
+polygon([[-2,base-2],[1,base-6],[0,base-1]],'#86b85d');
+}
+ctx.restore();
+}
+function drawPalmSprite(x,y){
+ctx.save();ctx.translate(x,y);
+ellipse(2,18,10,3,'#435b3e55');
+polygon([[-4,18],[0,10],[-2,0],[2,0],[4,10],[2,18]],'#724933');
+for(let i=0;i<5;i++){
+const cx=1.7-Math.abs(i-2),cy=2+i*3;
+polygon([[cx-2,cy],[cx+2,cy],[cx+1,cy+3],[cx-1.5,cy+2]],'#c9894b');
+rect(cx-1,cy,2,1,'#f0c17a');
+}
+// Rotate split leaf blades around one crown, with the lower fronds in front.
+for(const side of [-1,1])for(const [angle,length,face,rib] of [[-.7,15,'#438858','#91bc55'],[.09,18,'#2f774d','#7ab94b'],[.85,13,'#256249','#57a649']]){
+ctx.save();ctx.scale(side,1);ctx.rotate(angle+side*.08);ctx.scale(length/18,1);
+polygon([[0,0],[4,-4],[10,-5],[15,-3],[18,2],[14,0],[13,-2],[13,1],[10,0],[8,-2],[9,1],[5,0],[4,-1],[3,1]],face);
+polygon([[0,0],[3,-5],[9,-6],[14,-4],[18,2],[13,-2],[9,-3],[5,-2]],rib);
+polygon([[1,0],[6,-3],[12,-3],[7,-2]],'#c2d768');
+ctx.restore();
+}
+for(const [cx,cy] of [[-2,1],[2,1],[0,3]]){
+ellipse(cx,cy,2,2,'#774329');characterEllipse(cx-.5,cy-.5,1.3,1.2,'#d4923f');
+}
+ctx.restore();
+}
+function drawPane(x,y,w,h,frameColor='#744633'){
+rect(x-1,y-1,w+2,h+2,frameColor);
+rect(x,y,w,h,'#335768');
+rect(x+1,y+1,w-1,h-1,'#69afbc');
+polygon([[x+1,y+1],[x+w,y+1],[x+w-3,y+h*.45],[x+1,y+h*.66]],'#afdfd8');
+polygon([[x+1,y+h*.65],[x+w*.53,y+1],[x+w*.78,y+1],[x+2,y+h-1]],'#eeffed99');
+rect(x+w/2,y,1,h,frameColor);rect(x,y+h*.45,w,1,frameColor);
+rect(x-2,y+h+1,w+4,2,'#975333');rect(x-2,y+h+1,w+4,1,'#ffdf9c');
+}
+function house(){
+const built=state.upgrades.includes('cottage');
+const wood=built?'#854430':'#71533c',wall=built?'#ffe2a3':'#cbb28a',tile=built?'#c45334':'#8b6c51';
+ctx.save();ctx.translate(214,147);
+ellipse(2,1,30,6,'#40592e50');
+rect(-24,-35,49,35,wood);rect(-22,-34,44,31,wall);
+for(let row=-30;row<-3;row+=4)rect(-22,row,44,1,'#a8724738');
+rect(19,-33,5,32,'#62362344');rect(-22,-34,44,7,'#76422542');
+for(let x=-24;x<24;x+=6)rect(x,-3,5,3,built?'#978169':'#897964');
+// The gable projects forward from the ridge. Keep the loft above the quest marker.
+polygon([[-31,-32],[-5,-59],[6,-59],[32,-32]],wood);
+polygon([[-5,-59],[6,-59],[32,-33],[21,-33]],tile);
+polygon([[-26,-32],[-5,-55],[17,-32]],wall);
+for(let i=0;i<5;i++){
+const x=-5+i*5,y=-59+i*5;
+polygon([[x,y],[x+11,y],[x+16,y+5],[x+5,y+5]],i%2?tile:built?'#dc693d':'#9b7958');
+rect(x,y,11,1,built?'#ffad63':'#bc9971');
+}
+polygon([[-31,-33],[-5,-59],[23,-32],[17,-32],[-5,-53],[-26,-32]],tile);
+polygon([[-31,-33],[-5,-59],[22,-33],[-5,-56]],built?'#ffc06c':'#bd9f74');
+rect(-31,-33,63,3,wood);rect(-31,-33,63,1,built?'#ffa557':'#b5946a');
+ellipse(-5,-41,5,5,wood);ellipse(-5,-41,3.5,3.5,built?'#71b4bd':'#554838');
+rect(-8,-41,7,1,wall);rect(-5,-44,1,7,wall);
+for(const x of [-19,10]){
+if(built){
+for(const dx of [-3,9])rect(x+dx,-23,3,11,'#397476');
+drawPane(x,-22,8,9);
+rect(x-2,-10,12,3,'#a95436');rect(x-1,-10,10,1,'#ffaf64');
+for(let i=0;i<5;i++){
+rect(x-1+2*i,-12-i%2,3,3,i%2?'#44753c':'#78a341');
+if(i%2===0)ellipse(x+2*i,-13,1.4,1.4,i?'#fff1a2':'#f06854');
+}
+}else{
+rect(x,-23,9,11,'#564936');rect(x+1,-22,3,6,'#776c54');
+polygon([[x-2,-18],[x+10,-21],[x+11,-18],[x-1,-15]],'#9c744a');
+rect(x-1,-16,11,2,'#b98a5b');rect(x,-16,1,1,wood);rect(x+8,-16,1,1,wood);
+}
+}
+rect(-7,-20,14,20,'#563834');rect(-5,-18,10,18,built?'#408386':'#896443');
+for(const dx of [-4,-1,2])rect(dx,-17,1,16,'#381e2238');
+rect(-5,-17,10,1,'#ffe69566');rect(2,-10,2,2,'#ffdc70');
+rect(-9,0,18,3,'#876449');rect(-9,0,18,1,'#ebbe80');
+if(built){
+rect(12,-54,7,10,'#97432e');rect(12,-54,4,10,'#d77343');
+rect(11,-56,9,3,wood);rect(11,-56,9,1,'#ffb875');
+for(let i=0;i<3;i++)ellipse(16+i*2+Math.sin(frame/50+i)*2,-59-i*3,2+i,2+i*.5,'#fff8de88');
+}else{
+for(const [x,y] of [[-20,-34],[-15,-38],[15,-37],[21,-35]]){
+rect(x,y,6,3,'#6a7843');rect(x+2,y-1,3,2,'#a1aa57');
+}
+}
+ctx.restore();
+}
 function faceMovement(dx,dy){
 if(!dx&&!dy)return;
 // Keep the current axis for equal diagonal input so the view stays steady.
@@ -852,12 +1068,13 @@ walkMotion.moving=distance>.001&&!swimming&&!boating&&!dragonFlight&&!wakeboardR
 if(walkMotion.moving)walkMotion.phase=(walkMotion.phase+distance/WALK_STRIDE*Math.PI*2)%(Math.PI*2);
 walkMotion.x=player.x;walkMotion.y=player.y;
 }
-function walkingStep(){
-if(!walkMotion.moving||swimming||boating||dragonFlight||wakeboardRide||surfSession||shoreClimb||shoreRecovery||beachTransfer||volleyball?.phase==='finished'||document.querySelector('dialog[open]'))return 0;
+function walkingPhase(){
+if(!walkMotion.moving||swimming||boating||dragonFlight||wakeboardRide||surfSession||shoreClimb||shoreRecovery||beachTransfer||volleyball?.phase==='finished'||document.querySelector('dialog[open]'))return null;
 // Teleports and render calls do not count as footsteps.
-if(Math.hypot(player.x-walkMotion.x,player.y-walkMotion.y)>.001)return 0;
-return Math.sin(walkMotion.phase)*1.5;
+if(Math.hypot(player.x-walkMotion.x,player.y-walkMotion.y)>.001)return null;
+return walkMotion.phase;
 }
+function walkingStep(phase=walkingPhase()){return Math.sin(phase??0)*1.5;}
 // Character details retain fractional coordinates so joints move smoothly at any zoom.
 function characterRect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
 function characterEllipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();}
@@ -869,23 +1086,114 @@ function characterHead(x,y,hair,skin,facing='down',longHair=false,sway=0){
 const side=facing==='left'||facing==='right',back=facing==='up';
 ctx.save();ctx.translate(x,y);if(facing==='left')ctx.scale(-1,1);
 if(longHair){
-polygon([[-4,-4],[-6,-1],[-6+sway,7],[-2+sway,8],[-1,1]],hair);
-characterLimb([[-4,-1],[-4+sway,5]],'#ffffff22',.7);
+polygon([[-4,-4],[-5.3,-1],[-5.8+sway,5],[-6.5+sway,6.6],[-3.8+sway,6],[-2+sway,7.6],[0,2]],hair);
+characterLimb([[-4.3,-1],[-4.6+sway,4.7]],'#ffffff26',.8);
 }
-characterEllipse(0,0,4.5,5,back?hair:skin);
+characterEllipse(0,-.35,4.8,5.1,hair);
 if(!back){
-characterEllipse(side?3.7:-4,.7,1.1,1.6,skin);if(!side)characterEllipse(4,.7,1.1,1.6,skin);
-characterEllipse(side?1.5:-1.4,1,2.2,3,'#ffffff18');
-if(side){characterEllipse(4.2,1,1.5,1.1,skin);characterRect(1.8,-.7,1,1.6,'#354744');}
-else{for(const eye of [-1.8,1.8]){characterRect(eye-.5,-.7,1,1.6,'#354744');characterRect(eye-.3,-.6,.35,.45,'#fff8e5');}characterLimb([[-.9,3],[0,3.3],[.9,3]],'#b47861',.55);}
+characterEllipse(side?.55:0,.9,4.15,4.15,skin);
+for(const ear of side?[-2.5]:[-4,4]){
+characterEllipse(ear,.8,1.15,1.45,skin);characterEllipse(ear,1,.6,.72,'#a84f413d');
 }
-polygon([[-4.5,-1],[-4.6,-3.6],[-2.5,-5.4],[1.8,-5.5],[4,-3.8],[4.4,-1.6],[1,-2.7],[-1.1,-1.5],[-2.5,-2.4],[-3.2,.4]],hair);
-characterLimb([[-2.8,-3.6],[0,-4.2],[2,-3.8]],'#ffffff24',.8);
-if(back&&longHair){characterEllipse(0,2,4.4,4.5,hair);characterLimb([[-2,1],[-1,5]],'#ffffff20',.7);}
+if(side)characterEllipse(4.35,1,1.1,.9,skin);
+for(const eye of side?[2.5]:[-1.8,1.8]){
+characterEllipse(eye+(eye>0?.65:-.65),1.8,1.1,.7,'#e47e604f');
+characterLimb([[eye-.65,-1.15],[eye+.55,-1.3]],'#643f38a6',.48);
+characterRect(eye-.58,-.45,1.16,1.75,'#354744');characterRect(eye-.37,-.35,.46,.55,'#fff8e5');
+}
+const mouth=side?3.3:0;
+characterLimb([[mouth-.87,2.65],[mouth,3],[mouth+.78,2.65]],'#9e5e50',.55);
+}
+polygon([[-4.6,-1],[-4.6,-3.6],[-2.7,-5.4],[.6,-5.2],[2.5,-6.1],[2.3,-5],[4.2,-4],[5,-1.55],[1,-2.65],[-1.4,-1.5],[-1,-2.65],[-3.3,-1.3],[-3.7,.3]],hair);
+characterLimb([[-3.2,-3.1],[-1.2,-4.1],[.9,-4]],'#ffdbad42',.85);
+characterLimb([[2,-4],[3.4,-3.1]],'#ffdbad30',.7);
+if(back){
+if(longHair)characterEllipse(0,2,4.45,4.6,hair);
+characterLimb([[-3,0],[-2+sway*.4,longHair?4.7:2.3]],'#ffffff20',.85);
+characterLimb([[2.9,.8],[1.8,longHair?5:3]],'#291e2c44',1);
+}
 ctx.restore();
 }
-function character(x,y,pet=false,stepLift=0,groundShadow=true){
-const step=walkingStep(),stride=step/1.5;
+function characterShirt(colors,side,back){
+const w=side?3.5:4.45;
+polygon([[-w+.7,-11],[w-.8,-11],[w,-8.6],[w-.3,-2.2],[-w+.25,-2.2],[-w,-8]],colors.shirt);
+polygon([[-w,-8],[-w+1.5,-7],[-w+1.7,-3.1],[-w+.3,-2.4]],'#293e4338');
+characterRect(-w+.25,-3.25,2*w-.55,1.05,'#263e475e');
+characterLimb([[-w+.7,-3.4],[w-.7,-3.4]],colors.accent,.56);
+const collar=side?1.4:0;
+characterLimb([[collar-1.9,-10.4],[collar,-9.35],[collar+1.6,-10.4]],colors.accent,1.4);
+if(back){
+characterLimb([[-2.7,-8.3],[0,-7.5],[2.7,-8.3]],colors.accent,1.15);
+}else{
+const pocket=side?1.8:2;
+polygon([[pocket-1.1,-8],[pocket+1.1,-8],[pocket+1.1,-6.3],[pocket,-5.7],[pocket-1.1,-6.3]],colors.accent);
+characterRect(pocket-1.1,-8,2.2,.6,'#fff3ceaa');
+if(!side)characterLimb([[0,-8.8],[0,-4.3]],'#392c3344',.65);
+}
+characterRect(-1.3,-12,2.6,1.8,'#d8ac80');
+}
+function characterArm(shoulder,elbow,hand,colors,far=false){
+const skin=colors.skin||'#f2c992',shade=colors.skin||(far?'#c99e78':'#e4bd88');
+characterLimb([shoulder,elbow,hand],'#593c3340',2.95);
+characterLimb([shoulder,elbow,hand],shade,2.35);
+if(far)characterLimb([shoulder,elbow,hand],'#492f3033',2.35);
+const cuff=shoulder.map((v,i)=>v+(elbow[i]-v)*.53);
+characterLimb([shoulder,cuff],colors.shirt,3.05);
+characterLimb([cuff,cuff.map((v,i)=>v+(elbow[i]-v)*.22)],colors.accent,2.85);
+characterEllipse(...hand,1.28,1.32,skin);
+characterEllipse(hand[0]-.3,hand[1]-.4,.6,.46,'#fff5d960');
+}
+function characterShoe(x,y,direction,tilt=0){
+ctx.save();ctx.translate(x,y);ctx.scale(direction||1,1);ctx.rotate(tilt);
+const toe=direction?2.6:1.6;
+polygon([[-1.55,-.85],[.65,-.85],[toe,.15],[toe,.98],[-1.55,.98]],'#293e43');
+characterRect(-1.55,.8,toe+1.55,.62,'#e4d4ac');
+characterRect(-.55,-.55,1,.56,'#a5c3bd');ctx.restore();
+}
+// Phase is null at rest. Only the recovering foot lifts as it passes the planted foot.
+function walkingPose(facing,phase,stepLift=0){
+const side=facing==='left'||facing==='right',back=facing==='up';
+const stride=walkingStep(phase)/1.5,pass=phase===null?0:Math.cos(phase);
+// Hips pass highest over one planted leg, then dip into the next heel strike.
+const pose={facing,side,back,bob:.72*pass*pass-.3*stride*stride,lean:0,sway:-stride*.7-pass*.35,legs:[],arms:[]};
+for(const sign of [-1,1]){
+const swing=stride*sign,lift=Math.max(0,pass*sign),rise=lift*1.95+(sign<0?stepLift:0);
+const foot=[side?swing*3.6+(phase===null?sign*.95:0):sign*2.45,1+(side?0:swing*(back?-1:1)*1.25)-rise];
+const knee=[side?swing*1.9+lift*2+.35:sign*(2.3+lift*.55),-1.25-rise*.72];
+pose.legs.push({knee,foot,tilt:side?lift*.32:0});
+const counter=back?swing:-swing;
+pose.arms.push(side?{elbow:[-.5-swing*2.55,-6.3-swing*swing*.55],hand:[1-swing*4.85,-3.3-swing*swing*1.25]}:
+{elbow:[sign*5.45,-6+counter*.7],hand:[sign*(5.55+lift*.6),-3.5+counter*1.45]});
+}
+return pose;
+}
+function drawFigure(x,y,colors,pose,shadow=true,scale=1){
+const {side,back,facing,legs,arms,lean,bob}=pose;
+if(shadow)characterEllipse(x,y+2.7,6*scale,1.8*scale,'#334b4640');
+ctx.save();ctx.translate(x,y);ctx.scale(facing==='left'?-scale:scale,scale);
+if(pose.jump)ctx.translate(0,-pose.jump);
+for(const [i,{knee,foot,tilt}] of legs.entries()){
+const hip=[side?0:(i?1.95:-1.95),-3.5-bob];
+characterLimb([hip,knee,foot],i?'#49656a':'#354d52',2.65);
+characterLimb([hip,knee],i?'#53747a':'#3b565f',3);
+characterShoe(...foot,side?1:0,tilt);
+}
+ctx.translate(0,-3-bob);ctx.rotate(lean);ctx.translate(0,3);
+const arm=i=>{
+const shoulder=[side?(i?-.95:1.2):(i?4:-4),-9];
+if(pose.hiddenArm===i)return;
+characterArm(shoulder,arms[i].elbow,arms[i].hand,colors,side&&!i);
+};
+if(side)arm(0);
+characterShirt(colors,side,back);
+characterHead(0,-15.8,colors.hair,colors.skin||'#f2c992',side?'right':facing,colors.longHair,pose.sway);
+pose.headwear?.(0,-15.8);
+if(!side)arm(0);
+arm(1);
+if(pose.disc)drawFrisbeeDisc(arms[1].hand[0]+2.2,arms[1].hand[1]-.5,pose.disc);
+ctx.restore();
+}
+function character(x,y,pet=false,stepLift=0,groundShadow=true,pose=null){
 if(groundShadow)characterEllipse(x,y+3,6,2,'#325c4144');
 if(pet){
 ctx.save();ctx.translate(x,y);
@@ -897,41 +1205,11 @@ for(const eye of [-2,2]){characterEllipse(eye,-3.6,.65,.9,'#2f5141');characterEl
 characterLimb([[-.8,-1.5],[0,-1.1],[.8,-1.5]],'#4b7951',.5);
 ctx.restore();return;
 }
-const colors=characterColors(),facing=player.facing||'down',girl=currentProfile().character==='girl';
-const side=facing==='left'||facing==='right',back=facing==='up',bob=Math.abs(stride)*.55;
-ctx.save();ctx.translate(x,y);if(facing==='left')ctx.scale(-1,1);
-// Jointed legs bend through the passing pose; shoes stay anchored to the gait.
-for(const leg of [-1,1]){
-const swing=stride*leg,lift=Math.max(0,swing)*1.1+(leg<0?stepLift:0);
-const footX=side?swing*3:leg*2.5,footY=1+(side?0:swing)-lift;
-characterLimb([[side?0:leg*2,-3],[side?swing*1.2:leg*2.3,-.8-lift*.65],[footX,footY]],leg<0?'#354d52':'#49656a',2.7);
-characterRect(footX-1.5,footY-.4,side?4:3,1.8,'#293e43');characterRect(footX-1.3,footY+.9,side?3.7:2.7,.55,'#b1ad93');
-}
-ctx.translate(0,-bob);
-if(side)characterLimb([[-1,-9],[-.5+stride*1.4,-6],[1+stride*3,-3]],'#c99e78',2.1);
-polygon(side?[[-3.8,-10],[-1,-11],[2.7,-10.5],[4,-7.5],[3,-1],[-3,-1]]:[[-3.7,-11],[3.7,-11],[5,-8.5],[4.5,-1],[-4.5,-1],[-5,-8.5]],colors.shirt);
-characterRect(side?1.3:-3.5,side?-9:-9.5,side?2.2:7,back?1.3:3.7,colors.accent);
-characterLimb([[side?-2.7:-3.7,-7],[side?-2.7:-3.7,-2]],'#ffffff25',.7);
-characterRect(side?-3.5:-4.5,-1.8,side?6.8:9,.8,'#35474455');
-if(back){characterRect(-.4,-8,.8,5,colors.accent);}
-else if(!side){characterRect(1,-5.4,2.1,1.6,colors.shirt);characterRect(1,-5.4,2.1,.5,'#ffffff44');}
-characterRect(-1.4,-12,2.8,2,'#d8ac80');
-characterHead(0,-15.8,colors.hair,'#f2c992',side?'right':facing,girl,-stride*.5);
-if(side){
-// The shoulder sits toward the back, the elbow bends toward the face, and the arm opposes the near leg.
-const handX=1-stride*3;
-if(!goggleArmActive()){characterLimb([[-1,-9],[-.5-stride*1.4,-6],[handX,-3]],'#e4bd88',2.5);
-characterEllipse(handX,-3,1.3,1.5,'#f2c992');}
-characterRect(-2.5,-10.1,3,2.5,colors.shirt);
-}
-else for(const arm of [-1,1]){
-const swing=stride*arm;
-if(goggleArmActive()&&arm===(goggleToss.armSide||1)){characterRect(arm<0?-5.7:3.5,-10,2.2,2.5,colors.shirt);continue;}
-characterLimb([[arm*4.6,-9],[arm*5.5,-6+swing],[arm*5.4,-3+swing*1.6]],'#e4bd88',2.2);
-characterEllipse(arm*5.4,-3+swing*1.6,1.2,1.4,'#f2c992');
-characterRect(arm<0?-5.7:3.5,-10,2.2,2.5,colors.shirt);
-}
-ctx.restore();
+const colors={...characterColors(),longHair:currentProfile().character==='girl'};
+if(pose?.ride){drawSeaRider(x,y,colors,pose);return;}
+pose??=walkingPose(player.facing||'down',walkingPhase(),stepLift);
+if(goggleArmActive())pose.hiddenArm=(pose.side||goggleToss.armSide!==-1)?1:0;
+drawFigure(x,y,colors,pose,false);
 }
 // Fishing shares the main animation loop; only an open dock advances its clock.
 const fishingDock=FISHING_DOCK;
@@ -1026,6 +1304,7 @@ function frisbeeAction(){
 if(!frisbeeGame){startFrisbee();return;}
 if(document.querySelector('dialog[open]'))return;
 const game=frisbeeGame;canvas.focus({preventScroll:true});
+if(!hasSwimPower()&&!game.disc){leaveFrisbee();return;}
 if(game.phase==='holding')throwFrisbee(false);
 else if(game.phase==='incoming'){
 game.catchWindow=320;if(canCatchFrisbee())catchFrisbee();
@@ -1066,18 +1345,46 @@ if($('#frisbeeStatus').textContent!==frisbeeGame.message)$('#frisbeeStatus').tex
 function drawFrisbeeDisc(x,y,color,spin=0){
 ellipse(x,y,5,1.9,color);ctx.strokeStyle='#fff0c6';ctx.lineWidth=.65;ctx.beginPath();ctx.ellipse(x,y,3.7,1.3,0,spin,spin+Math.PI);ctx.stroke();ellipse(x,y,.8,.5,'#f7dfaa');
 }
+function frisbeePose(game,partner){
+const actor=partner?game.partner:player,other=partner?player:game.partner;
+const pose=walkingPose(actor.x<other.x?'right':'left',partner?null:walkingPhase());
+const holding=game.phase===(partner?'partnerWait':'holding');
+const throwing=game.phase===(partner?'incoming':'outgoing');
+const receiving=game.phase===(partner?'outgoing':'incoming');
+const follow=throwing?game.throwPose/220:0;
+const flight=game.disc;
+const proximity=receiving?Math.max(0,1-Math.hypot(actor.x-flight.to.x,actor.y-flight.to.y)/45):0;
+const reach=receiving?Math.min(1,Math.max(0,(flight.elapsed/flight.duration-.55)*2.8))*proximity:0;
+const tuck=holding?(partner?Math.max(0,1-game.elapsed/260):game.throwPose/180):0;
+const windup=holding&&partner?Math.max(0,(game.elapsed-350)/300):0;
+if(!holding&&!follow&&!reach)return pose;
+const strength=holding?1:Math.min(1,(follow+reach)*2);
+const extension=follow+reach+tuck;
+pose.lean=.18*extension-.18*windup;
+pose.sway-=extension;
+pose.bob-=.7*(reach+windup);
+const blend=(arm,target)=>{
+for(const joint of ['elbow','hand'])arm[joint]=arm[joint].map((v,i)=>v+(target[joint][i]-v)*strength);
+};
+blend(pose.arms[1],{elbow:[2+extension*1.4,-6.3-extension*2],hand:[5.3+extension*2-windup*3,-8.4-extension*2.3]});
+blend(pose.arms[0],{elbow:[-3+6*(reach+tuck),-6-reach-tuck],hand:[-4-follow*3+10*(reach+tuck),-4-follow*3-5*(reach+tuck)]});
+if(holding)pose.disc=game.partner.color;
+return pose;
+}
 function drawFrisbeeGame(){
 if(!frisbeeGame)return;
 const game=frisbeeGame,p=game.partner;
-beachPerson(p.x,p.y,'#9dad79',p.index%2?'#c9916c':'#efc897',game.throwPose/220);character(player.x,player.y);
-if(game.phase==='holding'){
-drawFrisbeeDisc(player.x+(player.facing==='left'?-8:8),player.y-10,p.color,game.elapsed*.012);
-}else if(game.phase==='partnerWait')drawFrisbeeDisc(p.x-7,p.y-10,p.color,game.elapsed*.012);
-if(game.throwPose>0){ctx.strokeStyle='#e4bd88';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(player.x+4,player.y-11);ctx.lineTo(player.x+10,player.y-13);ctx.stroke();}
+drawFigure(p.x,p.y,visitorColors(p.index,'#9dad79'),frisbeePose(game,true),true,.92);
+character(player.x,player.y,false,0,true,frisbeePose(game,false));
 if(game.disc){
 const disc=frisbeeDiscPose(game.disc);
 if(game.disc.fromPartner){ctx.save();ctx.globalAlpha=.55;ctx.strokeStyle='#fff2c8';ctx.lineWidth=.8;ctx.beginPath();ctx.ellipse(game.disc.to.x,game.disc.to.y,8,3,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
-ellipse(disc.x+1,disc.y+2,4,1.2,'#9f895b44');drawFrisbeeDisc(disc.x,disc.y-disc.height,p.color,game.disc.elapsed*.025);
+// Leave the throwing hand and settle into the catch without changing the landing ring.
+const flight=game.disc,dir=Math.sign(flight.to.x-flight.from.x)||1;
+const launch=Math.max(0,1-disc.t*4),catching=Math.max(0,disc.t*4-3);
+const receive=flight.fromPartner?Math.max(0,1-Math.hypot(player.x-disc.x,player.y-disc.y)/22)*disc.height/10:1;
+const x=disc.x+dir*(launch*10-catching*9*receive);
+ellipse(x+1,disc.y+2,4,1.2,'#9f895b44');drawFrisbeeDisc(x,disc.y-disc.height,p.color,flight.elapsed*.025);
 }
 }
 $('#mapFrisbeeAction').onclick=frisbeeAction;$('#mapFrisbeeLeave').onclick=leaveFrisbee;
@@ -1155,6 +1462,8 @@ chime();updateVolleyballUI();
 function moveVolleyNPC(actor,x,y,dt,speed=38){
 const dx=x-actor.x,dy=y-actor.y,distance=Math.hypot(dx,dy),step=Math.min(distance,speed*dt/1000);
 if(distance>0){actor.x+=dx/distance*step;actor.y+=dy/distance*step;}
+actor.stride=((actor.stride||0)+step*Math.PI/12)%(2*Math.PI);
+actor.moving=step>.001;
 actor.hit=Math.max(0,actor.hit-dt);
 }
 function advanceVolleyball(dt){
@@ -1169,7 +1478,7 @@ continue;
 if(v.phase==='serve'){if(v.server===1&&v.elapsed>=650)volleyShot(1,v.opponents[0]);continue;}
 const b=v.ball,seconds=step/1000,oldY=b.y;
 b.x+=b.vx*seconds;b.y+=b.vy*seconds;b.z+=b.vz*seconds-.5*100*seconds*seconds;b.vz-=100*seconds;b.age+=step;
-if(b.age%64<step){b.trail.push({x:b.x,y:b.y,z:b.z});b.trail=b.trail.slice(-4);}
+if(b.age%64<step){b.trail.push({x:b.x,y:b.y,z:b.z,age:b.age});b.trail=b.trail.slice(-4);}
 const net=c.y+c.h/2;
 if(((oldY<net&&b.y>=net)||(oldY>net&&b.y<=net))&&b.z<12){volleyPoint(1-b.lastTeam);continue;}
 if(b.z<=0){const insideCourt=b.x>=c.x&&b.x<=c.x+c.w&&b.y>=c.y&&b.y<=c.y+c.h;volleyPoint(insideCourt?(b.y>=net?1:0):1-b.lastTeam);continue;}
@@ -1196,21 +1505,48 @@ for(let x=c.x+5;x<c.x+c.w-4;x+=6){ctx.beginPath();ctx.moveTo(x,net-16);ctx.lineT
 for(let y=net-16;y<=net;y+=4){ctx.beginPath();ctx.moveTo(c.x+4,y);ctx.lineTo(c.x+c.w-4,y);ctx.stroke();}
 rect(c.x+3,net-17,c.w-6,1.3,'#fff4d3');
 }
+// A low ready stance opens into a two-handed set, then absorbs the landing.
+function volleyPose(facing,phase,lift,serve=false,ready=0){
+const pose=walkingPose(facing,phase);
+pose.bob-=.55+.75*ready-lift;
+pose.jump=lift*2.55;
+for(const [i,sign] of [-1,1].entries()){
+pose.legs[i].knee[0]+=sign*(1.2+ready);
+pose.legs[i].foot[0]+=sign*(1.4-lift);
+pose.arms[i]={
+elbow:[sign*(6.5+.8*lift),-6.7-7.5*lift-ready],
+hand:[sign*(4.8+Math.sin(lift*Math.PI)*2.6-1.15*lift),-7-13.5*lift-ready*2]
+};
+}
+if(serve)pose.arms[1]={elbow:[6.8,-7.8],hand:[8,-11.4]};
+pose.sway-=lift;
+return pose;
+}
+// Ease the visible ball away from the raised hands. The playable arc stays unchanged.
+function volleyBallY(b){return b.y-b.z-11*Math.max(0,1-b.age/380)**1.5;}
 function drawPlayableVolleyball(){
 const v=volleyball,c=v.court,b=v.ball;
 rect(c.x-2,c.y-2,c.w+4,c.h+4,'#dfc38b');ctx.strokeStyle='#fff1c5';ctx.lineWidth=1;ctx.strokeRect(c.x,c.y,c.w,c.h);
 ctx.beginPath();ctx.moveTo(c.x,c.y+c.h/2);ctx.lineTo(c.x+c.w,c.y+c.h/2);ctx.stroke();
-for(const [index,npc] of v.opponents.entries())beachPerson(npc.x,npc.y,index?'#6b9ea9':'#d98b70',index?'#d4a879':'#f2c992',npc.hit/240);
+const athlete=(actor,team,shirt,skin,index)=>{
+const human=actor===player,serve=v.phase==='serve'&&team===v.server&&actor===(team? v.opponents[0]:player);
+const hit=(human?v.hitAnim:actor.hit)/240;
+const phase=human?walkingPhase():actor.moving&&v.phase==='rally'?actor.stride:null;
+const ready=b&&v.phase==='rally'&&b.lastTeam!==team?Math.max(0,1-Math.hypot(actor.x-b.x,actor.y-b.y)/42):0;
+const pose=volleyPose(team?'down':'up',phase,Math.sin(hit*Math.PI/2),serve,ready);
+if(human)character(actor.x,actor.y,false,0,true,pose);
+else beachPerson(actor.x,actor.y,shirt,skin,pose,index);
+if(serve)characterEllipse(actor.x+7.6,actor.y-13.5,3.5,3.5,'#fff3d3');
+};
+for(const [i,npc] of v.opponents.entries())athlete(npc,1,i?'#6b9ea9':'#d98b70',i?'#d4a879':'#f2c992',i);
 drawVolleyNet(c);
-beachPerson(v.teammate.x,v.teammate.y,'#8b9e68','#d4a879',v.teammate.hit/240);character(player.x,player.y);
-if(v.hitAnim>0){ctx.strokeStyle='#e4bd88';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(player.x-5,player.y-11);ctx.lineTo(player.x-3,player.y-22);ctx.moveTo(player.x+5,player.y-11);ctx.lineTo(player.x+3,player.y-22);ctx.stroke();}
+athlete(v.teammate,0,'#8b9e68','#d4a879',2);athlete(player,0);
 if(b&&v.phase==='rally'){
 if(b.lastTeam===1){ctx.save();ctx.globalAlpha=.55;ctx.strokeStyle='#fff6d5';ctx.lineWidth=.9;ctx.beginPath();ctx.ellipse(b.target.x,b.target.y,8,3,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
-for(let i=0;i<b.trail.length;i++){const p=b.trail[i];ctx.save();ctx.globalAlpha=(i+1)/b.trail.length*.15;ellipse(p.x,p.y-p.z,2.5,2.5,'#fff5d7');ctx.restore();}
-ellipse(b.x+1,b.y+2,3+Math.max(0,b.z)*.025,1.3,'#9f885a55');ellipse(b.x,b.y-b.z,3.5,3.5,'#fff3d3');
-ctx.strokeStyle='#c98a4e';ctx.lineWidth=.7;ctx.beginPath();ctx.arc(b.x,b.y-b.z,2.7,-1,1.8);ctx.stroke();
-}else if(v.phase==='serve'){
-const server=v.server===0?player:v.opponents[0];ellipse(server.x+5,server.y-14,3.5,3.5,'#fff3d3');
+for(let i=0;i<b.trail.length;i++){const p=b.trail[i];ctx.save();ctx.globalAlpha=(i+1)/b.trail.length*.15;ellipse(p.x,volleyBallY(p),2.5,2.5,'#fff5d7');ctx.restore();}
+const ballY=volleyBallY(b);
+ellipse(b.x+1,b.y+2,3+Math.max(0,b.z)*.025,1.3,'#9f885a55');characterEllipse(b.x,ballY,3.5,3.5,'#fff3d3');
+ctx.strokeStyle='#c98a4e';ctx.lineWidth=.7;ctx.beginPath();ctx.arc(b.x,ballY,2.7,-1,1.8);ctx.stroke();
 }
 ctx.fillStyle='#fff7d7';ctx.font='bold 7px monospace';ctx.textAlign='center';ctx.fillText(`${v.score[0]} — ${v.score[1]}`,c.x+c.w/2,c.y-24);
 }
@@ -2007,6 +2343,10 @@ ellipse(hip[0],hip[1]+.5,3.4,1.8,pants);
 polygon([offset(hip,-2.8),offset(hip,2.8),offset(shoulder,chestWidth),offset(shoulder,-chestWidth)],colors.shirt);
 polygon([offset(hip,-2.5),offset(hip,-.6),offset(shoulder,-chestWidth+1),offset(shoulder,-chestWidth)],colors.accent||'#ffda76');
 characterLimb([offset(hip,2),offset(shoulder,2.5)],'#294d6135',.8);
+// A padded waist harness and buckle follow the rider through the loop.
+const waist=hip.map((v,i)=>v+(shoulder[i]-v)*.22);
+characterLimb([offset(waist,-2.6),offset(waist,2.6)],'#18394d',1.85);
+characterLimb([offset(waist,-.6),offset(waist,.6)],'#f9c559',1.3);
 characterLimb([shoulder,[head[0]-ux*2.5,head[1]-uy*2.5]],skin,2.5);
 });
 withWindsurfSailOcclusion(rig,pose.head3,()=>{
@@ -2109,16 +2449,18 @@ return rig;
 $('#buyWindsurfer').onclick=buyWindsurfer;$('#mapSailingStop').onclick=finishWindsurfing;$('#mapSailingTrim').onclick=trimWindsurfer;$('#mapSailingJump').onclick=jumpWindsurfer;$('#mapSailingRemount').onclick=remountWindsurfer;
 
 const WATERSPORTS_DOCK={x:550,y:247},WAKEBOARD_COST=25,WATERSKIS_COST=100,WAKEBOARD_ROPE=110,WAKEBOARD_SPEED=.15;
-let wakeboardRide=null,wakeboardBoatTrip=null,wakeboardDockWake=null,wakeboardCrash=null,wakeboardDockHeading=0,watersportsRiderWake={wake:[],bowWake:[]};
-function resetWatersports(){windsurfSession=null;parkedWindsurfer=null;watersportsRiderWake={wake:[],bowWake:[]};wakeboardRide=null;wakeboardBoatTrip=null;wakeboardDockWake=null;wakeboardCrash=null;wakeboardDockHeading=0;}
+// Moor parallel to the pier so the long stern and prop clear the timber.
+const wakeboardDockHeading=Math.PI*1.5;
+let wakeboardRide=null,wakeboardBoatTrip=null,wakeboardDockWake=null,wakeboardCrash=null,watersportsRiderWake={wake:[],bowWake:[]};
+function resetWatersports(){windsurfSession=null;parkedWindsurfer=null;watersportsRiderWake={wake:[],bowWake:[]};wakeboardRide=null;wakeboardBoatTrip=null;wakeboardDockWake=null;wakeboardCrash=null;}
 function nearWatersportsDock(){return !surfSession&&!beachTransfer&&!wakeboardCrash&&!frisbeeGame&&!volleyball&&!wakeboardRide&&!dragonFlight&&!swimming&&!boating&&!voyage&&!shoreClimb&&!shoreRecovery&&!diveAnimation&&Math.hypot(player.x-WATERSPORTS_DOCK.x,player.y-WATERSPORTS_DOCK.y)<42;}
 function canCallWatersportsBoat(){return nearWatersportsDock()&&!!wakeboardBoatTrip&&!boatUnavailable('tow');}
 function callWatersportsBoat(){
 if(!canCallWatersportsBoat()||document.querySelector('dialog[open]'))return;
-const x=WATERSPORTS_DOCK.x+40,y=WATERSPORTS_DOCK.y+18,heading=Math.PI*1.5;
+const x=WATERSPORTS_DOCK.x+40,y=WATERSPORTS_DOCK.y+18,heading=wakeboardDockHeading;
 if(!boatPoseClear(x,y,heading,'tow')){toast('The watersports berth is blocked. Move the other boat away, then call again.');return;}
 wakeboardDockWake={wake:wakeboardBoatTrip.wake,bowWake:wakeboardBoatTrip.bowWake||[]};
-wakeboardDockHeading=heading;wakeboardBoatTrip=null;
+wakeboardBoatTrip=null;
 keys.clear();updateWaterControls();canvas.focus({preventScroll:true});
 toast('Your watersports boat is back at the dock!');
 }
@@ -2153,7 +2495,9 @@ function visitWatersportsDock(){
 if(wakeboardCrash||frisbeeGame||volleyball||wakeboardRide||dragonFlight||boating||swimming||voyage||shoreRecovery){toast('Finish your current ride before visiting the watersports dock.');return;}
 player.x=WATERSPORTS_DOCK.x;player.y=WATERSPORTS_DOCK.y-18;keys.clear();save();updateWaterControls();closeMapPanel();
 }
-const WAKEBOARD_STERN=25,WAKEBOARD_HANDLE=9;
+// Distances from the course center to the transom, tow eye and propeller.
+const TOW_TRANSOM=31,TOW_BOW=33,TOW_PROP=TOW_TRANSOM+6;
+const WAKEBOARD_STERN=TOW_TRANSOM+2,WAKEBOARD_HANDLE=3.5;
 function wakeboardTowPoint(boat,heading){return {x:boat.x-Math.cos(heading)*WAKEBOARD_STERN,y:boat.y-Math.sin(heading)*WAKEBOARD_STERN};}
 function initialWakeboardRider(boat,heading,reach=WAKEBOARD_ROPE+WAKEBOARD_HANDLE){
 const anchor=wakeboardTowPoint(boat,heading);
@@ -2165,26 +2509,38 @@ const turn=Math.atan2(Math.sin(toHeading-fromHeading),Math.cos(toHeading-fromHea
 const speed=Math.hypot(toBoat.x-fromBoat.x,toBoat.y-fromBoat.y)/seconds;
 // Planing against the water banks the board toward the outside of the boat's turn.
 // Tangential momentum persists; rope tension can pull, but never push, the rider.
-const carve=turn*speed*(control.carve??1.4),drag=Math.exp(-.55*seconds);
+const carve=turn*speed*(control.carve??1.4),drag=control.airborne?1:Math.exp(-.55*seconds);
 let vx=rider.vx*drag+Math.sin(toHeading)*carve*seconds,vy=rider.vy*drag-Math.cos(toHeading)*carve*seconds;
-vx+=control.x*280*seconds;vy+=control.y*280*seconds;
+if(control.board){
+// Edge across the tow path. Steering along it cannot drive the board into the stern.
+const c=Math.cos(toHeading),s=Math.sin(toHeading),edge=control.y*c-control.x*s;
+const side=(rider.y-fromBoat.y)*c-(rider.x-fromBoat.x)*s;
+const crossSpeed=vy*c-vx*s;
+// Ease the edge at the end of a wide swing and let water drag take up slack.
+const force=control.airborne?edge*42:edge*410-crossSpeed*2.1-side*1.6;
+const slack=Math.max(0,WAKEBOARD_ROPE+WAKEBOARD_HANDLE-Math.hypot(anchor.x-rider.x,anchor.y-rider.y));
+const coast=control.airborne?1:Math.exp(-Math.min(5,slack*.09)*seconds);
+vx=vx*coast-s*force*seconds;vy=vy*coast+c*force*seconds;
+}else{vx+=control.x*280*seconds;vy+=control.y*280*seconds;}
 let x=rider.x+vx*seconds,y=rider.y+vy*seconds;
-const dx=x-anchor.x,dy=y-anchor.y,distance=Math.hypot(dx,dy),reach=WAKEBOARD_ROPE+WAKEBOARD_HANDLE;
+const dx=x-anchor.x,dy=y-anchor.y,distance=Math.hypot(dx,dy),reach=Math.sqrt((WAKEBOARD_ROPE+WAKEBOARD_HANDLE)**2-(control.lift||0)**2);
 if(distance>reach){x=anchor.x+dx/distance*reach;y=anchor.y+dy/distance*reach;}
 vx=(x-rider.x)/seconds;vy=(y-rider.y)/seconds;
 return {x,y,vx,vy};
 }
 function wakeboardHandle(ride){
 const anchor=wakeboardTowPoint(ride.boat,ride.heading),dx=anchor.x-player.x,dy=anchor.y-player.y,distance=Math.hypot(dx,dy)||1;
-const chest=watersportsRiderPose(ride).chest;
-// Keep the grip within a child's bent-arm reach as the torso compresses and leans.
-return {x:chest[0]+dx/distance*5.5,y:chest[1]+dy/distance*5.5+2.5,dx:dx/distance,dy:dy/distance};
+const {chest,lift}=watersportsRiderPose(ride);
+// Start with bent arms, extending them only as far as a taut line requires.
+const x=chest[0]+dx/distance*5.5-anchor.x,y=chest[1]+dy/distance*5.5+2.5+6+lift-anchor.y;
+const stretch=Math.min(1,Math.sqrt(WAKEBOARD_ROPE**2-lift**2)/(Math.hypot(x,y)||1));
+return {x:anchor.x+x*stretch,y:anchor.y+y*stretch-6-lift,dx:dx/distance,dy:dy/distance};
 }
 function wakeboardRigWater(x,y,heading,rider=null){
 const spans=[...crossings,...activePiers(),...(state.upgrades.includes('bridge')?[woodlandBridge]:[])];
 const water=(px,py)=>sharkWater(px,py)&&!spans.some(b=>px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h);
 // Check the hull separately from the independently moving rider and tow line.
-if(![-28,-12,8,30].every(along=>[-10,0,10].every(side=>water(x+Math.cos(heading)*along-Math.sin(heading)*side,y+Math.sin(heading)*along+Math.cos(heading)*side))))return false;
+if(!wakeboardHullClear({x,y},heading))return false;
 rider??=initialWakeboardRider({x,y},heading);
 const boardHeading=Math.hypot(rider.vx,rider.vy)>10?Math.atan2(rider.vy,rider.vx):heading;
 if(![-17,0,17].every(along=>[-5,5].every(side=>water(rider.x+Math.cos(boardHeading)*along-Math.sin(boardHeading)*side,rider.y+Math.sin(boardHeading)*along+Math.cos(boardHeading)*side))))return false;
@@ -2209,13 +2565,13 @@ if(!wakeboardRigWater(boat.x,boat.y,launchHeading,rider))return;
 stopFishing();closeMapPanel();clearSharkRide();timberStep=null;goggleToss=null;
 wakeboardRide={equipment,boat,rider,heading:launchHeading,courseDistance:0,phase:0,velocity:0,steering:0,turnRate:0,power:0,roll:0,rollVelocity:0,engineStage:'running',engineAge:1000,trimStep:0,distance:0,wake:[],bowWake:[],safe:{x:WATERSPORTS_DOCK.x,y:WATERSPORTS_DOCK.y-18}};
 rider.vx=0;syncWakeboardRider(wakeboardRide);keys.clear();save();updateWaterControls();canvas.focus({preventScroll:true});
-toast(`Hold on! Arrows / WASD steer your ${equipment==='waterskis'?'waterskier':'wakeboarder'}. The boat follows its course. X drops the rope so you can swim.`);
+toast(equipment==='waterskis'?'Hold on! Arrows / WASD steer your waterskier. X drops the rope so you can swim.':'Steer with arrows / WASD. Cut wide, then turn back across the white crest to jump! X drops the rope.');
 }
 function finishWakeboarding(){
 if(!wakeboardRide)return;
 const ride=wakeboardRide,handle=wakeboardHandle(ride);
 releaseWakeboardBoat(ride);wakeboardRide=null;swimming=false;
-wakeboardCrash={equipment:ride.equipment,kind:'release',from:{x:player.x,y:player.y},to:{x:player.x,y:player.y},heading:ride.heading,handle:{x:handle.x,y:handle.y},elapsed:0,duration:700,safe:{...ride.safe}};
+wakeboardCrash={equipment:ride.equipment,kind:'release',lift:ride.lift||0,from:{x:player.x,y:player.y},to:{x:player.x,y:player.y},heading:watersportsRiderPose(ride).heading,handle:{x:handle.x,y:handle.y},elapsed:0,duration:700,safe:{...ride.safe}};
 resetSwimMotion();keys.clear();save();updateWaterControls();canvas.focus({preventScroll:true});toast('You dropped the rope! Swim to shore while the boat returns to the dock.');
 }
 function syncWakeboardRider(ride){ride.rider??=initialWakeboardRider(ride.boat,ride.heading);player.x=ride.rider.x;player.y=ride.rider.y;}
@@ -2242,21 +2598,23 @@ const points=[],cache=new Map(),cx=y=>{if(!cache.has(y))cache.set(y,wakeboardCha
 const add=(x,y)=>{const last=points[points.length-1];if(!last||Math.hypot(x-last.x,y-last.y)>.001)points.push({x,y});};
 const curve=c=>{for(let i=0;i<=48;i++){const t=i/48,u=1-t;add(u*u*u*c[0][0]+3*u*u*t*c[1][0]+3*u*t*t*c[2][0]+t*t*t*c[3][0],u*u*u*c[0][1]+3*u*u*t*c[1][1]+3*u*t*t*c[2][1]+t*t*t*c[3][1]);}};
 // Only the dock approach is near shore. The transit channel stays centered.
-curve([[590,299],[550,299],[cx(340),299],[cx(340),340]]);
-for(let y=340;y<=610;y+=6)add(cx(y),y);
-// A broad circuit in the open ocean, with over 200 pixels of island clearance.
-curve([[cx(610),610],[cx(610),690],[615,740],[615,860]]);
+curve([[590,299],[470,299],[cx(370)-18,299],[cx(370),370]]);
+for(let y=370;y<=610;y+=6)add(cx(y),y);
+// Turn west below Whispering Woods, then stay north of the beach breakers.
+// The two 900px straights meet semicircles with a 200px radius.
+curve([[cx(610),610],[cx(610),780],[330,880],[120,880]]);
+curve([[120,880],[-40,880],[-200,880],[-360,880]]);
 const loopStart=points.length-1;
-curve([[615,860],[615,915],[550,960],[470,960]]);
-curve([[470,960],[390,960],[325,915],[325,860]]);
-curve([[325,860],[325,805],[390,760],[470,760]]);
-curve([[470,760],[550,760],[615,805],[615,860]]);
+curve([[-360,880],[-660,880],[-960,880],[-1260,880]]);
+curve([[-1260,880],[-1370,880],[-1460,790],[-1460,680]]);
+curve([[-1460,680],[-1460,570],[-1370,480],[-1260,480]]);
+curve([[-1260,480],[-960,480],[-660,480],[-360,480]]);
+curve([[-360,480],[-250,480],[-160,570],[-160,680]]);
+curve([[-160,680],[-160,790],[-250,880],[-360,880]]);
 const loopEnd=points.length-1;
-// An unattended boat completes the circuit, then takes the centered route home.
-curve([[615,860],[615,915],[550,960],[470,960]]);
-curve([[470,960],[390,960],[325,915],[325,860]]);
-curve([[325,860],[325,805],[390,760],[470,760]]);
-curve([[470,760],[550,760],[530,680],[cx(610),610]]);
+// The empty boat peels south at the same junction to return up the channel.
+curve([[-360,880],[-480,880],[-480,1060],[-360,1060]]);
+curve([[-360,1060],[100,1060],[cx(610),1060],[cx(610),610]]);
 for(let y=610;y>=340;y-=6)add(cx(y),y);
 curve([[cx(340),340],[cx(340),290],[630,290],[630,299]]);
 curve([[630,299],[630,319],[610,299],[590,299]]);
@@ -2288,7 +2646,8 @@ if(spans.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h))return {kind:'timber',x
 return null;
 }
 function wakeboardHullClear(boat,heading){
-return [-28,-12,8,30].every(along=>[-11,0,11].every(side=>!wakeboardSolidAt(boat.x+Math.cos(heading)*along-Math.sin(heading)*side,boat.y+Math.sin(heading)*along+Math.cos(heading)*side)));
+const c=Math.cos(heading),s=Math.sin(heading);
+return [-TOW_PROP,-TOW_TRANSOM,-12,8,TOW_BOW].every(a=>[-12,0,12].every(b=>!wakeboardSolidAt(boat.x+c*a-s*b,boat.y+s*a+c*b)));
 }
 function advanceTowBoatSpeed(boat,elapsed){
 // Look ahead far enough to shed speed before a tight bend instead of snapping speed there.
@@ -2301,6 +2660,8 @@ return boat.velocity*elapsed/1000;
 function advanceTowBoatRoute(boat,elapsed,loop=false){
 const from=boat.boat,oldHeading=boat.heading,distance=advanceTowBoatSpeed(boat,elapsed);
 let courseDistance=boat.courseDistance+distance;
+// A release on the way out can take the homeward branch without a full extra lap.
+if(boat.stage==='returning'&&boat.courseDistance<WAKEBOARD_COURSE.loopStart&&courseDistance>=WAKEBOARD_COURSE.loopStart)courseDistance+=WAKEBOARD_COURSE.loopEnd-WAKEBOARD_COURSE.loopStart;
 if(loop&&courseDistance>=WAKEBOARD_COURSE.loopEnd)courseDistance=WAKEBOARD_COURSE.loopStart+(courseDistance-WAKEBOARD_COURSE.loopEnd);
 courseDistance=Math.min(courseDistance,WAKEBOARD_COURSE.length);
 const next=courseDistance===WAKEBOARD_COURSE.length?WAKEBOARD_COURSE.points.at(-1):wakeboardCoursePose(courseDistance);
@@ -2343,7 +2704,7 @@ const from=boat.boat,oldHeading=boat.heading;
 boat.elapsed+=elapsed;boat.boat=next;boat.heading=heading;
 boat.velocity=Math.hypot(next.x-from.x,next.y-from.y)*1000/elapsed;
 updateTowBoatMotion(boat,from,oldHeading,elapsed);
-if(t===1){wakeboardDockHeading=boat.heading;wakeboardDockWake={wake:boat.wake,bowWake:boat.bowWake};wakeboardBoatTrip=null;updateWaterControls();}
+if(t===1){wakeboardDockWake={wake:boat.wake,bowWake:boat.bowWake};wakeboardBoatTrip=null;updateWaterControls();}
 continue;
 }
 advanceTowBoatRoute(boat,elapsed);
@@ -2357,7 +2718,9 @@ const x=from.x+(to.x-from.x)*i/steps,y=from.y+(to.y-from.y)*i/steps;
 for(const [along,side] of [[0,0],[16,0],[-16,0],[0,5],[0,-5]]){
 const hit=wakeboardSolidAt(x+Math.cos(heading)*along-Math.sin(heading)*side,y+Math.sin(heading)*along+Math.cos(heading)*side);if(hit)return hit;
 }
-if(Math.hypot(x-ride.boat.x,y-ride.boat.y)<36)return {kind:'boat',x,y};
+const dx=x-ride.boat.x,dy=y-ride.boat.y;
+const along=dx*Math.cos(ride.heading)+dy*Math.sin(ride.heading);
+if(Math.hypot(dx,dy)<36||along<0&&along>-(TOW_PROP+16)&&Math.abs(dy*Math.cos(ride.heading)-dx*Math.sin(ride.heading))<17)return {kind:'boat',x,y};
 for(const boat of [ferryPosition,fishingBoatPosition])if(boat&&Math.hypot(x-boat.x,y-boat.y)<34)return {kind:'boat',x,y};
 }
 // A rope snag releases the rider too; the tow boat never drags them through land.
@@ -2393,7 +2756,7 @@ save();updateWaterControls();
 function drawFastShoreTumble(landing,heading){
 const t=Math.max(0,Math.min(1,landing.elapsed/landing.duration)),normal={x:Math.cos(heading),y:Math.sin(heading)};
 const tuck=Math.sin(Math.min(1,t/.78)*Math.PI),angle=Math.min(1,t/.72)*Math.PI*2.5;
-const compact=shorePoseFrame([1,11],[0,7],[-1,3],[[4,6],[3,5]],[[2,8],[1,7]],[[3,9],[3,9]],[[4,8],[4,8]],.7);
+const compact=shorePoseFrame([1,11],[0,7],[-1,3],[[1.5,5],[1,5]],[[0,7],[-.5,7]],[[3,9],[3,9]],[[4,8],[4,8]],.7);
 let pose=blendShorePose(standingShorePose(),compact,tuck);
 // Rotate through travel and height, then open the hands to absorb the ground contact.
 for(const key of Object.keys(pose)){
@@ -2411,15 +2774,16 @@ const t=Math.min(1,release.elapsed/release.duration),settle=t*t*(3-2*t),fade=1-s
 // The handle falls out of the rider's hands while the departing boat draws it away.
 if(wakeboardBoatTrip&&t<.85){
 const anchor=wakeboardTowPoint(wakeboardBoatTrip.boat,wakeboardBoatTrip.heading),pull=Math.max(0,(t-.25)/.75);
-const hx=release.handle.x+(anchor.x-release.handle.x)*pull*.3,hy=release.handle.y+(anchor.y-release.handle.y)*pull*.3+Math.min(1,t/.3)*10;
+const hx=release.handle.x+(anchor.x-release.handle.x)*pull*.3,hy=release.handle.y+(anchor.y-release.handle.y)*pull*.3+Math.min(1,t/.3)*10+release.lift*Math.min(1,t/.5)**2;
 ctx.save();ctx.globalAlpha=Math.min(1,(.85-t)/.2);ctx.strokeStyle='#eee6b4';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(anchor.x,anchor.y-3);ctx.quadraticCurveTo((anchor.x+hx)/2,(anchor.y+hy)/2+Math.sin(t*Math.PI)*22,hx,hy);ctx.stroke();
 const dx=Math.cos(release.heading),dy=Math.sin(release.heading);
 ctx.strokeStyle='#385c59';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(hx-dy*4,hy+dx*4);ctx.lineTo(hx+dy*4,hy-dx*4);ctx.stroke();ctx.restore();
 }
-ctx.save();ctx.translate(player.x,player.y);ctx.rotate(release.heading);ctx.globalAlpha=fade;
+const lift=release.lift*(1-Math.min(1,t/.5)**2);
+ctx.save();ctx.translate(player.x,player.y-lift);ctx.rotate(release.heading);ctx.globalAlpha=fade;
 drawTowEquipment(release.equipment);ctx.restore();
 // Lower the rider into the water without the head-over-heels wipeout motion.
-ctx.save();ctx.beginPath();ctx.rect(player.x-30,player.y-40,60,43);ctx.clip();character(player.x,player.y+settle*15);
+ctx.save();ctx.translate(0,-lift);ctx.beginPath();ctx.rect(player.x-30,player.y-40,60,43);ctx.clip();character(player.x,player.y+settle*15);
 directionalSwimGear(player.x,player.y-15+settle*8);
 const reach=1-Math.min(1,t/.35),colors=characterColors();
 for(const side of [-1,1]){ctx.strokeStyle=colors.shirt;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(player.x+side*4,player.y-11+settle*10);ctx.lineTo(player.x+side*(5+settle*5)+Math.cos(release.heading)*reach*6,player.y-6+settle*8);ctx.stroke();}ctx.restore();
@@ -2435,6 +2799,30 @@ const t=Math.min(1,wakeboardCrash.elapsed/wakeboardCrash.duration);
 ctx.save();ctx.translate(player.x,player.y-5-Math.sin(t*Math.PI)*8);ctx.rotate(t*Math.PI/2*(Math.cos(wakeboardCrash.heading)>=0?1:-1));ctx.globalAlpha=1-t*.6;character(0,0);directionalSwimGear(0,-15);ctx.restore();
 ctx.save();ctx.globalAlpha=Math.sin(t*Math.PI)*.8;ctx.strokeStyle='#e4f8ef';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(player.x,player.y+2,5+t*17,2+t*6,0,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
+function advanceWakeboardJump(ride,rider,elapsed){
+const wave=towWakeAt(ride,rider),previous=ride.wave,dt=elapsed/1000;
+ride.wave=wave;
+ride.landing=Math.max(0,(ride.landing||0)-elapsed);
+if(ride.airborne){
+ride.lift+=ride.verticalSpeed*dt-275*dt*dt;
+ride.verticalSpeed-=550*dt;
+if(ride.lift>(wave?.height||0))return;
+ride.airborne=false;ride.verticalSpeed=0;ride.landing=320;
+ride.touchdown={x:rider.x,y:rider.y,heading:Math.atan2(rider.vy,rider.vx)};
+// Do not join the two streaks of whitewater across the flight.
+watersportsRiderWake.breakBefore=true;
+}
+ride.lift=wave?.height||0;
+if(ride.landing||!wave||wave.crest<4||previous?.side!==wave.side)return;
+const inward=previous.offset>0&&wave.offset<=0,outward=previous.offset<0&&wave.offset>=0;
+if(!inward&&!outward)return;
+const speed=Math.abs(wave.offset-previous.offset)/dt;
+if(speed<55)return;
+// A fast edge in from the flats loads the line. Riding out gives a smaller hop.
+ride.airborne=true;
+ride.lift=wave.crest;
+ride.verticalSpeed=Math.min(205,45+speed*1.05)*Math.sqrt(wave.crest/10)*(inward?1:.48);
+}
 function advanceWakeboarding(dt){
 if(!wakeboardRide||dt<=0||document.querySelector('dialog[open]'))return;
 const ride=wakeboardRide;
@@ -2445,15 +2833,19 @@ const elapsed=Math.min(16,remaining);remaining-=elapsed;
 ageBoatWake(ride,elapsed);
 const oldBoat=ride.boat,oldHeading=ride.heading,from={...ride.rider};
 advanceTowBoatRoute(ride,elapsed,true);
-const rider=predictWakeboardRider(from,oldBoat,ride.boat,oldHeading,ride.heading,elapsed,{x:dx,y:dy,carve:0});
+const board=ride.equipment==='wakeboard';
+const rider=predictWakeboardRider(from,oldBoat,ride.boat,oldHeading,ride.heading,elapsed,{x:dx,y:dy,carve:0,board,airborne:ride.airborne,lift:ride.lift});
 const contact=wakeboardRiderContact(ride,from,rider);
 if(contact){crashWakeboarder(ride,contact,from,rider);if(remaining>0)advanceReturningWakeboardBoat(remaining);return;}
 const riderSpeed=Math.hypot(rider.vx,rider.vy),riderHeading=riderSpeed>1?Math.atan2(rider.vy,rider.vx):ride.heading;
+if(board)advanceWakeboardJump(ride,rider,elapsed);
+if(!ride.airborne){
 watersportsRiderWake.velocity=riderSpeed;
 watersportsRiderWake.steering=0;
-recordHullWake(watersportsRiderWake,from,rider,riderHeading,'tow',0,0,ride.equipment==='waterskis'?.55:.45);
+recordHullWake(watersportsRiderWake,from,rider,riderHeading,'board',0,0,ride.equipment==='waterskis'?.55:.45);
 // Distance drives small water chatter; a damped lean follows the rider's actual carve.
 ride.riderPhase=(ride.riderPhase||0)+Math.hypot(rider.x-from.x,rider.y-from.y)*.12;
+}
 const lateral=(rider.vx*Math.sin(ride.heading)-rider.vy*Math.cos(ride.heading))/140;
 ride.riderLean=((ride.riderLean||0)+(Math.max(-1,Math.min(1,lateral))-(ride.riderLean||0))*(1-Math.exp(-elapsed/180)));
 ride.rider=rider;syncWakeboardRider(ride);
@@ -2467,6 +2859,66 @@ if(wakeboardDockWake)drawBoatWake(wakeboardDockWake);
 if(motion)drawBoatWake(motion);
 }
 
+function drawTowDeck(build){
+polygon(BOAT_INNER_DECKS.tow,boatBuildColor(build,'#f4db9b'));
+const step=boatBuildPart(build,'deck');
+if(!step)return;
+rect(-26,-8,26,16,'#91563e');
+if(step===1)return;
+rect(-25,-7,24,14,'#c97f51');
+for(const y of [-6,-3,0,3,6])rect(-25,y,24,1,'#edaf71');
+// A broad upholstered bench wraps around the ballast compartment.
+rect(-25,-8,6,16,'#fff3cd');rect(-24,-7,3,14,'#ef6745');
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+polygon([[-20,4],[-6,4],[-4,8],[-20,8]],'#fff6d6');
+rect(-20,6,14,2,'#ef6745');
+characterLimb([[-27,10.5],[10,10.5],[22,7],[29,1]],'#ff9551',1.25);
+for(const x of [-17,-14,-11])characterLimb([[x,5],[x+1,7.5]],'#bd5b3a',.55);
+ctx.restore();
+}
+rect(-4,-5,5,10,'#246078');rect(-3,-5,3,10,'#66c6cd');
+polygon([[8,-8],[26,0],[8,8],[12,0]],'#eb6533');
+polygon([[12,-4],[22,0],[12,4],[15,0]],'#ffc653');
+drawBoatRunningLights(9,10.5);
+}
+// The stern settles almost flush with the water as the bow rises under power.
+function towDeckHeight(along,load){
+return .85-.65*load+(along+TOW_TRANSOM)/(TOW_BOW+TOW_TRANSOM)*(4+6*load);
+}
+function drawTowSternFoam(x,y,heading,load,phase,roll){
+ctx.save();ctx.translate(x,y);ctx.rotate(heading);
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+// The low rail digs in while whitewater recedes on the high side.
+ctx.globalAlpha=(.42+.45*load)*Math.min(1,Math.max(0,1+side*roll*4));
+characterLimb([[-19,12],[-TOW_TRANSOM,12],[-TOW_TRANSOM,6]],'#b0e6df',1+load*2);
+for(let i=0;i<9;i++){
+const t=i/8,pulse=Math.sin(phase*.4+i*3+side);
+characterEllipse(-20-t*13,12+pulse*.65,1+load*(1+pulse*.7),.45+load*t*1.5,'#f0fff6');
+}
+ctx.restore();
+}
+ctx.restore();
+}
+function drawTowTower(point,step){
+if(!step)return;
+const tube=points=>{
+characterLimb(points,'#304e5d',2.5);
+characterLimb(points,step===2?'#fff8de':'#a2b6ba',1.3);
+};
+for(const side of [-1,1]){
+const top=point(-9,side*8,19);
+tube([point(-12,side*9,2),top,point(-3,side*9,2)]);
+if(step===2){
+characterLimb([point(-9,side*6,19),point(-9,side*6,16)],'#203b51',3.8);
+characterEllipse(...point(-9,side*6,16),1.65,1.5,'#f58644');
+characterEllipse(...point(-9,side*6,16),1,1,'#293e50');
+}
+}
+tube([point(-9,-8,19),point(-9,8,19)]);
+if(step===2)characterLimb([point(-9,0,19),point(-9,0,21)],'#ff723b',2.8);
+}
 function drawWakeboardBoat(x,y,heading,running=false,rebuilding=false){
 if(!rebuilding&&boatUnderConstruction('tow'))return;
 const burning=boatExplosions.get('tow');if(burning){x=burning.x;y=burning.y;heading=burning.heading;}
@@ -2474,18 +2926,27 @@ drawBoatShadow(x,y,heading,'tow');
 if(!rebuilding&&!burning)drawIdleBoatSplash(x,y,heading,'tow');
 const motion=wakeboardRide||wakeboardBoatTrip;
 const roll=running&&!burning?(motion?.roll||0):0;
-if(running&&motion&&!burning)drawBoatBowWake(x,y,heading,'tow',motion);
-beginBoatHull(x,y,heading,'tow',roll);
-polygon([[-23,-10],[5,-11],[24,0],[5,11],[-23,10]],boatBuildColor(rebuilding,'#356e79'));
-polygon(BOAT_INNER_DECKS.tow,boatBuildColor(rebuilding,'#f4db9b'));const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){rect(-12,-7,4,14,deckStep===1?'#c7a16b':'#c68353');rect(3,-5,4,10,deckStep===1?'#c7a16b':'#78b5b7');}
+const load=running&&motion&&!burning?towWakeLoad(motion):0;
+const height=a=>towDeckHeight(a,load);
+if(load)drawBoatBowWake(x,y,heading,'tow',motion);
+beginBoatHull(x,y,heading,'tow',roll,rebuilding,height);
+drawTowDeck(rebuilding);
 drawOutboardMotors('tow',running&&!!motion,motion||{trimStep:0},rebuilding);
-const towerStep=boatBuildPart(rebuilding,'tower');if(towerStep){ctx.globalAlpha=towerStep===1?.45:1;ctx.strokeStyle='#e6e0bd';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-5,-9);ctx.lineTo(-7,-16);ctx.lineTo(3,-16);ctx.lineTo(5,9);ctx.stroke();
-ctx.globalAlpha=1;}
 ctx.restore();
-const captainX=x+Math.cos(heading),captainY=y+Math.sin(heading)-2;
-if(!rebuilding)drawSeatedBoatRider(captainX,captainY,heading,roll,motion||{steering:0},'tow',projectedBoatDeck('tow',x,y,heading,roll));
+if(!rebuilding)drawTowSternFoam(x,y,heading,load,motion?.phase||0,roll);
+const project=boatFittingProjection(x,y,heading,roll);
+const point=(a,b,z=2)=>project(a,b,height(a)+z-2);
+const tower=()=>drawTowTower(point,boatBuildPart(rebuilding,'tower'));
+if(Math.sin(heading)>=0)tower();
+const [captainX,seatY]=point(1,0),captainY=seatY+boatHullLift(roll)*.85;
+if(!rebuilding)drawSeatedBoatRider(captainX,captainY,heading,roll,motion||{steering:0},'tow',BOAT_INNER_DECKS.tow.map(([a,b])=>point(a,b)));
 else drawBoatSteeringWheel(captainX,captainY,heading,0,boatBuildPart(rebuilding,'wheel'));
-const tow=wakeboardTowPoint({x,y},heading);ellipse(tow.x,tow.y-3,2,1.2,'#e9e4bc');
+if(Math.sin(heading)<0)tower();
+if(boatBuildPart(rebuilding,'deck')===2){
+const tow=wakeboardTowPoint({x,y},heading);
+characterEllipse(tow.x,tow.y-3,2,1.45,'#fff2c4');
+characterEllipse(tow.x,tow.y-3,1,.7,'#415662');
+}
 }
 function drawTowEquipment(equipment){
 ctx.save();ctx.lineJoin='round';
@@ -2510,19 +2971,38 @@ ctx.restore();
 function watersportsRiderPose(ride){
 const speed=Math.min(1,Math.hypot(ride.rider.vx,ride.rider.vy)/140),skis=ride.equipment==='waterskis';
 const heading=speed>.07?Math.atan2(ride.rider.vy,ride.rider.vx):ride.heading,c=Math.cos(heading),s=Math.sin(heading);
-const lean=ride.riderLean||0,phase=ride.riderPhase||0,bob=Math.sin(phase*1.6)*.55*speed;
-const flex=(skis?1.2:2.3)+Math.abs(lean)*1.8+Math.sin(phase)*.45*speed;
-const point=(along,across,z)=>[player.x+c*along-s*across,player.y+s*along+c*across-z];
+const lean=ride.riderLean||0,phase=ride.riderPhase||0,bob=ride.airborne?0:Math.sin(phase*1.6)*.55*speed;
+const lift=ride.lift||0,tilt=ride.airborne?ride.verticalSpeed*.0013:lift*.012;
+const tuck=ride.airborne?Math.min(1,lift/35):Math.sin((ride.landing||0)/320*Math.PI);
+const flex=(skis?1.2:2.3)+Math.abs(lean)*1.8+Math.sin(phase)*.45*speed+3*tuck;
+const point=(along,across,z)=>[player.x+c*along-s*across,player.y+s*along+c*across-z-lift-tilt*along];
 const hip=point(-1-speed*.9,lean*2,6-flex*.5+bob),chest=point(-2-speed*1.2,lean*4,14-flex*.5+bob);
 const axis=skis?[-s,c]:[c,s],offset=(p,d)=>[p[0]+axis[0]*d,p[1]+axis[1]*d];
-const legs=[-1,1].map(side=>({foot:point(skis?0:(side<0?-5:4),skis?side*4.5:0,1),knee:point(.8+side*(skis?0:2),side*(skis?3.7:1)+lean*.8,3-flex*.15+bob*.3),hip:offset(hip,side*2)}));
+const legs=[-1,1].map(side=>({foot:point(skis?0:(side<0?-5:4),skis?side*4.5:0,1),knee:point(.8+2*tuck+side*(skis?0:2),side*(skis?3.7:1)+lean*.8,3-flex*.15+bob*.3),hip:offset(hip,side*2)}));
 const shoulders=[-1,1].map(side=>offset(chest,side*3.5));
-return {heading,hip,chest,shoulders,legs,head:[chest[0],chest[1]-6.7],sway:Math.sin(phase*.7)*speed*.65+lean,flex};
+return {heading,lift,tilt,hip,chest,shoulders,legs,head:[chest[0],chest[1]-6.7],sway:Math.sin(phase*.7)*speed*.65+lean,flex};
 }
 function drawWatersportsRider(ride,handle){
 const pose=watersportsRiderPose(ride),colors=characterColors(),skin='#edc18f';
+if(pose.lift){
+ctx.save();ctx.translate(player.x,player.y);ctx.rotate(pose.heading);
+ctx.globalAlpha=Math.min(.4,pose.lift*.04);
+characterEllipse(0,0,17,4,'#0b4e67');ctx.restore();
+}
+if(ride.landing){
+const t=1-ride.landing/320,{x,y,heading}=ride.touchdown;
+ctx.save();ctx.globalAlpha=1-t;
+for(const side of [-1,1])for(let i=0;i<10;i++){
+const along=t*(i*3-12),across=side*(3+t*(14+9*Math.sin(i*4)));
+const z=4*t*(1-t)*(4+i%4*3);
+characterEllipse(x+along*Math.cos(heading)-across*Math.sin(heading),y+along*Math.sin(heading)+across*Math.cos(heading)-z,1.2,1.7,'#edfff7');
+}
+ctx.restore();
+}
 ctx.save();
-ctx.translate(player.x,player.y);ctx.rotate(pose.heading);drawTowEquipment(ride.equipment);ctx.restore();
+const c=Math.cos(pose.heading),s=Math.sin(pose.heading);
+ctx.transform(c,s-pose.tilt,-s,c,player.x,player.y-pose.lift);
+drawTowEquipment(ride.equipment);ctx.restore();
 ctx.save();
 for(const leg of [...pose.legs].sort((a,b)=>a.foot[1]-b.foot[1])){
 characterLimb([leg.hip,leg.knee],colors.shirt,3.5);
@@ -2556,7 +3036,7 @@ else drawWakeboardBoat(ride.boat.x,ride.boat.y,ride.heading,true);
 function drawWatersports(){
 const ride=wakeboardRide;if(!ride)return;
 const handle=wakeboardHandle(ride),anchor=wakeboardTowPoint(ride.boat,ride.heading);
-const ropeDistance=Math.hypot(handle.x-anchor.x,handle.y+6-anchor.y),slack=Math.max(0,WAKEBOARD_ROPE-ropeDistance);
+const ropeDistance=Math.hypot(handle.x-anchor.x,handle.y+6+(ride.lift||0)-anchor.y,ride.lift||0),slack=Math.max(0,WAKEBOARD_ROPE-ropeDistance);
 ctx.strokeStyle='#eee6b4';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(anchor.x,anchor.y-3);ctx.quadraticCurveTo((anchor.x+handle.x)/2,(anchor.y-3+handle.y)/2+Math.min(14,slack*.5),handle.x,handle.y);ctx.stroke();
 drawWatersportsRider(ride,handle);
 }
@@ -2611,6 +3091,29 @@ ctx.globalAlpha=(1-t/.65)*.48;ellipse(dx,dy,r,r*(1+Math.min(.6,t)),'#c5f4ff');
 ctx.globalAlpha=(1-t/.65)*.7;ellipse(dx-r*.2,dy-r*.3,r*.3,r*.25,'#f0ffff');
 }
 ctx.restore();
+}
+function petDragonBlocks(x,y){
+if(dragonFlight)return false;
+// A steady footprint for the folded wings, head and tapering tail, independent of animation.
+const dx=x-petDragonPosition.x,dy=y-petDragonPosition.y;
+return ((dx+4)/24)**2+(dy/16)**2<1||((dx-18)/13)**2+(dy/10)**2<1||((dx+24)/12)**2+(dy/6)**2<1;
+}
+function dismountPetDragon(){
+dragonFlight=null;
+petDragonPosition={x:player.x,y:player.y};
+stepClearOfPetDragon();
+}
+function stepClearOfPetDragon(){
+const island=islandPolys.find(poly=>inside(player.x,player.y,poly));
+// Step off on the same island, close enough to ride again even at a narrow shore.
+for(const radius of [20,28,36,40])for(let i=0;i<16;i++){
+const angle=i*Math.PI/8,x=player.x+Math.sin(angle)*radius,y=player.y-Math.cos(angle)*radius;
+if(island&&inside(x,y,island)&&canWalkOnGround(x,y)){
+player.x=x;player.y=y;return;
+}
+}
+// Keep the safe landing point for the explorer if there is no room for both.
+petDragonPosition={...PET_DRAGON_HOME};
 }
 function canMountPetDragon(){
 return !wakeboardCrash&&!frisbeeGame&&!volleyball&&!wakeboardRide&&!dragonFlight&&!swimming&&!boating&&!voyage&&!fishingActive&&!diveAnimation&&!shoreClimb&&!shoreRecovery&&!document.querySelector('dialog[open]')&&Math.hypot(player.x-petDragonPosition.x,player.y-petDragonPosition.y)<=42;
@@ -2677,8 +3180,8 @@ const t=Math.min(1,flight.elapsed/500),ease=t*t*(3-2*t);
 player.x=flight.from.x+(flight.to.x-flight.from.x)*ease;player.y=flight.from.y+(flight.to.y-flight.from.y)*ease;flight.altitude=(flight.startAltitude??30)*(1-ease);
 if(t===1){
 if(flight.stage==='splashdown'){flight.stage='swimming';flight.elapsed=0;flight.waterEntryAge=0;flight.altitude=0;keys.clear();updateWaterControls();toast('Splashdown! Arrows / WASD swim. X or Take off returns to flight.');return;}
-recordIslandArrival();
-petDragonPosition={x:flight.to.x,y:flight.to.y};dragonFlight=null;if(flight.fromSwimming)startGoggleToss(flight.from);keys.clear();save();updateWaterControls();
+dismountPetDragon();recordIslandArrival();
+if(flight.fromSwimming)startGoggleToss(flight.from);keys.clear();save();updateWaterControls();
 }
 }else if(flight.stage==='swimming'){flight.altitude=0;flight.waterEntryAge=(flight.waterEntryAge||0)+dt;}
 else flight.altitude=30+Math.sin(petDragonPhase*.55)*2;
@@ -2866,22 +3369,32 @@ const contour=area<0?points.slice().reverse():points;
 shape(color,()=>contour.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)));
 };
 const line=(points,color,width=.65)=>{if(shadow)return;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();};
+const outline='#493365',shade='#64458b',violet='#8961b5',light='#b48ad9',cream='#ffe5af';
 if(shadow)ctx.beginPath();
-// Shoulder, wrist and three membrane fingers flex at different phases of the beat.
+// Reverse the far wing's curves to keep the shadow winding consistent.
 for(const side of [-1,1]){
-const wrist=[-9+sweep,side*(span+5)],tipX=-22+sweep*1.4,tipY=side*(span+11);
-poly([[-8,side*3],wrist,[tipX,tipY],[-9+sweep,side*(span+8)],[2+sweep*.4,side*(span+3)],[10,side*8],[7,side*3]],side<0?'#685080':'#796092');
-if(!shadow)shape(side<0?'#b49160':'#d5ae70',()=>{
-ctx.moveTo(-6,side*4);ctx.lineTo(wrist[0],wrist[1]);ctx.lineTo(tipX+2,tipY-side*2);
-ctx.quadraticCurveTo(-12+sweep,side*(span+2),-8+sweep,side*(span+6));
-ctx.quadraticCurveTo(-3,side*(span-1),2+sweep*.4,side*(span+1));
-ctx.quadraticCurveTo(3,side*7,8,side*7);ctx.lineTo(5,side*3);
+const wrist=[-5+sweep+7*flightBeat,side*(span+7)];
+const tip=[-22+sweep*1.4,side*(span+11)];
+const root=[9,side*3],elbow=[6+sweep*.5,side*(span*.56+6)];
+const fingers=[[-19+sweep,side*(span*.68+7)],[-16+sweep*.6,side*(span*.32+6)]];
+const edge=[root,elbow,wrist,tip,...fingers,[-10,side*3]];
+const arm=[9,side*(span*.32+5)],forearm=[3+sweep,side*(span+6)];
+const bends=[arm,forearm,[-12+sweep,side*(span+7)],
+[-13+sweep,side*(span*.85+6)],[-11+sweep,side*(span*.5+5)],[-9,side*5]];
+if(side<0){edge.reverse();bends.reverse();}
+shape(side<0?'#9871bf':light,()=>{
+ctx.moveTo(...edge[0]);
+bends.forEach((bend,i)=>ctx.quadraticCurveTo(...bend,...edge[i+1]));
 });
-line([[-7,side*3],wrist,[tipX,tipY]],'#b69bc9',1.2);
-for(const finger of [[-8+sweep,side*(span+6)],[2+sweep*.4,side*(span+1)],[8,side*7]])line([wrist,finger],'#8d6b63',.65);
-oval(wrist[0],wrist[1],1.4,1.2,'#a58abc');
+if(shadow)continue;
+ctx.strokeStyle=outline;ctx.lineWidth=.85;ctx.stroke();
+for(const end of fingers)line([wrist,end],shade,.85);
+ctx.beginPath();ctx.moveTo(...root);
+ctx.quadraticCurveTo(...arm,...elbow);
+ctx.quadraticCurveTo(...forearm,...wrist);
+ctx.strokeStyle=shade;ctx.lineWidth=2.4;ctx.stroke();
 }
-// Carry the body's violet back and gold crest into a taper anchored under the hips.
+// A single band of light follows the tail through its ripple.
 const upper=[],lower=[],ridge=[];
 for(let i=0;i<=12;i++){
 const t=i/12,x=-11-32*t;
@@ -2892,54 +3405,68 @@ const radius=4.9*(1-t)**1.18;
 upper.push([x,y-radius]);lower.push([x,y+radius]);
 ridge.push([x,y-radius*viewY(.55,0)]);
 }
-poly(lower.concat(upper.slice().reverse()),'#75568f');
-if(!shadow)poly(upper.concat(ridge.slice().reverse()),'#ac8bc0');
-for(const i of [3,6,9]){
-const [x,y]=ridge[i],size=3.5*(1-i/14),slope=ridge[i+1][1]-y;
-poly([[x+1,y],[x-1.6*size,y+slope-viewY(size*1.5,.7)],[x-size,y+slope+.7]],'#dbc083');
-}
-// Bent haunches, ankles and small ivory claws replace rectangular feet.
+poly(lower.concat(upper.slice().reverse()),shade);
+if(!shadow)poly(upper.concat(ridge.slice().reverse()),violet);
+const [tx,ty]=ridge[12],midY=(ty+ridge[10][1])*.5;
+poly([ridge[10],[tx+3,midY-2.2],[tx-1,ty],[tx+3,midY+2.2]],shade);
+// Rounded feet tuck against the flanks in flight.
 for(const side of [-1,1])for(const x of [-10,7]){
 const paddle=inWater?Math.sin(petDragonPhase+side+(x<0?1.5:0))*3:0;
-const footX=x-2-tuck*3+paddle,footY=side*(10-tuck*3);
-oval(x,side*5,4,3.5,side<0?'#604b7b':'#7d609b');
-poly([[x-2,side*4],[x+2,side*5],[footX+3,footY],[footX-2,footY+side*1.5]],'#72578c');
-for(let claw=0;claw<2;claw++)poly([[footX+1+claw*1.5,footY],[footX+2+claw*1.5,footY+side*2],[footX+claw*1.5,footY+side*1.5]],'#e6d6aa');
+const footX=x-1.5-tuck+paddle,footY=side*(10-tuck*3.5);
+oval(x,side*5,4,3.5-tuck,shade);
+poly([[x-2,side*4],[x+2,side*5],[footX+2,footY],[footX-2,footY]],shade);
+oval(footX,footY,2.6,1.65,shade);
+if(!shadow)oval(footX+.5,footY-.35,1.8,.85,violet);
 }
-oval(-2,viewY(1,0),16,7+breath,'#75568f');oval(-2,viewY(-1,0),14,5+breath,'#9979b1');oval(-5,viewY(-2.5,0),10,2.5,'#ac8bc0');
-if(overhead<.99){
-if(!shadow){ctx.save();ctx.globalAlpha*=1-overhead;}
-shape('#d0b88a',()=>{ctx.moveTo(0,3);ctx.quadraticCurveTo(8,7,13,2);ctx.lineTo(12,5);ctx.quadraticCurveTo(5,9,-3,5);});
-for(let i=0;i<4;i++)line([[i*3,4],[i*3-1,6]],'#a48b70',.5);
-if(!shadow)ctx.restore();
-}
-// Small staggered scale highlights remain legible at the game's native size.
-for(let row=0;row<2;row++)for(let i=0;i<5;i++){
-const x=-12+i*4+row*2,y=-1+row*3;
-line([[x-1,y],[x,y+.7],[x+1,y]],row?'#806091':'#b89ac8',.55);
-}
-for(let i=0;i<4;i++)poly([[-16+i*6,viewY(-3,-1.5)],[-15+i*6,viewY(-7-(i===2?1:0),0)],[-12+i*6,viewY(-3,1.5)]],'#dbc083');
-// Blend the profile into a dorsal view as the heading turns toward screen up/down.
-// Both eyes and paired horns sit across the skull instead of rotating a side face.
-shape('#8b69a6',()=>{ctx.moveTo(7,viewY(1,-3));ctx.quadraticCurveTo(9,viewY(-8,-6),16,viewY(-8,-6));ctx.quadraticCurveTo(23,viewY(-8,-5),23,-2);ctx.lineTo(26,-2);ctx.lineTo(26,2);ctx.quadraticCurveTo(16,viewY(6,6),10,4);});
-oval(15,viewY(-3,0),8-overhead,5,'#a88abd');oval(17,viewY(-5,0),4.5,1.5,'#bda0cf');
-shape('#a184b3',()=>{ctx.moveTo(18,-4);ctx.quadraticCurveTo(23,-5,26,-2);ctx.lineTo(26,2);ctx.quadraticCurveTo(21,viewY(4,3),17,2);});
-poly([[11,viewY(-6,-3)],[9,viewY(-12,-8)],[12,viewY(-10,-7)],[14,viewY(-5,-3)]],'#e5d3a2');
-poly([[17-6*overhead,viewY(-7,3)],[18-9*overhead,viewY(-12,8)],[20-8*overhead,viewY(-10,7)],[20-6*overhead,viewY(-5,3)]],'#f1dfb2');
-line([[12,viewY(-6,-3)],[11,viewY(-9,-6)]],'#aa9277');
+oval(-2,viewY(.6,0),16,7+breath,shade);
+oval(-2,viewY(-.6,0),15.5,6+breath,violet);
 if(!shadow){
-const eye=(y)=>{
-if(blink)line([[18,y],[21,y]],'#443650',.8);
-else{oval(19.5,y,1.65,1.3,'#e6cb75');oval(20,y,.55,1.1,'#283a3a');oval(20.3,y-.5,.3,.3,'#fff6da');}
-};
-eye(viewY(-4,-3.3));
-if(overhead>0){ctx.save();ctx.globalAlpha*=overhead;eye(3.3);line([[17.5,4.8],[21,4.7]],'#705186',.8);oval(24.3,1.1,.65,.5,'#574163');ctx.restore();}
-line([[17.5,viewY(-6,-4.8)],[21,viewY(-5.6,-4.7)]],'#705186',.8);oval(24.3,-1.8,.65,.5,'#574163');
-// Keep the fire attachment unchanged in local space for the shared plume hit tests.
-line([[19,viewY(2,0)],[23,viewY(2.2,0)],[26,1]],'#604971',.7);drawPetDragonFire();
+if(overhead<1){
+ctx.save();ctx.globalAlpha*=1-overhead;
+shape(light,()=>{ctx.moveTo(-6,4);ctx.quadraticCurveTo(6,6,14,0);ctx.quadraticCurveTo(8,11,-6,4);});
+ctx.restore();
 }
-poly([[-6,-3],[2,-3],[3,4],[-5,4]],'#654c3b');
-line([[-5,-2],[1,-2]],'#edce8b',1.2);line([[-4,3],[2,3]],'#ad8657',.8);
+for(const [x,y] of [[-12,0],[-9,1.5],[-6,0]])line([[x-1.2,y],[x,y+.9],[x+1.2,y]],light,.8);
+}
+// The far horn passes behind the skull as the view turns overhead.
+const horn=(x,y,tip)=>{
+const side=Math.sign(tip[1]-y);
+shape(cream,()=>{
+ctx.moveTo(x+side*2,y);
+ctx.quadraticCurveTo(x-1+side,y+side*4,...tip);
+ctx.quadraticCurveTo(x-1-side,y+side*4,x-side*2,y);
+});
+};
+horn(viewY(18,12),viewY(-6,5),[viewY(13,6),viewY(-12,11)]);
+const skullY=viewY(-2,0);
+oval(15,skullY,8.7,6.8,shade);
+oval(15,skullY-.5,8.2,6.1,violet);
+oval(22,0,4.7,3.2,shade);
+oval(22,viewY(-.6,0),4.7,2.8,light);
+horn(12,viewY(-6,-4),[6,viewY(-13,-10)]);
+if(!shadow){
+const eye=(y,side)=>{
+if(blink)line([[16.5,y],[19,y+.5],[21,y]],outline,1);
+else{
+oval(19,y,2.6,2.45,outline);oval(19.2,y,2.1,2,cream);
+oval(19.8,y,1.35,1.85,'#281e40');oval(20.2,y-.8,.64,.64,'#fff');
+}
+oval(24.3,side*1.2,.78,.55,shade);
+};
+eye(viewY(-3.6,-3),-1);
+if(overhead>.6){
+ctx.save();ctx.translate(19,3);ctx.scale(1,Math.min(1,(overhead-.6)/.25));ctx.translate(-19,-3);
+eye(3,1);ctx.restore();
+}
+if(overhead<1){
+ctx.save();ctx.globalAlpha*=1-overhead;
+poly([[20,2],[22,2],[21,3.8]],cream);
+ctx.restore();
+}
+// Keep the fire attachment unchanged in local space for the shared plume hit tests.
+line([[18,viewY(.5,0)],[20,viewY(2,0)],[23,viewY(2.2,0)],[26,1]],outline,.8);
+drawPetDragonFire();
+}
 if(shadow)ctx.fill();
 }
 function drawPetDragon(){
@@ -2952,13 +3479,22 @@ if(Math.cos(heading)<0)ctx.scale(1,-1);
 ctx.fillStyle=inWater?'#377c8a44':'#315b4844';drawPetDragonBody(pose,inWater,true);ctx.restore();
 const shake=petDragonWet&&petDragonWet.elapsed>=800&&petDragonWet.elapsed<2000?Math.sin((petDragonWet.elapsed-800)*.045)*.12:0;
 ctx.save();ctx.translate(x+shake*12,y-height);ctx.rotate(heading+shake);
-// Mirror the left-facing view so horns, face, and saddle remain upright.
+// Mirror the left-facing view so the horns and face remain upright.
 if(Math.cos(heading)<0)ctx.scale(1,-1);
 drawPetDragonBody(pose,inWater);
 drawPetDragonWater();
 if(inWater){ctx.globalAlpha=.5;ctx.strokeStyle='#d3efe3';ctx.lineWidth=.8;ctx.beginPath();ctx.ellipse(0,2*(1-pose.overhead),21,7,0,0,Math.PI*(1+pose.overhead));ctx.stroke();ctx.globalAlpha=1;}ctx.restore();
-if(flight){character(x,y-height-4);if(inWater)directionalSwimGear(x,y-19);}
-else{ctx.fillStyle='#f7e3ad';ctx.font='bold 8px monospace';ctx.textAlign='center';ctx.fillText('PET DRAGON',x,y-34);}
+if(flight){
+// Foreshorten the rider when flying north so the snout stays visible.
+const north=Math.max(0,-Math.sin(heading))**2;
+ctx.save();ctx.translate(x,y-height-4+9*north);ctx.scale(1,1-.13*north);
+character(0,0,false,0,false);if(inWater)directionalSwimGear(0,-15);
+ctx.restore();
+}
+else{
+const behind=Math.abs(player.x-x)<34&&player.y<y&&player.y>y-44;
+ctx.fillStyle='#f7e3ad';ctx.font='bold 8px monospace';ctx.textAlign='center';ctx.fillText('PET DRAGON',x,behind?y+29:y-34);
+}
 }
 $('#mapDragonMount').onclick=mountPetDragon;$('#mapDragonLand').onclick=landPetDragon;$('#mapDragonHome').onclick=returnPetDragonHome;
 // Keep Loch Ness encounters disabled; other sea mounts and the pet dragon remain available.
@@ -3400,6 +3936,46 @@ ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.beginPath();ctx.rect(left,
 ctx.restore();
 drawSeaFishTransitionWake(x,y,heading,depth,resurfacing,bodyEnd);
 }
+// Project the grip and knees onto the mount. The upper body follows the tail beat
+// with a small delay, settling back onto the snorkel wake as the rider submerges.
+function seaRiderPose(ride,depth){
+const phase=(ride.phase||0)*(ride.kind==='dragon'?.5:1),h=ride.heading;
+const c=Math.cos(h),s=Math.sin(h),beat=Math.sin(phase-.7)*(1-depth);
+const project=(along,across,z)=>{
+const p=seaFishPoint(0,0,h,along,across+seaFishBend(along,phase),z);
+return [p.x,p.y];
+};
+const hip=project(0,0,5.4),dx=(c*(2.45+beat*.55)-s*beat*1.4)*(1-depth);
+const head=[hip[0]*(1-depth)+dx,-19+s*1.65*(1-depth)+beat*.8];
+const limbs=[-1,1].map(sign=>({
+sign,knee:project(3,sign*5.2,3),foot:project(-1.8,sign*6.5,.25),
+shoulder:[hip[0]+dx*.52-s*sign*3.45,hip[1]-6+c*sign*1.1+beat*.45],
+elbow:project(2,sign*5.5,7+beat),hand:project(5.6,sign*3.4,4.2)
+}));
+if(c<0)limbs.reverse();
+return {ride,hip,head,limbs,beat};
+}
+function drawSeaRider(x,y,colors,pose){
+const {hip,head,limbs,beat}=pose,facing=player.facing,side=facing==='left'||facing==='right';
+ctx.save();ctx.translate(x,y);
+characterEllipse(...hip,5.6,2.2,'#193d5255');
+for(const [i,l] of limbs.entries()){
+if(!i&&side)continue; // The fish hides the opposite shin.
+characterLimb([hip,l.knee,l.foot],i?'#49656a':'#354d52',2.85);
+characterLimb([hip,l.knee],'#638189',3.25);
+characterShoe(...l.foot,side?(facing==='left'?-1:1):0);
+}
+const arm=i=>{const l=limbs[i];characterArm(l.shoulder,l.elbow,l.hand,colors,!i);};
+if(side||facing==='up')arm(0);
+if(facing==='up')arm(1);
+ctx.save();ctx.translate(...hip);ctx.rotate(Math.atan2(head[0]-hip[0],hip[1]-head[1]));
+ctx.scale(facing==='left'?-1:1,(hip[1]-head[1])/13);ctx.translate(0,2.6);
+characterShirt(colors,side,facing==='up');ctx.restore();
+if(facing==='down')arm(0);
+if(facing!=='up')arm(1);
+characterHead(...head,colors.hair,'#f2c992',facing,colors.longHair,beat-1);
+ctx.restore();
+}
 function drawSharkRide(){
 // Every sea mount uses the same dive, wake, rider, and landing animation.
 const drawBody=(phase,opacity)=>{
@@ -3417,12 +3993,17 @@ drawSharkSurfaceWake();
 if(landing){
 drawFastShoreTumble(landing,sharkRide.heading);
 }else{
-const sink=submerge*16;
-if(submerge<1){ctx.save();ctx.globalAlpha=1-submerge;character(player.x,player.y-4+sink);directionalSwimGear(player.x,player.y-19+sink,false);ctx.restore();}
+const pose=seaRiderPose(sharkRide,submerge),y=player.y+submerge*16;
+const gx=player.x+pose.head[0],gy=y+pose.head[1];
+if(submerge<1){
+ctx.save();ctx.globalAlpha=1-submerge;character(player.x,y,false,0,false,pose);
+directionalSwimGear(gx,gy,false);ctx.restore();
+}
 // The breathing tube stays at the surface, hidden by the timber when underneath.
 if(!underSharkBridge(player.x,player.y,2)){
-swimSnorkel(player.x,player.y-19+sink,player.facing==='left'?-1:1);
-if(submerge>0){const ripple=2.4+Math.sin((sharkRide.diveElapsed||0)*.012)*.4;ctx.save();ctx.globalAlpha=submerge*.65;ctx.strokeStyle='#e2f8ee';ctx.lineWidth=.7;ctx.beginPath();ctx.ellipse(player.x+(player.facing==='left'?-7:7),player.y-17+sink,ripple,ripple*.4,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
+const side=player.facing==='left'?-1:1;
+swimSnorkel(gx,gy,side);
+if(submerge>0){const ripple=2.4+Math.sin((sharkRide.diveElapsed||0)*.012)*.4;ctx.save();ctx.globalAlpha=submerge*.65;ctx.strokeStyle='#e2f8ee';ctx.lineWidth=.7;ctx.beginPath();ctx.ellipse(gx+side*7,gy+2,ripple,ripple*.4,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
 }
 }
 }
@@ -3474,7 +4055,7 @@ state.ferryAboard=false;delete state.ferryPose;
 }
 let ferrySaveClock=0,boatFuelSaveClock=0;
 function advanceFerryRide(dt){
-if(ferryCrossing||dt<=0||fishingActive||document.querySelector('dialog[open]')||state.ferryRemaining<=0)return;
+if(snow||ferryCrossing||dt<=0||fishingActive||document.querySelector('dialog[open]')||state.ferryRemaining<=0)return;
 state.ferryRemaining=Math.max(0,state.ferryRemaining-dt);
 ferrySaveClock+=dt;
 if(state.ferryRemaining===0){
@@ -3530,12 +4111,19 @@ polygon([[-3,-1.3],[0,-.85],[0,.85],[-3,1.3]],boatBuildColor(rebuilding,'#48616a
 characterLimb([[0,-.85],[0,.85]],'#344f56',.75);
 ctx.restore();
 }
-beginBoatWavePose(x,y,heading,'jetski');beginBoatHull(x,y,heading,'jetski',roll);
-polygon([[-16,-6],[0,-7],[12,-5],[19,0],[12,5],[0,7],[-16,6]],boatBuildColor(rebuilding,'#193c52'));
+beginBoatWavePose(x,y,heading,'jetski');beginBoatHull(x,y,heading,'jetski',roll,rebuilding);
 polygon([[-14,-4],[1,-5],[12,-3],[17,0],[12,3],[1,5],[-14,4]],boatBuildColor(rebuilding,'#f0bd46'));
-
-if(boatBuildPart(rebuilding,'deck'))rect(-12,-3,13,6,'#284753');
-
+if(boatBuildPart(rebuilding,'deck')===2){
+// Ribbed footwells either side of the two-tone saddle.
+for(const side of [-1,1]){
+characterLimb([[-12,side*4],[-1,side*4.9]],'#344e5a',2.4);
+for(let a=-11;a<0;a+=2)characterLimb([[a,side*3.8],[a+.5,side*4.9]],'#829599',.6);
+}
+polygon([[-13,-3],[-7,-3],[4,-1.6],[4,1.6],[-7,3],[-13,3]],'#192f43');
+polygon([[-11,-2],[-7,-2.5],[2,-1],[2,1],[-7,2.5],[-11,2]],'#466d7e');
+rect(-10,-2,2,4,'#ff7039');
+characterLimb([[-13,-2],[-14,0],[-13,2]],'#f9f5cd',1);
+}
 ctx.restore();
 const riderX=x-Math.cos(heading)*5,riderY=y-Math.sin(heading)*5-2;
 const hood=()=>drawJetskiHood(x,y,heading,roll,rebuilding);
@@ -3553,7 +4141,7 @@ const unlocked=speedboatUnlocked(),newUnlock=unlocked&&!state.speedboat&&!curren
 if(unlocked){state.speedboat=true;currentProfile().speedboat=true;}
 if(newUnlock)toast('100-crystal milestone! Your speedboat dock is open — triple outboards and 25% more speed!');
 }
-function outboardOffsets(vessel,spacing){return vessel==='jetski'? [0]:vessel==='tow'?[0]:vessel==='speedboat'?[-spacing,0,spacing]:[-spacing,spacing];}
+function outboardOffsets(vessel,spacing){return ['jetski','tow','board'].includes(vessel)?[0]:vessel==='speedboat'?[-spacing,0,spacing]:[-spacing,spacing];}
 function vesselPose(vessel){
 if(vessel===activeVessel)return [boatPosition.x,boatPosition.y,boatMotion.heading];
 const position=vessel==='jetski'?jetskiPosition:vessel==='ferry'?ferryPosition:vessel==='speedboat'?speedboatPosition:fishingBoatPosition;
@@ -3576,11 +4164,23 @@ resetBoatMotion();boatMotion.heading=Math.PI/2;const berth=dockedBoatPose(SPEEDB
 startBoatEngines();closeMapPanel();keys.clear();save();updateFishing();updateWaterControls();canvas.focus({preventScroll:true});
 showBoatBoardingHint('Triple outboards ready! Your speedboat is 25% faster. WASD steers; Space trims; F fishes; X steps off.');
 }
-function drawDockSign(dock,title){
-const {x,y}=dock,width=Math.max(28,title.length*3+4);
+function drawSignBoard(x,bottom,title){
+const width=Math.max(28,title.length*3+4);
+rect(x-width/2,bottom-10,width,10,'#245d72');rect(x-width/2+1,bottom-9,width-2,1,'#88dcdd');
+ctx.save();ctx.font='5px monospace';ctx.fillStyle='#e8faff';ctx.textAlign='center';ctx.fillText(title,x,bottom-3);ctx.restore();
+}
+function drawSiteSign({x,y},title){
 rect(x-10,y-14,2,7,'#6f6349');rect(x+8,y-14,2,7,'#6f6349');
-rect(x-width/2,y-21,width,10,'#245d72');rect(x-width/2+1,y-20,width-2,1,'#88dcdd');
-ctx.save();ctx.font='5px monospace';ctx.fillStyle='#e8faff';ctx.textAlign='center';ctx.fillText(title,x,y-14);ctx.restore();
+drawSignBoard(x,y-11,title);
+}
+function drawDockSign(left,right,title,postHeight=32){
+const base=left.y,bottom=base-postHeight;
+for(const {x} of [left,right]){
+rect(x-1,bottom,3,base-bottom,'#604c37');
+rect(x,bottom,1,base-bottom-2,'#c99e61');
+rect(x-2,base-4,5,2,'#5e4b35');rect(x-1,base-4,3,1,'#d6b477');
+}
+drawSignBoard((left.x+right.x+1)/2,bottom,title);
 }
 function drawWindsurferRack(){
 if(!islandInView(locations[1]))return;
@@ -3601,9 +4201,14 @@ polygon([[-24,-29],[24,-28],[24,-27],[-24,-26]],'#815432');
 rect(-23,-28,46,1,'#f6be49');rect(-24,-29,3,3,'#344951');
 characterEllipse(-20,-22.5,1.5,2.5,'#ed963f');
 rect(-20,-25,40,5,'#b65a31');rect(-20,-25,40,4,'#ed963f');
-polygon([[-8,-25],[11,-25],[6,-21],[-12,-21]],'#dbecef');
+polygon([[-13,-25],[-3,-25],[-6,-21],[-16,-21]],'#e84832');
+polygon([[-7,-25],[9,-25],[6,-21],[-10,-21]],'#dbecef');
+polygon([[1,-25],[9,-25],[6,-21],[-2,-21]],'#147f98');
+for(const x of [8,10])characterLimb([[x,-21],[x+2,-25]],'#193e55',1.1);
 rect(-20,-25,40,1,'#fff4bd99');
-for(const x of [-15,13])rect(x,-25,2,5,'#344951');
+for(const x of [-15,13]){
+rect(x,-25,2,5,'#24394b');rect(x,-24,2,2,'#ffc750');rect(x,-28,2,1,'#263d50');
+}
 characterEllipse(20,-22.5,2.2,2.8,'#99492b');
 characterEllipse(20,-22.5,1.6,2.2,'#ffda98');
 characterEllipse(20,-22.5,.8,1.2,'#b65a31');
@@ -3612,15 +4217,59 @@ ctx.beginPath();ctx.moveTo(-12,-15);
 ctx.bezierCurveTo(-10,-20,4,-18,12,-15);
 ctx.bezierCurveTo(4,-12,-10,-10,-12,-15);
 ctx.strokeStyle='#293d49';ctx.lineWidth=1.7;ctx.stroke();
+ctx.strokeStyle='#92b7bc';ctx.lineWidth=.65;ctx.stroke();
+for(const y of [-17.2,-12.8])characterLimb([[-8,y],[-2,y]],'#243e4e',1.55);
 rect(-14,-17,3,4,'#344951');rect(-14,-16,3,2,'#f6be49');
-ctx.translate(0,-8);drawSurfShortboard(false,.66,false);
+ctx.translate(0,-8);drawSurfShortboard(false,.66,false);drawWindsurferDeck();
 }
 ctx.restore();
 }
 function drawSpeedboatDock(){
 const x=SPEEDBOAT_DOCK.x,y=SPEEDBOAT_DOCK.y;
-drawDockSign(SPEEDBOAT_DOCK,'SPEEDBOAT');
 for(const side of [-1,1]){rect(x+side*10-1,y+9,2,13,'#425d63');rect(x+side*10-2,y+9,4,2,'#eef0c7');}
+}
+function drawSpeedboatDeck(build){
+polygon([[-26,-10],[4,-11],[23,-6],[30,0],[23,6],[4,11],[-26,10]],boatBuildColor(build,'#edf5e9'));
+polygon(BOAT_INNER_DECKS.speedboat,boatBuildColor(build,'#1694ab'));
+polygon([[1,-8],[24,-3],[28,0],[24,3],[1,8],[9,0]],boatBuildColor(build,'#d8f0e7'));
+polygon([[7,-6],[24,-2],[27,0],[24,2],[7,6],[13,0]],boatBuildColor(build,'#ee6341'));
+const step=boatBuildPart(build,'deck');
+if(!step)return;
+polygon([[-22,-7],[-2,-8],[3,0],[-2,8],[-22,7]],'#193c51');
+if(step===1)return;
+// Twin stitched buckets and paired intakes flanking the racing stripe.
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+polygon([[-19,1],[-10,1],[-8,3],[-8,6],[-19,7]],'#b7cfca');
+rect(-18,1,8,5,'#fffae1');rect(-19,1,3,6,'#fff3ca');rect(-16,1,1,5,'#e4a46b');
+rect(-14,2,3,3,'#f6d7a1');
+polygon([[5,7],[11,5],[17,4.2],[10,7]],'#193c51');
+for(const a of [8,10,12])characterLimb([[a,6.8-(a-8)*.35],[a+1,6-(a-8)*.35]],'#93cfd5',.55);
+characterLimb([[-21,9],[-10,9.4]],'#29bbbe',1.1);
+ctx.restore();
+}
+polygon([[10,-3],[25,0],[10,3],[16,0]],'#ffc35c');
+drawBoatRunningLights(3,10.8);
+}
+function drawSpeedboatWindscreen(point,step){
+if(!step)return;
+// Raked wraparound glass with a center mullion and polished upper frame.
+const base=[[-4,-8],[2,-7],[5,0],[2,7],[-4,8]];
+const lower=base.map(([a,b])=>point(a,b,2));
+const upper=base.map(([a,b],i)=>point(a-3,b*.92,i===0||i===4?4:8));
+const mid=(p,q,t)=>p.map((v,k)=>v+(q[k]-v)*t);
+characterLimb([lower[0],upper[0]],'#c2e1dc',.85);
+for(let i=1;i<base.length;i++){
+const a=lower[i-1],b=lower[i],c=upper[i],d=upper[i-1];
+if(step===2){
+polygon([a,b,c,d],i===1||i===4?'#20647ec9':'#3a9fbacf');
+polygon([mid(a,b,.42),mid(a,b,.64),mid(d,c,.4),mid(d,c,.18)],'#bafbf5a8');
+}
+characterLimb([a,b],'#153e51',1.2);
+characterLimb([b,c],'#c2e1dc',.85);
+}
+characterLimb(upper,'#234956',1.7);
+characterLimb(upper,'#e4fffa',.85);
 }
 function speedboatArt(x,y,rebuilding=false){
 if(!rebuilding&&boatUnderConstruction('speedboat'))return;
@@ -3633,25 +4282,18 @@ drawBoatWaveSplashes('speedboat');
 if(active&&!burning)y-=boatMotion.waveHeight||0;
 beginBoatWavePose(x,y,heading,'speedboat');
 const roll=activeVessel==='speedboat'&&!burning?(boatMotion.roll||0):0;
-beginBoatHull(x,y,heading,'speedboat',roll);
-polygon([[-28,-12],[4,-13],[24,-7],[33,0],[24,7],[4,13],[-28,12]],boatBuildColor(rebuilding,'#244655'));
-polygon([[-26,-10],[4,-11],[23,-6],[30,0],[23,6],[4,11],[-26,10]],boatBuildColor(rebuilding,'#edf5e9'));
-polygon(BOAT_INNER_DECKS.speedboat,boatBuildColor(rebuilding,'#3595ac'));
-polygon([[1,-8],[24,-3],[28,0],[24,3],[1,8],[9,0]],boatBuildColor(rebuilding,'#d8f0e7'));
-polygon([[7,-6],[24,-2],[27,0],[24,2],[7,6],[13,0]],boatBuildColor(rebuilding,'#df7049'));
-const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){ctx.save();ctx.globalAlpha=deckStep===1?.45:1;rect(-21,-7,16,14,'#284d60');for(const side of [-4,4]){rect(-18,side-2,8,4,'#faf1d3');rect(-18,side-2,2,4,'#c6d9ca');}
-ctx.restore();}
-const screenStep=boatBuildPart(rebuilding,'windscreen');if(screenStep){
-if(screenStep===2)polygon([[-5,-9],[3,-7],[5,0],[3,7],[-5,9],[-2,0]],'#92dadd');
-ctx.strokeStyle='#e3ffff';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(-4,-8);ctx.lineTo(2,-6);ctx.lineTo(4,0);ctx.stroke();
-}
+beginBoatHull(x,y,heading,'speedboat',roll,rebuilding);
+drawSpeedboatDeck(rebuilding);
 drawOutboardMotors('speedboat',active,boatMotion,rebuilding);
 if(active&&boatMotion.power>.1){ctx.globalAlpha=boatMotion.power*.6;for(const side of [-9,0,9])ellipse(-34,side,5,1.8,'#e6fff3');}
 ctx.restore();
+const screen=()=>drawSpeedboatWindscreen(boatFittingProjection(x,y,heading,roll),boatBuildPart(rebuilding,'windscreen'));
+if(Math.sin(heading)<0)screen();
 if(active&&!fishingActive){
 const riderX=x-Math.cos(heading)*11,riderY=y-Math.sin(heading)*11-2;
 drawSeatedBoatRider(riderX,riderY,heading,roll,boatMotion,'speedboat',projectedBoatDeck('speedboat',x,y,heading,roll));
 }else drawBoatSteeringWheel(x-Math.cos(heading)*11,y-Math.sin(heading)*11-2,heading,0,boatBuildPart(rebuilding,'wheel'));
+if(Math.sin(heading)>=0)screen();
 ctx.restore();
 }
 function launchBoat(){
@@ -3707,7 +4349,7 @@ waterEntrySplash=null;swimming=true;diveAnimation={elapsed:0,from:{x:player.x,y:
 }
 function startDive(to){
 if(wakeboardRide||volleyball||frisbeeGame)return;
-if(!hasSwimPower()){toast('Out of energy! Solve a problem to play again.');return;}
+if(!hasSwimPower()){toast('Out of energy! Rest or help a neighbor.');return;}
 state.boatIsland=null;
 beginWaterEntry(to,['roll','backflip','dive'][Math.floor(Math.random()*3)]);
 save();updateFishing();canvas.focus({preventScroll:true});
@@ -3739,7 +4381,7 @@ return null;
 return null;
 }
 function boatHull(x,y,heading,vessel=activeVessel){
-const [back,front,halfWidth]=vessel==='plane'?[22,21,23]:vessel==='jetski'?[17,20,8]:vessel==='speedboat'?[36,34,14]:vessel==='ferry'?[40,40,17]:vessel==='tow'?[31,32,13]:[32,27,12];
+const [back,front,halfWidth]=vessel==='plane'?[22,21,23]:vessel==='jetski'?[17,20,8]:vessel==='speedboat'?[36,34,14]:vessel==='ferry'?[40,40,17]:vessel==='tow'?[TOW_PROP+1,TOW_BOW+1,13]:[32,27,12];
 const c=Math.cos(heading),s=Math.sin(heading);
 return [[-back,-halfWidth],[front,-halfWidth],[front,halfWidth],[-back,halfWidth]].map(([along,side])=>[x+c*along-s*side,y+s*along+c*side]);
 }
@@ -3977,15 +4619,17 @@ if(dragonFlight){moveFlyingDragon(dx,dy);return;}
 if(beachTransfer||diveAnimation||shoreClimb||shoreRecovery||sharkRide)return;
 if(boating){moveBoat(dx,dy);return;}
 if(walkingHop)return;
+// A saved position or activity exit can coincide with a dragon parked later.
+if(!swimming&&petDragonBlocks(player.x,player.y))stepClearOfPetDragon();
 faceMovement(dx,dy);
-const approach=!swimming?bridgeApproachTarget(player.x,player.y,dx,dy):null;
+const approach=!swimming?timberApproachTarget(player.x,player.y,dx,dy):null;
 const x=approach?.x??player.x+dx,y=approach?.y??player.y+dy;
 const contact=swimming?swimShoreContact(dx,dy):null;
 if(contact){
 shoreClimb={elapsed:0,from:{x:player.x,y:player.y},...contact};keys.clear();return;
 }
 if(!boating&&!swimming&&(dx||dy)&&canWalk(player.x,player.y)&&!walkableTimberAt(player.x,player.y)&&openSea(x,y)){
-if(!hasSwimPower()){toast('Out of energy! Solve a problem to play again.');return;}
+if(!hasSwimPower()){toast('Out of energy! Rest or help a neighbor.');return;}
 const length=Math.hypot(dx,dy),landing={x:x+dx/length*24,y:y+dy/length*24};
 closeMapPanel();startDive(openSea(landing.x,landing.y)?landing:{x,y});return;
 }
@@ -3994,7 +4638,7 @@ const from={x:player.x,y:player.y};
 const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/2));
 for(let i=0;i<steps;i++){
 const sx=dx/steps,sy=dy/steps;
-const entry=!swimming?bridgeApproachTarget(player.x,player.y,sx,sy):null;
+const entry=!swimming?timberApproachTarget(player.x,player.y,sx,sy):null;
 if(entry){player.x=entry.x;player.y=entry.y;continue;}
 if(!swimming&&lowWalkingObstacleAt(player.x+sx,player.y+sy)&&startWalkingHop(dx,dy))break;
 if(canWalk(player.x+sx,player.y))player.x+=sx;
@@ -4284,10 +4928,10 @@ const island=boatIslands[index];if(!island)return;
 if(boating||swimming||!inside(player.x,player.y,islandPolys[locations.length+index])){
 toast(`${island.name} has a practice stop. Go ashore to visit it.`);return;
 }
-stopFishing();keys.clear();openQuestion(island.practice);
-$('#challengeCategory').textContent=`${island.name} / ${questions[island.practice].skill}`;
+stopFishing();keys.clear();openDiscoverySite({...island,ids:[island.practice]});
 }
 function advanceSwimming(dt){
+if(snow){advancePower(dt);return;}
 if(ferryCrossing){advancePower(dt);advancePetDragonFire(dt);if(ferryCrossing)advanceCrossing(dt);return;}
 if(redlineRace){advancePower(dt);if(redlineRace)advanceRedline(dt);return;}
 if(bajaRace){advancePower(dt);if(bajaRace)advanceBaja(dt);return;}
@@ -4366,7 +5010,26 @@ button.suggestionText=text;
 button.textContent=text;
 button.innerHTML=suggestionMarkup(text);
 }
+function updateSpeedGauge(velocity,maximum,reverse=velocity<0){
+const speed=Math.min(100,Math.round(Math.abs(velocity)/maximum*100));
+$('#boatSpeedValue').textContent=`${reverse?'REV ':''}${speed}%`;
+$('#boatSpeedBar').style.width=`${speed}%`;
+$('#boatSpeedGauge').setAttribute('aria-valuenow',String(speed));
+$('#boatSpeedGauge').setAttribute('aria-valuetext',`${speed}% of top speed${reverse?', reversing':''}`);
+}
 function updateBoatInstruments(){
+const vehicle=snow?.sled?'Snowmobile':'Boat';
+$('#boatInstruments').setAttribute('aria-label',vehicle+' instruments');
+$('#boatSpeedInstrument').setAttribute('aria-label',vehicle+' speed');
+$('#boatSpeedGauge').setAttribute('aria-label',vehicle+' speed as a percentage of top speed');
+if(snow){
+$('#boatInstruments').hidden=!snow.sled;
+$('#boatSpeedInstrument').hidden=!snow.sled;
+$('#boatTrimInstrument').hidden=$('#boatFuelInstrument').hidden=true;
+$('#planeThrottleInstrument').hidden=$('#ferryTimerInstrument').hidden=true;
+if(snow.sled)updateSpeedGauge(snow.sled.speed,snowmobileTopSpeed);
+return;
+}
 // A taxiing floatplane shares the speed and gas gauges, with a throttle lever for trim.
 const plane=planeOnWater();
 $('#planeThrottleInstrument').hidden=!plane;
@@ -4401,11 +5064,8 @@ $('#boatFuelValue').textContent=`${Math.ceil(fuel)}%`;
 $('#boatFuelBar').style.width=`${fuel}%`;
 $('#boatFuelGauge').setAttribute('aria-valuenow',String(Math.ceil(fuel)));
 $('#boatFuelInstrument').setAttribute('data-level',fuel<=20?'low':'ready');
-const velocity=boatMotion.velocity||0,speed=Math.min(100,Math.round(Math.abs(velocity)/boatTopSpeed(4)*100)),trim=boatTrimLevel();
-$('#boatSpeedValue').textContent=`${velocity<-.5?'REV ':''}${speed}%`;
-$('#boatSpeedBar').style.width=`${speed}%`;
-$('#boatSpeedGauge').setAttribute('aria-valuenow',String(speed));
-$('#boatSpeedGauge').setAttribute('aria-valuetext',`${speed}% of top speed${velocity<-.5?', reversing':''}`);
+updateSpeedGauge(boatMotion.velocity||0,boatTopSpeed(4),boatMotion.velocity<-.5);
+const trim=boatTrimLevel();
 $('#boatTrimValue').textContent=`${trim} / 5`;
 $('#boatTrimBar').style.width=`${trim*20}%`;
 $('#boatTrimGauge').setAttribute('aria-valuenow',String(trim));
@@ -4413,6 +5073,8 @@ $('#boatTrimGauge').setAttribute('aria-valuetext',`${trim} of 5. Space changes m
 $('#boatTrimMotor').setAttribute('transform',`rotate(${-trim*6} 32 25)`);
 }
 function updateWaterControls(){
+$('#mapVillage').hidden=!canVisitVillage();
+$('#villagePass').hidden=!currentProfile().villagePass;
 updateFerryPassUI();updateSailingWindUI();
 if(activeVessel==='ferry'&&!boating&&state.ferryRemaining<=0&&!beachTransfer){const hadPose=!!state.ferryPose;returnExpiredFerry();if(hadPose)save();}
 $('#mapBoatTrim').hidden=!boating||fishingActive||activeVessel==='jetski';$('#mapBoatTrim').disabled=!vesselHasPower()||boatControlsBusy()||!!beachTransfer||!!voyage;
@@ -4432,7 +5094,7 @@ setSuggestionContent($('#mapSharkExit'),sharkRide?.kind==='marlin'?'Hop off marl
 const exitDock=boating&&nearbyBoatDock();
 const landingIsland=exitDock?boatIslands.find(island=>island.id===exitDock.islandId):boating&&!beachApproach()&&nearbyBoatShore();
 $('#mapDive').hidden=(!walkableTimberAt(player.x,player.y)&&!canFishAtDock())||!shoreDiveTarget();$('#mapBoatExit').hidden=!boating||!!boatAnchor?.retrieving;$('#mapBoatExit').disabled=boatControlsBusy();setSuggestionContent($('#mapBoatExit'),boatAnchorCasting()?'Throwing anchor · X ↗':landingIsland?'Step onto '+landingIsland.name+' · X ↗':activeVessel==='ferry'?'Exit ferry · X ↗':'Exit boat · X ↗');$('#mapBoatBoard').hidden=(!swimming&&!canBoardIslandBoat())||!canUseCurrentVessel()||!!diveAnimation||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>(swimming?44:DOCK_BOARD_REACH);
-const hint=wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS':'WAKEBOARD')+' · Arrows / WASD steer the rider · The boat follows its programmed course · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
+const hint=wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS · Arrows / WASD steer the rider':'WAKEBOARD · Arrows / WASD to carve · Cut wide, then cross the crest to jump')+' · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
 if(windsurfSession||waterChute?.haul){$('#mapBoatBoard').hidden=true;$('#mapDive').hidden=true;}
 const sailingHint=windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
 $('#mapBoatFish').disabled=!!waterChute?.haul;
@@ -4472,7 +5134,7 @@ const options=[[20,20],[-175,20],[20,-125],[-175,-125],[-80,30],[-80,-130]].map(
 fishingZone=options.find(z=>[0,40,80,120,150].every(x=>[0,35,70,100].every(y=>!islandPolys.some(p=>inside(z.x+x,z.y+y,p)))))||{x:30,y:270};
 }
 function castFishing(x,y){
-if(!fishingActive||pendingCast||hookedFish)return;
+if(!fishingActive||pendingCast||hookedFish||!hasSwimPower())return;
 if(!state.fishingLure&&!sponsored()&&!state.bait){$('#fishingFeedback').textContent='Out of bait! Buy five more bait for 5 crystals.';return;}
 if(islandPolys.some(p=>inside(x,y,p))){$('#fishingFeedback').textContent='Aim for the open water.';return;}
 if(!Number.isFinite(x)||!Number.isFinite(y)||x<WORLD.left||x>WORLD.right||y<0||y>WORLD.height)return;
@@ -4523,8 +5185,8 @@ const side=Math.cos(heading)>=0?1:-1;
 const angle=t<.22?heading-side*(1.4+Math.sin(windup*Math.PI/2)*1.3):heading+side*(-2.7*Math.exp(-flight*9)+Math.sin(flight*11)*.18*Math.exp(-flight*4));
 // Both hands travel with the rod through the backswing and forward release.
 const baseY=fishingAngler().y-(boating?6:0);
-const hand={x:origin.x+(side-1)*4+Math.cos(angle)*5-Math.cos(heading)*3,y:baseY-12+Math.sin(angle)*5};
-const lean=-Math.sin(t*Math.PI*2)*.16;
+const hand={x:origin.x-4+side*6.6+Math.cos(angle)*1.7,y:baseY-12+Math.sin(angle)*4.5};
+const lean=.21*Math.sin(windup*Math.PI/2)*Math.exp(-flight*8)-.14*Math.sin(flight*Math.PI*2)*Math.exp(-flight*2);
 const tip={x:hand.x+Math.cos(angle)*25,y:hand.y+Math.sin(angle)*25};
 const start={x:hand.x+Math.cos(heading-side*2.7)*28,y:hand.y+Math.sin(heading-side*2.7)*28};
 const bait=t<.22?{x:tip.x+Math.cos(angle-.8)*5,y:tip.y+Math.sin(angle-.8)*5}:{x:start.x+(cast.x-start.x)*flight,y:start.y+(cast.y-start.y)*flight-Math.sin(flight*Math.PI)*Math.min(45,Math.hypot(cast.x-start.x,cast.y-start.y)*.3)};
@@ -4604,7 +5266,7 @@ c.restore();
 
 function fishingAngler(){
 const height=boating?(boatMotion.waveHeight||0):0;
-if(boating&&activeVessel==='ferry')return {x:player.x-Math.cos(boatMotion.heading)*19,y:player.y-Math.sin(boatMotion.heading)*19-height};
+if(boating&&activeVessel==='ferry')return {x:player.x-Math.cos(boatMotion.heading)*19,y:player.y-Math.sin(boatMotion.heading)*19-height-FERRY_DECK_OFFSET};
 return {x:player.x,y:player.y-height};
 }
 function hookedFishingPose(){
@@ -4612,48 +5274,49 @@ const angler=fishingAngler(),h=hookedFish,pull=Math.max(0,1-(h.elapsed-h.lastPul
 const dx=h.from.x-angler.x,dy=h.from.y-angler.y,length=Math.hypot(dx,dy)||1,side=dx>=0?1:-1;
 const struggle=(Math.sin(time*19)*4+Math.sin(time*31)*2)*(1-h.progress*.65);
 const fish={...h.fish,x:h.from.x+(angler.x+side*20-h.from.x)*h.progress-dy/length*struggle,y:h.from.y+(angler.y+12-h.from.y)*h.progress+dx/length*struggle,tail:Math.sin(time*28),surface:1,nearSurface:true};
-const lean=.12+pull*.32,hand={x:angler.x+side*(5-lean*9),y:angler.y-(boating?6:0)-12-pull*6};
+const lean=.12+pull*.32,hand={x:angler.x+side*(7.5-lean*8),y:angler.y-(boating?6:0)-12-pull*5};
 const tip={x:hand.x+side*(17-pull*12),y:hand.y-19-pull*15};
 return {fish,pull,lean,side,hand,tip,time};
 }
 // One detailed angler supplies idle, casting, and reeling poses on shore and every boat.
 function drawFishingAngler(p,reeling=false){
 const angler=fishingAngler(),baseY=angler.y-(boating?6:0),colors=characterColors(),side=p.side;
-const angle=-side*p.lean,pivot={x:angler.x,y:baseY-3};
+const load=reeling?p.pull:Math.sin(p.t*Math.PI)**2;
+const breath=Math.sin(fishingTime*.0035)*.32;
+const angle=-side*p.lean,pivot={x:angler.x-side*load*.9,y:baseY-2+load+breath};
 const bodyPoint=(x,y)=>[pivot.x+x*Math.cos(angle)-y*Math.sin(angle),pivot.y+x*Math.sin(angle)+y*Math.cos(angle)];
-const reel={x:p.hand.x-side*2,y:p.hand.y+2};
-const crank=reeling?(1-p.pull)*Math.PI*3:0;
-const reelHand={x:reel.x+Math.cos(crank)*2.7,y:reel.y+Math.sin(crank)*2.7};
-const arm=(shoulder,hand,bend,color)=>{
-const dx=hand.x-shoulder[0],dy=hand.y-shoulder[1],length=Math.hypot(dx,dy)||1;
-const elbow=[(shoulder[0]+hand.x)/2-dy/length*bend,(shoulder[1]+hand.y)/2+dx/length*bend];
-characterLimb([shoulder,elbow,[hand.x,hand.y]],color,2.4);
-characterEllipse(hand.x,hand.y,1.3,1.45,'#f2c992');
+const reel=[p.hand.x-side*1.2,p.hand.y+2.4];
+const crank=reeling?(1-p.pull)*Math.PI*4:0;
+const reelHand=[reel[0]+side*Math.cos(crank)*2.3,reel[1]+Math.sin(crank)*2.3];
+const arm=(shoulder,hand,far)=>{
+const dx=hand[0]-shoulder[0],dy=hand[1]-shoulder[1],length=Math.hypot(dx,dy)||1;
+const bend=side*Math.sqrt(Math.max(0,5.2**2-length**2/4));
+const elbow=[(shoulder[0]+hand[0])/2-dy/length*bend,(shoulder[1]+hand[1])/2+dx/length*bend];
+characterArm(shoulder,elbow,hand,colors,far);
 };
-characterEllipse(angler.x,baseY+3,6.5,1.8,'#325c4144');
-// Braced knees and shaded shoes remain planted as the torso follows the rod.
+characterEllipse(angler.x,baseY+3,7,1.8,'#325c4144');
+// Weight shifts onto the rear leg while the soles stay planted.
 for(const leg of [-1,1]){
-characterLimb([[angler.x+leg*2,baseY-4],[angler.x+leg*3-side*p.lean*2,baseY-1],[angler.x+leg*3.5,baseY+2]],leg<0?'#354d52':'#49656a',2.7);
-characterRect(angler.x+leg*3.5-1.5,baseY+1,3.5,1.8,'#293e43');
-characterRect(angler.x+leg*3.5-1.3,baseY+2.3,3.1,.55,'#b1ad93');
+const foot=[angler.x+side*leg*3.55,baseY+1.55];
+const hip=bodyPoint(leg*side*1.5,-1);
+const knee=[foot[0]+side*(.7+load*1.35),baseY-1.15+load*.7];
+characterLimb([hip,knee,foot],leg<0?'#354d52':'#49656a',2.85);
+characterShoe(...foot,side);
 }
-arm(bodyPoint(-side*3,-9),reelHand,side*3,'#c99e78');
-ctx.save();ctx.translate(pivot.x,pivot.y);ctx.rotate(angle);
-polygon([[-3.5,-11],[3.5,-11],[4.6,-8],[4.3,0],[-4.3,0],[-4.6,-8]],colors.shirt);
-characterRect(-3.2,-9.5,6.4,3.7,colors.accent);
-characterLimb([[-3.5,-6.5],[-3.5,-1]],'#ffffff25',.7);
-characterRect(-4.2,-.8,8.4,.8,'#35474455');
-characterRect(1,-4,2,1.5,colors.shirt);characterRect(1,-4,2,.5,'#ffffff44');
-characterRect(-1.4,-12,2.8,2,'#d8ac80');
-characterHead(0,-15.8,colors.hair,'#f2c992',side>0?'right':'left',currentProfile().character==='girl',p.lean*2);
+arm(bodyPoint(side*2,-6),[p.hand.x,p.hand.y],true);
+ctx.save();ctx.translate(pivot.x,pivot.y);ctx.rotate(angle);ctx.scale(side,1);ctx.translate(0,3);
+characterShirt(colors,true,false);
+ctx.translate(0,-15.8);ctx.rotate(p.lean*.55);
+characterHead(0,0,colors.hair,'#f2c992','right',currentProfile().character==='girl',-p.lean*3+breath);
 ctx.restore();
-arm(bodyPoint(side*3.6,-9),p.hand,-side*3,'#e4bd88');
-// Reel drum and turning handle stay attached to the gripping hand.
-characterLimb([[p.hand.x,p.hand.y],[reel.x,reel.y]],'#705439',1.4);
-characterEllipse(reel.x,reel.y,2.2,2.2,'#8e815c');
-characterEllipse(reel.x-.35,reel.y-.35,1.4,1.4,'#dbc997');
-characterLimb([[reel.x,reel.y],[reelHand.x,reelHand.y]],'#506063',.8);
-characterEllipse(reelHand.x,reelHand.y,.85,1,'#f2c992');
+// The near arm turns the crank. The other hand holds the rod above the spool.
+characterLimb([[p.hand.x,p.hand.y],reel],'#705439',1.5);
+characterEllipse(...reel,2.25,2.25,'#526369');
+characterEllipse(...reel,1.7,1.7,'#edc875');
+characterEllipse(...reel,.95,.95,'#a2714c');
+characterLimb([reel,reelHand],'#334951',.85);
+arm(bodyPoint(-side*1.1,-6),reelHand,false);
+characterEllipse(p.hand.x,p.hand.y,1.3,1.3,'#f2c992');
 }
 function drawHookedFishing(){
 const angler=fishingAngler(),c=ctx,p=hookedFishingPose();
@@ -4722,7 +5385,7 @@ openDiscoverySite(BEACH_DISCOVERIES[index]);
 }
 function openDiscoverySite(site){
 keys.clear();
-openQuestion(site.ids.find(id=>!state.solved.includes(id))??site.ids[0],site);
+offerRequest(site);
 }
 const allIslands=[...locations,...boatIslands,bajaLand,redlineLand,mainlandBeach];
 
@@ -4742,17 +5405,17 @@ return {...timber,x:timber.x+(horizontal?start:0),y:timber.y+(horizontal?0:start
 }
 // Pier bases meet the shoreline; their seaward tips stay in place.
 const piers=[
-{dock,x:dock.x-9,y:dock.y-28,w:18,h:53},
-{dock:farDock,x:farDock.x-9,y:farDock.y-28,w:18,h:46},
-{dock:fishingDock,x:fishingDock.x-9,y:fishingDock.y-11,w:18,h:42},
-{dock:JETSKI_DOCK,x:JETSKI_DOCK.x-9,y:JETSKI_DOCK.y-28,w:18,h:53},
-{dock:SAILING_DOCK,x:SAILING_DOCK.x-9,y:SAILING_DOCK.y-28,w:18,h:53},
-{dock:WATERSPORTS_DOCK,x:WATERSPORTS_DOCK.x-9,y:WATERSPORTS_DOCK.y-28,w:18,h:53},
-{dock:YACHT_DOCK,x:YACHT_DOCK.x-10,y:632,w:20,h:57},
-{dock:PLANE_DOCK,x:PLANE_DOCK.x-9,y:1320,w:18,h:104},
+{dock,sign:'FERRY',x:dock.x-9,y:dock.y-28,w:18,h:53},
+{dock:farDock,sign:'FERRY',x:farDock.x-9,y:farDock.y-28,w:18,h:46},
+{dock:fishingDock,sign:'FISHING',x:fishingDock.x-9,y:fishingDock.y-11,w:18,h:42},
+{dock:JETSKI_DOCK,sign:'JET SKI',x:JETSKI_DOCK.x-9,y:JETSKI_DOCK.y-28,w:18,h:53},
+{dock:SAILING_DOCK,sign:'SAILING',x:SAILING_DOCK.x-9,y:SAILING_DOCK.y-28,w:18,h:53},
+{dock:WATERSPORTS_DOCK,sign:'WATERSPORTS',x:WATERSPORTS_DOCK.x-9,y:WATERSPORTS_DOCK.y-28,w:18,h:53},
+{dock:YACHT_DOCK,sign:'CARNIVAL YACHT',x:YACHT_DOCK.x-10,y:632,w:20,h:57},
+{dock:PLANE_DOCK,sign:'FLOATPLANE',x:PLANE_DOCK.x-9,y:1320,w:18,h:104},
 ...boatIslands.map(l=>({dock:l.dock,x:l.dock.x-9,y:l.dock.y-28,w:18,h:46}))
 ].map(p=>trimTimberToShore(p,true));
-const speedboatPier=trimTimberToShore({dock:SPEEDBOAT_DOCK,x:SPEEDBOAT_DOCK.x-9,y:SPEEDBOAT_DOCK.y-28,w:18,h:53},true);
+const speedboatPier=trimTimberToShore({dock:SPEEDBOAT_DOCK,sign:'SPEEDBOAT',x:SPEEDBOAT_DOCK.x-9,y:SPEEDBOAT_DOCK.y-28,w:18,h:53},true);
 function activePiers(){return speedboatUnlocked()?[...piers,speedboatPier]:piers;}
 let voyage=null;
 let activeVessel=['ferry','speedboat','jetski'].includes(state.parkedBoat?.vessel)?state.parkedBoat.vessel:'fishing';
@@ -4787,12 +5450,12 @@ function boatUnavailable(vessel){return boatExplosions.has(vessel)||!!boatRepair
 function boatUnderConstruction(vessel){return boatIsExploding(vessel)||!!boatRepairs.get(vessel)&&!boatRepairs.get(vessel).complete;}
 function boatRepairHome(vessel){
 if(vessel==='yacht')return {dock:YACHT_DOCK,berth:yachtPose(0)};
-return vessel==='jetski'?{dock:JETSKI_DOCK,berth:JETSKI_MOORING}:vessel==='ferry'?{dock,berth:ferryBerth(dock)}:vessel==='speedboat'?{dock:SPEEDBOAT_DOCK,berth:SPEEDBOAT_MOORING}:vessel==='tow'?{dock:WATERSPORTS_DOCK,berth:{x:WATERSPORTS_DOCK.x+40,y:WATERSPORTS_DOCK.y+18}}:{dock:fishingDock,berth:BOAT_MOORING};
+return vessel==='jetski'?{dock:JETSKI_DOCK,berth:JETSKI_MOORING}:vessel==='ferry'?{dock,berth:ferryBerth(dock)}:vessel==='speedboat'?{dock:SPEEDBOAT_DOCK,berth:SPEEDBOAT_MOORING}:vessel==='tow'?{dock:WATERSPORTS_DOCK,berth:{x:WATERSPORTS_DOCK.x+40,y:WATERSPORTS_DOCK.y+18,heading:wakeboardDockHeading}}:{dock:fishingDock,berth:BOAT_MOORING};
 }
 function restoreRebuiltBoat(vessel){
 if(vessel==='yacht')return; // Its cruise always starts at the home berth.
 const {berth}=boatRepairHome(vessel);
-if(vessel==='tow'){wakeboardDockHeading=0;wakeboardDockWake=null;return;}
+if(vessel==='tow'){wakeboardDockWake=null;return;}
 if(vessel==='ferry'){ferryPosition={...berth};ferryHeading=Math.PI/2;state.ferryAboard=false;delete state.ferryPose;}
 else if(vessel==='jetski'){jetskiPosition={...berth};jetskiHeading=Math.PI/2;}
 else if(vessel==='speedboat'){speedboatPosition={...berth};speedboatHeading=Math.PI/2;}
@@ -4902,6 +5565,10 @@ ctx.closePath();ctx.fill();
 for(const side of [-1,0,1])characterLimb([[x,top-18*crew.canopy],[x+side*spread*.55,top]],'#fff4cb',.65);
 ctx.restore();
 }
+function windsurferCurvePoint(curve,t){
+const q=1-t;
+return [0,1].map(axis=>q*q*q*curve[0][axis]+3*q*q*t*curve[1][axis]+3*q*t*t*curve[2][axis]+t*t*t*curve[3][axis]);
+}
 function windsurferRig(x,y,heading,clock=0,m=null,wave=null){
 const c=Math.cos(heading),s=Math.sin(heading),sail=windsurferSailPose(heading,clock,m);
 const water=windsurferBoardPose(m,clock),pitchCos=Math.cos(water.pitch),pitchSin=Math.sin(water.pitch);
@@ -4956,9 +5623,7 @@ const shape=[
 // The loose lower edge rests on the surface as the clew dips.
 [[23,13],[21,6.5+5*sail.idle],[10,2.8+3*sail.idle],[0,3.5]]];
 const sailCurves=shape.map(curve=>curve.map(([u,h])=>project(sailPoint3(u,h))));
-const outlineLocal=shape.flatMap((curve,index)=>Array.from({length:9},(_,i)=>{
-const t=i/8,q=1-t;return [0,1].map(axis=>q*q*q*curve[0][axis]+3*q*q*t*curve[1][axis]+3*q*t*t*curve[2][axis]+t*t*t*curve[3][axis]);
-}).slice(index?1:0));
+const outlineLocal=shape.flatMap((curve,index)=>Array.from({length:9},(_,i)=>windsurferCurvePoint(curve,i/8)).slice(index?1:0));
 const clamp3=sailPoint3(clampU,18),boomStart3=sailPoint3(mastGripU,18),clew3=sailPoint3(clewU,13),tack3=sailPoint3(0,3.5),tip3=sailPoint3(headSweep,44);
 const u=tip3.map((v,i)=>v-tack3[i]),v=clew3.map((a,i)=>a-tack3[i]);
 const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
@@ -4982,34 +5647,84 @@ ctx.moveTo(...rig.sailCurves[0][0]);
 for(const curve of rig.sailCurves)ctx.bezierCurveTo(...curve[1],...curve[2],...curve[3]);
 ctx.closePath();
 }
+function drawWindsurferDeck(){
+// Split traction pads leave a channel between the two stances.
+for(const side of [-1,1]){
+ctx.save();ctx.scale(1,side);
+polygon([[-16,.3],[-16,2.1],[-7,3.3],[1,3.4],[3,.3]],'#183d54');
+for(let x=-14;x<=0;x+=2)characterLimb([[x,.8],[x-.6,x<-10?1.8:2.6]],'#477483',.55);
+for(const x of [-10,0]){
+characterLimb([[x-1.7,2.4],[x-.2,1.6],[x+1.2,1.7]],'#132c40',1.9);
+characterLimb([[x-1.6,2.1],[x-.2,1.2],[x+1,1.3]],'#92e1db',.95);
+characterLimb([[x-.5,1.5],[x,1.3]],'#148b9b',1.15);
+}
+polygon([[8,2.7],[18,0],[11,1],[5,3.2]],side<0?'#1095ab':'#f25637');
+ctx.restore();
+}
+// Slotted mast track, universal joint, and a high-visibility nose stripe.
+characterLimb([[3,0],[9,0]],'#193a4f',2.1);
+characterLimb([[3,0],[9,0]],'#94b4b5',.7);
+characterEllipse(6,0,1.8,1.8,'#22485c');characterEllipse(6,0,1,1,'#fbb33e');
+polygon([[11,-1.4],[17,0],[11,1.4],[13,0]],'#f79c2f');
+}
+function drawWindsurferPanels(rig){
+// Work in the plane of the fabric. The entire print narrows to a line
+// when the sail swings edge-on, even during a pitched or inverted jump.
+const project=(u,h)=>rig.project(rig.sailPoint3(u,h));
+const o=project(0,0),u=project(1,0),h=project(0,1);
+ctx.save();ctx.transform(u[0]-o[0],u[1]-o[1],h[0]-o[0],h[1]-o[1],...o);
+polygon([[0,45],[11,45],[15,36],[8,31],[0,34]],'#183c55');
+polygon([[0,35],[9,31],[17,38],[18,34],[9,28],[0,33]],'#ff6638');
+polygon([[1,28],[9,23],[19,33],[19,27],[10,19],[1,25]],'#fff2c6');
+// Opaque window with diagonal highlights and a reinforced lower edge.
+polygon([[1,5],[20,10],[15,22],[9,19],[1,25]],'#dbecef');
+polygon([[1,5],[1,18],[6,9],[17,10],[20,10]],'#80c6ce');
+polygon([[2,23],[6,20],[12,10],[9,10]],'#fffdf0');
+polygon([[8,19],[9,18.5],[15,11],[13,11]],'#fffdf0');
+polygon([[0,2],[0,6],[17,10],[24,15],[24,6]],'#147f98');
+polygon([[1,3],[1,5],[14,8],[7,3]],'#1ec2bd');
+polygon([[19,8],[14,24],[19,32],[25,13]],'#e84832');
+polygon([[23,9],[17,23],[23,16]],'#ffc440');
+polygon([[0,1],[0,12],[5,4]],'#193e55');
+// A four-point star and twin stripes on the swept head.
+polygon([[6,42],[7,39],[10,38],[7,37],[6,34],[5,37],[2,38],[5,39]],'#fff5cf');
+for(const x of [8,10])polygon([[x,44.5],[x+1,44.5],[x+3,40],[x+2,40]],'#44d6cf');
+characterLimb([[1,5],[17,9],[14,24],[9,20],[1,26]],'#1a5265',.55);
+for(const [y,end] of [[8,22],[15,24],[25,20],[34,17],[42,12]]){
+characterLimb([[0,y+.45],[end,y-.35]],'#fff5cd',.44);
+characterLimb([[0,y],[end,y-.8]],'#24435a',.74);
+}
+characterLimb([[1,4],[.6,24],[1.8,44]],'#f8dc76',.85);
+ctx.restore();
+}
 function drawWindsurferSail(rig){
-const p=(u,h)=>rig.project(rig.sailPoint3(u,h));
 const nearSide=rig.sailNormal.reduce((sum,v,i)=>sum+v*rig.cameraRay[i],0)>=0?1:-1;
 const rail=side=>{
 ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...rig.project(rig.clamp3));
 ctx.quadraticCurveTo(...rig.project(rig.railControl3(side)),...rig.clew);
-ctx.strokeStyle='#344951';ctx.lineWidth=1.35;ctx.stroke();ctx.restore();
+ctx.strokeStyle='#193748';ctx.lineWidth=1.65;ctx.stroke();
+ctx.strokeStyle='#92b7bc';ctx.lineWidth=.65;ctx.stroke();
+// Wrap both grips on the very same rail curve used by the rider's hands.
+const at=t=>rig.project(rig.rail3(t,side));
+characterLimb([at(0),at(.15),at(.32),at(.5)],'#183847',1.7);
+for(const t of [.02,.25,.47])characterLimb([at(t),at(t+.045)],'#ffae35',1.5);
+ctx.restore();
 };
 rail(-nearSide);
 ctx.save();ctx.beginPath();windsurferSailPath(rig);ctx.fillStyle=rig.sailColor||'#ed963f';ctx.fill();ctx.clip();
-// Opaque light panels follow the diagonal freeride cut; no see-through fabric.
-polygon([[.5,5],[18,9],[12.5,17],[5,23],[11,35],[8,42],[1.7,42],[.7,25]].map(([u,h])=>p(u,h)),'#dbecef');
-for(const h of [8,15,25,35,42]){
-const intersections=[];
-for(let i=1;i<rig.outlineLocal.length;i++){
-const a=rig.outlineLocal[i-1],b=rig.outlineLocal[i];
-if((a[1]<=h&&b[1]>h)||(b[1]<=h&&a[1]>h))intersections.push(a[0]+(b[0]-a[0])*(h-a[1])/(b[1]-a[1]));
-}
-if(intersections.length<2)continue;
-const lo=Math.min(...intersections),hi=Math.max(...intersections);
-characterLimb([p(lo,h),p(lo+(hi-lo)*.5,h-.4),p(hi,h-.8)],'#293d49',.9);
-}
-characterLimb([p(1,5),p(18,9),p(11,35),p(8,42)],'#f7cf57',.45);
+drawWindsurferPanels(rig);
 ctx.restore();
-ctx.beginPath();windsurferSailPath(rig);ctx.strokeStyle='#344951';ctx.lineWidth=.65;ctx.stroke();
+ctx.beginPath();windsurferSailPath(rig);ctx.strokeStyle='#18394d';ctx.lineWidth=.75;ctx.stroke();
 // The mast follows the curved luff instead of cutting across the sail as a straight pole.
-const luff=rig.sailCurves[0];ctx.beginPath();ctx.moveTo(...rig.mast);ctx.lineTo(...luff[0]);ctx.bezierCurveTo(...luff[1],...luff[2],...luff[3]);ctx.strokeStyle='#f6be49';ctx.lineWidth=1.45;ctx.stroke();
+const luff=rig.sailCurves[0];ctx.beginPath();ctx.moveTo(...rig.mast);ctx.lineTo(...luff[0]);ctx.bezierCurveTo(...luff[1],...luff[2],...luff[3]);
+ctx.strokeStyle='#203e50';ctx.lineWidth=2;ctx.stroke();ctx.strokeStyle='#ffb634';ctx.lineWidth=1.15;ctx.stroke();
+for(const t of [0,.32,.93]){
+characterLimb([windsurferCurvePoint(luff,t),windsurferCurvePoint(luff,t+.07)],'#214256',1.9);
+}
 rail(nearSide);
+for(const joint of [rig.project(rig.clamp3),rig.clew,rig.mast]){
+characterEllipse(...joint,1.48,1.48,'#1c3d52');characterEllipse(...joint,.78,.78,'#f9e5a0');
+}
 if(rig.sail.idle&&rig.clew3[2]<1){
 const [x,y]=rig.clew;
 ctx.save();ctx.globalAlpha*=Math.min(1,1-rig.clew3[2]);
@@ -5028,6 +5743,7 @@ const ax=along[0]-origin[0],ay=along[1]-origin[1],bx=across[0]-origin[0],by=acro
 const facing=Math.sign(ax*by-ay*bx);
 ctx.save();ctx.transform(ax,ay,bx,by,...origin);
 drawSurfShortboard(false,.7,false,0,{sin:-bx*facing,cos:ax*facing});
+drawWindsurferDeck();
 if(m&&!m.air)drawWindsurferBowWake(rig.water,m.velocity,clock);
 ctx.restore();
 drawWindsurferSail(rig);return rig;
@@ -5036,6 +5752,13 @@ function drawRepairWindsurfer(crew,clock,index,motion=null){
 ctx.save();ctx.globalAlpha=crew.alpha;
 const rig=drawWindsurfer(crew.board.x,crew.board.y,crew.heading,clock,index,motion);
 ctx.restore();return rig;
+}
+function drawWorkboatFender(x,y){
+characterLimb([[x-2,y-4],[x,y],[x+2,y-4]],'#634d39',1);
+characterEllipse(x,y,3.8,3.8,'#1d3644');
+characterEllipse(x,y-.4,2.9,2.9,'#49606a');
+characterEllipse(x,y,2,2,'#202f3a');
+characterEllipse(x,y+.4,1.25,1.25,'#ba7752');
 }
 function drawBoatRepairWorker(x,y,pose,clock,index,workFacing='right'){
 const mode=pose.workerPose||'work';
@@ -5060,16 +5783,23 @@ if(vessel==='yacht'){
 if(phase==='building')drawYachtHull(berth,build);
 drawYachtWorkboat(repair);
 }else if(phase==='building'){
-const [back,front,width]=vessel==='jetski'?[16,19,7]:vessel==='ferry'?[40,40,17]:vessel==='speedboat'?[28,33,12]:vessel==='tow'?[23,24,10]:[25,25,10];
-for(const dx of [-18,18]){rect(berth.x+dx-2,berth.y-16,4,35,'#72573c');rect(berth.x+dx-6,berth.y+16,12,3,'#b59663');}
-if(boatBuildPart(build,'hull')===1){
-rect(berth.x-back,berth.y-1,back+front,2,'#dfb473');
-for(let rib=-back+5;rib<front-4;rib+=8){ctx.strokeStyle='#e6c58a';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(berth.x+rib-2,berth.y-width);ctx.lineTo(berth.x+rib,berth.y+width);ctx.stroke();}
-}else if(vessel==='ferry')ferryArt(berth.x,berth.y,build);
+ctx.save();ctx.translate(berth.x,berth.y);
+if(vessel==='tow')ctx.rotate(berth.heading);
+const [back,front,width]=vessel==='jetski'?[16,19,7]:vessel==='ferry'?[40,40,17]:vessel==='speedboat'?[28,33,12]:vessel==='tow'?[TOW_TRANSOM,TOW_BOW,12]:[25,25,10];
+for(const dx of [-18,18]){rect(dx-2,-16,4,35,'#72573c');rect(dx-6,16,12,3,'#b59663');}
+const frameOnly=boatBuildPart(build,'hull')===1;
+if(frameOnly){
+rect(-back,-1,back+front,2,'#dfb473');
+for(let rib=-back+5;rib<front-4;rib+=8){ctx.strokeStyle='#e6c58a';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(rib-2,-width);ctx.lineTo(rib,width);ctx.stroke();}
+}
+ctx.restore();
+if(!frameOnly){
+if(vessel==='ferry')ferryArt(berth.x,berth.y,build);
 else if(vessel==='jetski')jetskiArt(berth.x,berth.y,build);
 else if(vessel==='speedboat')speedboatArt(berth.x,berth.y,build);
-else if(vessel==='tow')drawWakeboardBoat(berth.x,berth.y,0,false,build);
+else if(vessel==='tow')drawWakeboardBoat(berth.x,berth.y,berth.heading,false,build);
 else fishingBoatArt(berth.x,berth.y,build);
+}
 }
 const direction=berth.x<home.x?-1:1;
 drawBoatRepairCrew(repair,pose,direction);
@@ -5311,7 +6041,7 @@ function drawBurningScenery(t){
 if(!t||t.burnAge===null)return false;
 const {x,y}=t;
 const progress=t.burnAge/TREE_BURN_DURATION,s=t.scale;
-const base=y+(t.kind==='lifeguardChair'?4:t.kind==='umbrella'?7:t.kind==='palm'?18:13)*s,top=y-(t.kind==='lifeguardChair'?66:t.kind==='umbrella'?22:t.kind==='palm'?13:t.kind==='pine'?20:28)*s;
+const base=t.kind==='lifeguardChair'?y+4*s:t.kind==='umbrella'?y+7*s:treeRootY(t),top=y-(t.kind==='lifeguardChair'?66:t.kind==='umbrella'?22:t.kind==='palm'?13:t.kind==='pine'?20:28)*s;
 // Keep the original geometry; progressively consume it from the crown downward.
 const consumed=Math.max(0,(progress-.3)/.7),burnLine=top+(base-top)*consumed;
 ctx.save();
@@ -5329,7 +6059,7 @@ if(t.kind==='lifeguardChair')drawLifeguardChair(t);
 else if(t.kind==='umbrella')drawBeachUmbrellaSprite(x,y,t.color);
 else if(t.kind==='palm')drawPalmSprite(x,y);
 else if(t.kind==='pine')drawPineSprite(x,y);
-else drawTreeSprite(x,y,s);
+else drawTreeSprite(x,y,s,t.kind==='orchard');
 ctx.restore();
 }
 if(progress<1){
@@ -5339,7 +6069,7 @@ if(t.kind==='lifeguardChair')drawLifeguardChair(t);
 else if(t.kind==='umbrella')drawBeachUmbrellaSprite(x,y,t.color);
 else if(t.kind==='palm')drawPalmSprite(x,y);
 else if(t.kind==='pine')drawPineSprite(x,y);
-else drawTreeSprite(x,y,s);
+else drawTreeSprite(x,y,s,t.kind==='orchard');
 ctx.restore();
 if(t.burnAge===0){ctx.restore();return true;}
 const intensity=Math.min(1,t.burnAge/180)*Math.min(1,(1-progress)*5);
@@ -5357,9 +6087,10 @@ ellipse(x+Math.sin(i*2+phase*3)*5*s+phase*8,burnLine-10*s-phase*35*s,(3+phase*6)
 }
 ctx.restore();return true;
 }
-function drawIslandTrees(){
+function drawIslandTrees(walkers){
 islandTreeLayouts.forEach((layout,i)=>{const l=locations[i];
-[...layout].sort((a,b)=>a[1]-b[1]).forEach(([x,y,scale])=>tree(l.x+x,l.y+y,scale));
+if(!islandInView(l))return;
+[...layout].sort((a,b)=>a[1]-b[1]).forEach(([x,y])=>drawIslandTree(l.x+x,l.y+y,walkers));
 });
 }
 function onFinalIsland(){return inside(player.x,player.y,islandPolys[4]);}
@@ -5398,31 +6129,45 @@ if(state.ferryTicket||state.ferryRemaining>0||state.crystals<FERRY_PRICE)return;
 state.crystals-=FERRY_PRICE;state.ferryTicket=true;update();chime();
 }
 function ferryBerth(departure){return {x:departure.x+(departure===dock?-28.5:28.5),y:departure.y+15};}
+function nearbyFerryDock(){
+return [dock,farDock].find(d=>Math.hypot(player.x-d.x,player.y-d.y)<35);
+}
 function boardFerry(){
 if(waterChute?.haul)return;
 if(boatUnavailable('ferry')){toast('The boat is being rebuilt at its home dock. Repairs are free.');return;}
 if(beachTransfer||volleyball||frisbeeGame)return;
 if(windsurfSession||wakeboardCrash||dragonFlight||wakeboardRide||volleyball||frisbeeGame){toast('Finish your current ride first.');return;}
 if(shoreRecovery||boating)return;
-if(state.ferryRemaining>0){
-if(activeVessel!=='ferry'||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>DOCK_BOARD_REACH){toast('Return to your parked ferry to reboard before time runs out.');return;}
-if(state.beachAnchor){returnToAnchoredBoat();return;}
+const resume=state.ferryRemaining>0;
+const landing=!swimming&&nearbyFerryDock();
+if(resume){
 if(diveAnimation||shoreClimb)return;
+// Keep local reboarding (including the anchor haul) at the parked position.
+const besideFerry=activeVessel==='ferry'&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<=DOCK_BOARD_REACH;
+if(besideFerry&&!(landing&&state.beachAnchor)){
+if(state.beachAnchor){returnToAnchoredBoat();return;}
 const water=waterChute&&{x:player.x,y:player.y};
 retrieveBoatAnchor();stopFishing();swimming=false;boating=true;player.x=boatPosition.x;player.y=boatPosition.y;
 if(water)startChuteHaul(water);
 startBoatEngines();keys.clear();closeMapPanel();save();updateFishing();return;
 }
+if(!landing){toast('Reboard beside your ferry or visit either ferry dock to resume your ride.');return;}
+}else{
 if(!state.ferryTicket)return;
-
 state.ferryTicket=false;state.ferryRemaining=FERRY_RIDE_DURATION;
-state.beachAnchor=null;stopFishing();const departure=onFinalIsland()?farDock:dock;
+}
+// Either ferry pier can recall a live ride after a vessel switch or reload.
+// Only a new ticket starts the clock.
+state.beachAnchor=null;state.boatIsland=null;stopFishing();
+const departure=landing||(onFinalIsland()?farDock:dock);
 const parkedClose=activeVessel==='ferry'&&Math.hypot(boatPosition.x-departure.x,boatPosition.y-departure.y)<90;
 parkCurrentVessel();
 activeVessel='ferry';boating=true;swimming=false;diveAnimation=null;shoreClimb=null;timberStep=null;
-const berth=clearBoatBerth(parkedClose?boatPosition:ferryBerth(departure),ferryHeading);player.x=berth.x;player.y=berth.y;boatPosition={x:player.x,y:player.y};ferryPosition={...boatPosition};
-resetBoatMotion();boatMotion.heading=ferryHeading;startBoatEngines();keys.clear();closeMapPanel('ferry');save();updateFishing();canvas.focus({preventScroll:true});
-toast('Drive with arrows or WASD. Sail west between the red and green buoys for the West Passage.');
+const berth=resume?dockedBoatPose(departure,'ferry'):clearBoatBerth(parkedClose?boatPosition:ferryBerth(departure),ferryHeading);
+if(resume)ferryHeading=berth.heading;
+player.x=berth.x;player.y=berth.y;boatPosition={x:berth.x,y:berth.y};ferryPosition={...boatPosition};
+resetBoatMotion();boatMotion.heading=ferryHeading;startBoatEngines();keys.clear();closeMapPanel();save();updateFishing();canvas.focus({preventScroll:true});
+toast(resume?'Ferry ride resumed · '+formatRideTime(state.ferryRemaining)+' left.':'Drive with arrows or WASD. Sail west between the red and green buoys for the West Passage.');
 }
 function cavernFlag(x,y,height=36,travelHeading=null,poleStep=2,flagStep=2){
 if(!poleStep)return;
@@ -5434,6 +6179,14 @@ const point=(along,down)=>[x+Math.cos(direction)*along,top+down+Math.sin(directi
 rect(x-1,top,2,height,'#705d43');rect(x-2,top-2,4,3,'#e9cc80');
 if(!flagStep)return;
 if(flagStep===1){polygon([point(1,2),point(6,5),point(1,14)],'#8266aa');return;}
+// The middle of the cloth billows out even when its trailing edge is
+// directly behind the mast in the map projection.
+const billow=Math.sin(direction)**4*(8+wave);
+if(billow>.25){
+const fold=down=>{const [u,v]=point(11,down);return [u-billow,v];};
+polygon([point(1,2),fold(2+wave),fold(14+wave),point(1,14)],'#9878bd');
+polygon([fold(2+wave),point(20,3+wave),point(19,15+wave),fold(14+wave)],'#6f539d');
+}
 polygon([point(1,2),point(20,3+wave),point(19,15+wave),point(1,14)],'#8266aa');
 polygon([point(2,3),point(4,3),point(4,13),point(2,13)],'#bda6db');
 polygon([point(10,5),point(14,9),point(10,13),point(7,9)],'#f6e5ab');
@@ -5669,7 +6422,7 @@ sprayBeachLifeguards(boatMotion.spray);
 function clipBoatWaveSpray(vessel){
 if(!boating||activeVessel!==vessel)return;
 const edge=BOAT_WAKE_HULLS[vessel].edge,outline=[...edge.map(([a,b])=>[a,-b]),...edge.slice(1).reverse()];
-const project=boatHullProjection(boatMotion.heading,boatMotion.roll||0),height=boatMotion.waveHeight||0;
+const project=boatHullProjection(boatMotion.heading,boatMotion.roll||0),height=(boatMotion.waveHeight||0)+(vessel==='ferry'?FERRY_DECK_OFFSET:0);
 // Raised spray on the far side passes behind the deck, never over its interior.
 ctx.beginPath();ctx.rect(WORLD.left-1000,-1000,WORLD.width+2000,WORLD.height+2000);
 outline.forEach(([along,across],i)=>{
@@ -5738,7 +6491,7 @@ ellipse(px,py,1.8+t*6,1.4+t*5,i%2?'#d5ded6':'#a4b3ac');
 ctx.restore();
 }
 function drawOutboardMotors(vessel,active,motion=boatMotion,build=false){
-const stern=vessel==='ferry'?35:vessel==='speedboat'?26:20,spacing=vessel==='ferry'?8:vessel==='speedboat'?9:6;
+const stern=vessel==='ferry'?35:vessel==='speedboat'?26:vessel==='tow'?TOW_TRANSOM-3:20,spacing=vessel==='ferry'?8:vessel==='speedboat'?9:6;
 const trimStep=motion.trimStep||0,trim=active?(trimStep<=5?trimStep:10-trimStep)/5:0;
 for(const [index,side] of outboardOffsets(vessel,spacing).entries()){
 const step=boatBuildPart(build,"engine"+index);if(!step)continue;
@@ -5748,12 +6501,23 @@ ctx.translate(-stern+vibration,side);
 // Stern brackets, separate engine cowlings, and trimmed lower units.
 rect(-1,-4,4,8,'#526261');
 ctx.save();ctx.rotate(active?(motion.steering||0):0);ctx.translate(-trim*2,0);
-const size=vessel==='ferry'?1.4:1;ctx.scale(size*(1-trim*.12),size);
-if(step===2){
-polygon([[-5,-4],[1,-4],[3,-2],[3,3],[-5,4],[-7,2],[-7,-2]],'#34494f');
-rect(-5,-3,5,2,'#879795');rect(-5,0,5,1,'#c9d2c5');
+const ferry=vessel==='ferry',size=ferry?1.4:1;ctx.scale(size*(1-trim*.12),size);
+// Keep the gearcase behind the bevelled cover as the motor swivels.
+if(ferry){
+rect(-6,-2,5,4,'#496474');rect(-8,-2,2,4,'#86a5ad');
+}else{
+rect(-8,-2,4,5-trim*2,'#4b6369');
+rect(-9,-1,1.5,3-trim,'#a1bec3');
 }
-rect(-6,1,3,5-trim*2,'#4b6369');rect(-8,4-trim*2,5,1,'#9bb4b0');
+if(step===2){
+polygon([[-7,-2.6],[-5,-4],[1,-4],[3,-2],[3,2],[1,4],[-5,4],[-7,2.6]],'#34494f');
+polygon([[-6,-2.4],[-4,-3.4],[.5,-3.4],[2,-2],[2,2],[-6,2]],'#587787');
+polygon([[-7,-2.5],[-4,-2],[-4,2],[-7,2.6]],'#132939');
+for(const a of [-5.9,-4.9])characterLimb([[a,-1.6],[a,1.6]],'#8ca9b2',.48);
+characterLimb([[-2.6,-2.6],[-1.6,0],[-2.6,2.6]],'#f6f7dc',.8);
+const stripe=vessel==='speedboat'?'#4ce3e1':vessel==='fishing'?'#ffbf58':'#fa704b';
+characterLimb([[-3.5,-2.3],[-2.6,0],[-3.5,2.3]],stripe,.6);
+}
 ctx.restore();ctx.restore();
 }
 }
@@ -5783,10 +6547,35 @@ const side=across*cr+height*sr,z=height*cr-across*sr+boatHullLift(roll);
 return [c*along-s*side,s*along+c*side-z*.85];
 };
 }
-function beginBoatHull(x,y,heading,vessel,roll=0){
+// The ferry carries its deck higher than the open boats. Shift the entire
+// superstructure together, keeping the clipping plane at sea level.
+const FERRY_DECK_RISE=5.5,FERRY_DECK_OFFSET=FERRY_DECK_RISE*.85;
+function ferryHullSection([along,across]){
+const edge=BOAT_WAKE_HULLS.ferry.edge,bow=edge[0][0],stern=edge.at(-1)[0];
+const forward=Math.max(0,along)/bow;
+const chine=[along+.65-forward*3.8,across*(.96-.07*forward),-FERRY_DECK_RISE-1.2];
+// Sharper V under the bow, shallower sections approaching the transom.
+const keel=[chine[0],0,chine[2]-Math.abs(chine[1])*(.34+.92*(along-stern)/(bow-stern))];
+return {deck:[along,across,2],chine,keel};
+}
+const OPEN_BOAT_PAINT={
+fishing:{rim:'#295861',stripe:'#f6b248',side:'#197879'},
+speedboat:{rim:'#173c55',stripe:'#fc6944',side:'#1299ae'},
+tow:{rim:'#225068',stripe:'#ff8145',side:'#387d98'},
+jetski:{rim:'#193c52',stripe:'#ffb634',side:'#cc5031'}
+};
+function openBoatHullSection([along,across],edge,vessel){
+// Taper each section inward and rake the lower stern toward the bow.
+const t=(edge[0][0]-along)/(edge[0][0]-edge.at(-1)[0]);
+const chine=[along+t*2,across*.72,-2.5*Math.sin(t*Math.PI*.7)];
+const keel=[along+t*5,0,-(vessel==='speedboat'?10:8)*Math.sin(t*Math.PI*.75)];
+return {deck:[along,across,2],chine,keel};
+}
+function beginBoatHull(x,y,heading,vessel,roll=0,build=false,deckHeight=null){
 const edge=BOAT_WAKE_HULLS[vessel].edge;
 const outline=[...edge.map(([a,b])=>[a,-b]),...edge.slice(1).reverse()];
-const project=boatHullProjection(heading,roll),cr=Math.cos(roll),sr=Math.sin(roll),lift=boatHullLift(roll);
+const project=boatHullProjection(heading,roll),cr=Math.cos(roll),sr=Math.sin(roll);
+const lift=boatHullLift(roll)+(vessel==='ferry'?FERRY_DECK_RISE:0);
 // Clip facets at the water surface so submerged keel faces never show through water.
 const aboveWater=vertices=>{
 const result=[];
@@ -5799,25 +6588,52 @@ return result.map(p=>project(...p));
 };
 ctx.save();ctx.translate(x,y);
 const faces=[];
-for(let i=0;i<outline.length;i++){
-const a=outline[i],b=outline[(i+1)%outline.length];
-// Taper each section inward and rake the lower stern toward the bow.
-// A shallow chine joins the sloping V bottom instead of forming a deep box wall.
-const bow=edge[0][0],length=bow-edge.at(-1)[0];
-const section=p=>Math.max(0,Math.min(1,(bow-p[0])/length));
-const chine=p=>{const t=section(p);return [p[0]+t*2,p[1]*.72,-2.5*Math.sin(t*Math.PI*.7)];};
-const keel=p=>{const t=section(p);return [p[0]+t*5,0,-(vessel==='speedboat'?10:8)*Math.sin(t*Math.PI*.75)];};
-for(const [vertices,color] of [
-[[[...a,2],[...b,2],chine(b),chine(a)],'#417d83'],
-[[chine(a),chine(b),keel(b),keel(a)],a[1]+b[1]<0?'#c2cead':'#8eafa4']]){
+const panel=(vertices,color)=>{
 const points=aboveWater(vertices);
 const area=points.reduce((sum,p,j)=>{const q=points[(j+1)%points.length];return sum+p[0]*q[1]-q[0]*p[1];},0);
 if(points.length>=3&&area>0.01)faces.push({points,color,depth:Math.max(...points.map(p=>p[1]))});
+};
+const paint=OPEN_BOAT_PAINT[vessel];
+const sections=outline.map(p=>vessel==='ferry'?ferryHullSection(p):openBoatHullSection(p,edge,vessel));
+if(deckHeight)for(const section of sections)section.deck[2]=deckHeight(section.deck[0]);
+for(let i=0;i<outline.length;i++){
+const a=outline[i],b=outline[(i+1)%outline.length];
+const left=sections[i],right=sections[(i+1)%outline.length];
+// Use the same sloping side for the paint bands so they follow the bank
+// and disappear independently below the water on the low side.
+const at=(section,t)=>section.deck.map((v,j)=>v+(section.chine[j]-v)*t);
+const band=(lo,hi,color)=>panel([at(left,lo),at(right,lo),at(right,hi),at(left,hi)],boatBuildColor(build,color));
+if(paint){
+band(0,.25,paint.stripe);
+band(.25,1,paint.side);
+panel([left.chine,right.chine,right.keel,left.keel],boatBuildColor(build,a[1]+b[1]<0?'#c2cead':'#8eafa4'));
+}else{
+band(0,.15,'#fff0be');
+band(.15,.42,a[0]===b[0]?'#17364c':a[0]>10||b[0]>10?'#1b435e':'#20516a');
+band(.42,.59,'#ed563b');
+band(.59,1,'#12374f');
+panel([left.chine,right.chine,right.keel,left.keel],boatBuildColor(build,'#0b263e'));
 }
 }
 faces.sort((a,b)=>a.depth-b.depth).forEach(face=>polygon(face.points,face.color));
-const origin=project(0,0),along=project(1,0),across=project(0,1);
+const origin=project(0,0,deckHeight?.(0)),along=project(1,0,deckHeight?.(1)),across=project(0,1,deckHeight?.(0));
 ctx.transform(along[0]-origin[0],along[1]-origin[1],across[0]-origin[0],across[1]-origin[1],origin[0],origin[1]);
+if(paint)polygon(outline,boatBuildColor(build,paint.rim));
+}
+// The deck transform handles flat paint. Raised fittings need all three hull axes.
+function boatFittingProjection(x,y,heading,roll){
+const project=boatHullProjection(heading,roll);
+return (along,across,height)=>{
+const [dx,dy]=project(along,across,height);
+return [x+dx,y+dy];
+};
+}
+function drawBoatRunningLights(along,across){
+for(const side of [-1,1]){
+characterEllipse(along,side*across,1.85,1.1,'#193c49');
+characterEllipse(along,side*across,1.35,.78,side<0?'#ff5539':'#43eeae');
+characterEllipse(along+.4,side*across,.46,.4,'#fffada');
+}
 }
 const JETSKI_COWL_HEIGHT=9;
 function jetskiHandleGrip(side,steering=0){
@@ -5841,9 +6657,9 @@ characterLimb([point(...inside),point(...grip)],'#243b42',2.4);
 return {point};
 }
 function drawJetskiHood(x,y,heading,roll,rebuilding=false){
-if(!boatBuildPart(rebuilding,'deck'))return;
-const project=boatHullProjection(heading,roll);
-const point=(along,across,height)=>{const p=project(along,across,height);return [x+p[0],y+p[1]];};
+const step=boatBuildPart(rebuilding,'deck');
+if(!step)return;
+const point=boatFittingProjection(x,y,heading,roll);
 const nose=point(18,0,1.5);
 const nearSide=Math.cos(heading)>=0?1:-1;
 for(const side of [-nearSide,nearSide]){
@@ -5853,15 +6669,25 @@ polygon([base,point(12,side*4,1.8),nose,bow,rim],boatBuildColor(rebuilding,'#b95
 polygon([base,rim,crown],boatBuildColor(rebuilding,'#344b53'));
 polygon([rim,bow,nose,ridge,crown],boatBuildColor(rebuilding,side<0?'#dd7943':'#eb914c'));
 characterLimb([rim,bow,nose],'#ffd48a',.65);
+if(step===2){
+polygon([point(5,side*4,5.4),point(6,side*2.3,7),point(12,side*2.3,4)],'#293e4b');
+characterLimb([point(11,side*2.6,4.2),point(14.8,side*1.4,2.9)],'#fffad8',1.15);
+}
 }
 polygon([point(3.6,-1.7,JETSKI_COWL_HEIGHT),point(9,-1.4,6),nose,point(9,1.4,6),point(3.6,1.7,JETSKI_COWL_HEIGHT)],boatBuildColor(rebuilding,'#f3be50'));
-if(Math.sin(heading)<0)polygon([point(2,-5,1.8),point(2,5,1.8),point(3.6,1.7,JETSKI_COWL_HEIGHT),point(3.6,-1.7,JETSKI_COWL_HEIGHT)],boatBuildColor(rebuilding,'#344b53'));
+if(step===2){
+polygon([point(5,-1.4,8.5),point(14,0,3.4),point(5,1.4,8.5),point(7,0,7)],'#ee5232');
+}
+if(Math.sin(heading)<0){
+polygon([point(2,-5,1.8),point(2,5,1.8),point(3.6,1.7,JETSKI_COWL_HEIGHT),point(3.6,-1.7,JETSKI_COWL_HEIGHT)],boatBuildColor(rebuilding,'#344b53'));
+if(step===2)characterLimb([point(3,-1.4,6),point(3,1.4,6)],'#87e7e2',1.4);
+}
 }
 const BOAT_INNER_DECKS={
 fishing:[[-20,-7],[6,-8],[16,-4],[21,0],[16,4],[6,8],[-20,7]],
 speedboat:[[-24,-8],[6,-9],[24,-3],[28,0],[24,3],[6,9],[-24,8]],
 ferry:[[-34,-10],[10,-13],[28,-6],[35,0],[28,6],[10,13],[-34,10]],
-tow:[[-20,-7],[5,-8],[19,0],[5,8],[-20,7]],
+tow:[[-28,-9],[10,-9],[22,-6],[29,0],[22,6],[10,9],[-28,9]],
 };
 function projectedBoatDeck(vessel,x,y,heading,roll){
 const project=boatHullProjection(heading,roll);
@@ -5890,22 +6716,27 @@ const heel=jetski?point(2,leg*4,0):point(5,leg*2,-4);
 const toe=jetski?point(5,leg*4,0):point(7,leg*2,-4);
 characterLimb([point(0,leg*2),knee,heel],leg<0?'#354d52':'#49656a',2.6);
 characterLimb([heel,toe],'#293e43',2.8);
+characterEllipse(heel[0],heel[1]-.5,.85,.48,'#a5c3bd');
+characterEllipse(toe[0],toe[1]+.6,.97,.45,'#e4d4ac');
 }
 if(deck)ctx.restore();
 const backView=Math.sin(heading)<0;
+// The motor points against forward yaw. Follow actual yaw so reverse also reads correctly.
+const speed=Math.min(1,Math.abs(motion.velocity||0)/100);
+const turn=Math.max(-.55,Math.min(.55,(motion.turnRate||0)*.48));
+const wind=speed*(1.2+.55*Math.sin((motion.phase||0)*.22));
+const head=()=>drawBoatRiderHead(x,y,heading,roll,colors.hair,girl,turn*.42,wind);
 const drawControl=()=>jetski?drawJetskiHandlebars(x,y,heading,roll,motion.steering||0):drawBoatSteeringWheel(x,y,heading,motion.steering||0,2,roll);
 const rearWheel=backView?drawControl():null;
 const drawArm=side=>{
 const shoulder=point(.6,side*3.4,5.7);
 const grip=jetski?jetskiHandleGrip(side,motion.steering||0):null;
-const elbow=grip?point(grip[0]*.4,side*6,4.2):point(3.2,side*3.2,2.7);
+// Brace the outside elbow in a turn without slipping off the rim.
+const brace=speed*(.6-side*turn);
+const elbow=grip?point(grip[0]*.4,side*(6+brace),4.2+brace):point(3.2,side*(3.2+brace),2.7+brace);
 const angle=(side<0?Math.PI*.75:Math.PI*.25)+(motion.steering||0)*.3;
 const hand=grip?point(...grip):point(5.5+Math.sin(angle)*1.2,Math.cos(angle)*3.5,5+Math.sin(angle)*2.8);
-characterLimb([shoulder,elbow,hand],'#e4bd88',2.1);
-const sleeve=jetski?shoulder.map((v,i)=>v+(elbow[i]-v)*.45):point(1.3,side*3.4,4.7);
-characterLimb([shoulder,sleeve],colors.shirt,2.8);
-characterLimb([elbow,hand],'#f2c992',1.5);
-characterEllipse(hand[0],hand[1],1.1,1.2,'#f2c992');
+characterArm(shoulder,elbow,hand,colors);
 };
 const farSide=Math.cos(heading)>=0?-1:1;
 drawArm(farSide);
@@ -5923,54 +6754,60 @@ polygon(points,colors.shirt);
 const mid=(a,b,t)=>a.map((v,k)=>v+(b[k]-v)*t);
 polygon([mid(points[0],points[3],.46),mid(points[1],points[2],.46),mid(points[1],points[2],.71),mid(points[0],points[3],.71)],colors.accent);
 characterLimb([points[0],points[1]],'#344e56',.85);
+characterLimb([mid(points[0],points[3],.28),mid(points[1],points[2],.28)],'#f9dd9a',.75);
 if(i===0){characterLimb([point(1.6,0,.7),point(1.6,0,6)],'#e2d6b3',.6);characterEllipse(...point(1.7,0,3.5),.65,.65,'#344e56');}
 characterLimb([mid(points[3],points[2],.15),mid(points[3],points[2],.85)],'#ffffff25',.65);
 }
 polygon(top.map(v=>point(...v)),colors.accent);
 characterLimb([point(.2,0,6),point(.2,0,8.7)],'#e4bd88',2.5);
-if(!backView)drawBoatRiderHead(x,y,heading,roll,colors.hair,girl);
+if(!backView)head();
 if(!rearWheel)drawControl();
 drawArm(-farSide);
-if(backView)drawBoatRiderHead(x,y,heading,roll,colors.hair,girl);
+if(backView)head();
 }
-function drawBoatDriverFace(x,y,hair,girl,heading){
+function drawBoatDriverFace(x,y,hair,girl,heading,wind=0){
 const c=Math.cos(heading),s=Math.sin(heading),front=Math.max(0,s),skin='#f2c992';
 ctx.save();ctx.translate(x,y);
 if(girl){
-characterEllipse(-c*3.5,2,2.5,4.2,hair);
-characterLimb([[-c*4,1],[-c*4.5,5]],'#ffffff20',.65);
+const tip=-c*(3.8+wind*1.45);
+characterLimb([[-c*2.9,0],[tip,4.6-wind]],hair,4.65);
+characterLimb([[-c*4,1],[tip-c,5-wind]],'#ffffff30',.75);
 }
 // The scalp occludes the ears on rear views and the far ear at every heading.
 for(const side of [-1,1])characterEllipse(s*side*4,.8,1,1.4,skin);
 characterEllipse(0,0,4.5,5,hair);
 // Facial features travel around the round head continuously as the bow changes direction.
-const visibility=Math.max(0,Math.min(1,(s+.45)/.65));
+const visibility=Math.max(0,Math.min(1,(s+.59)/.64));
 ctx.save();ctx.globalAlpha=visibility;
-characterEllipse(c*1.5,.8,2.8+front*1.1,3.8,skin);
+characterEllipse(c*1.65,.8,2.85+front*1.1,3.8,skin);
 characterEllipse(c*2,.4,1.8,2.7,'#fff8dc24');
 for(const side of [-1,1]){
-const visible=Math.max(0,Math.min(1,(s+side*c*.6+.15)*2));
+const visible=side*c>=0?1:Math.max(0,Math.min(1,(s-.37)*2.7));
 ctx.globalAlpha=visibility*visible;
-characterEllipse(c*2-s*side*1.65,.5,.6,.85,'#354744');
-characterEllipse(c*2-s*side*1.65-.15,.25,.2,.25,'#fff8e5');
+const eye=c*2.25-s*side*1.65;
+characterEllipse(eye-.5*side,1.8,1,.65,'#df795957');
+characterLimb([[eye-.66,-.95],[eye+.55,-1.1]],'#6b483a',.49);
+characterEllipse(eye,.5,.67,.95,'#283c40');
+characterEllipse(eye-.15,.17,.25,.27,'#fff8e5');
 }
 ctx.globalAlpha=visibility;
 characterEllipse(c*3.6,1.3,1.1,.85,skin);
-characterLimb([[c*2-s*.7,2.8],[c*2,3],[c*2+s*.7,2.8]],'#b47861',.55);
+characterLimb([[c*3-.8,2.6],[c*3,2.95],[c*3+.8,2.6]],'#a66554',.55);
 ctx.restore();
 // Bring only the near ear forward as the face turns toward the camera.
 ctx.save();ctx.globalAlpha=Math.min(1,front*4);
 characterEllipse(s*(c>=0?1:-1)*4,.8,1,1.4,skin);
 ctx.restore();
 polygon([[-4.4,-1.6],[-4,-3.9],[-1.8,-5.3],[1.8,-5.3],[4,-3.6],[4.4,-1.5],[c*2,-2.5],[-c*2,-1.8]],hair);
-characterLimb([[-2.8,-3.6],[0,-4.3],[2,-3.8]],'#ffffff24',.7);
+polygon([[-c*1.6,-4.2],[-c*(3.2+wind),-5.95+wind*.52],[c*1.2,-4.6],[c*2.5,-1.6]],hair);
+characterLimb([[-2.8,-3.6],[0,-4.3],[2,-3.8]],'#ffdbad42',.85);
 ctx.restore();
 }
-function drawBoatRiderHead(x,y,heading,roll,hair,girl){
+function drawBoatRiderHead(x,y,heading,roll,hair,girl,look=0,wind=0){
 // Follow the banked neckline, but rotate the round head without stretching it.
 const lean=Math.sin(roll)/.85,vx=Math.sin(heading)*lean,vy=Math.cos(roll)-Math.cos(heading)*lean;
 ctx.save();ctx.translate(x-8*vx,y-8*vy);ctx.rotate(Math.atan2(-vx,vy));
-drawBoatDriverFace(0,-3.8,hair,girl,heading);ctx.restore();
+drawBoatDriverFace(0,-3.8,hair,girl,heading+look,wind);ctx.restore();
 }
 function drawBoatSteeringWheel(x,y,heading,steering=0,buildStep=2,roll=0){
 if(!buildStep)return;
@@ -5993,6 +6830,48 @@ characterEllipse(center[0],center[1],1.15,1.15,'#415e66');
 ctx.restore();return {point};
 }
 
+// Draw fittings that lie flat in the deck plane before the elevated rails.
+function drawFerryDeck(build){
+const deck=BOAT_INNER_DECKS.ferry;
+polygon([[-37,-13],[10,-16],[29,-8],[39,0],[29,8],[10,16],[-37,13]],boatBuildColor(build,'#234656'));
+polygon(deck,boatBuildColor(build,'#efbd77'));
+const step=boatBuildPart(build,'deck');
+if(!step)return;
+if(step===1){rect(-31,-9,5,18,'#c7a16b');return;}
+const edge=deck.slice(3);
+for(let a=-30;a<=32;a+=4){
+const b=boatSprayHullWidth(edge,a);
+characterLimb([[a,-b],[a,b]],'#bd814a',.65);
+characterLimb([[a+1,-b+.6],[a+1,b-.6]],'#ffda92',.6);
+}
+characterLimb([...deck,deck[0]],'#fff2c2',1.2);
+rect(-33,-10,3,20,'#fff2ce');
+// Foredeck winch and a recessed hatch behind the wheelhouse.
+rect(27,-2,4,4,'#3a565e');ellipse(29,0,1.4,1.4,'#c3d8ce');
+rect(-14,-5,9,10,'#ae7443');rect(-13,-4,7,8,'#ffd996');
+for(const b of [-2,0,2])rect(-12,b,5,.8,'#cf975b');
+}
+function drawFerryRails(x,y,heading,roll,foreground){
+const project=boatHullProjection(heading,roll);
+const along=Math.sin(heading),across=Math.cos(heading)*Math.cos(roll)-Math.sin(roll)/.85;
+const posts=[[-31,11],[-20,12],[-9,13],[1,13.7],[10,14.6],[20,10.6],[28,7],[36,0]];
+for(const side of [-1,1]){
+const point=(a,b,z)=>{const p=project(a,b*side,z);return [x+p[0],y+p[1]];};
+// The bow curves around the cabin. Test each run against the camera so
+// the far rail passes behind the wheelhouse even when looking straight aft.
+for(let i=1;i<posts.length;i++){
+const [a,b]=posts[i-1],[c,d]=posts[i];
+if(((c-a)*side*across-(d-b)*along>0)!==foreground)continue;
+characterLimb([point(a,b,2),point(a,b,7)],'#fff2c6',1);
+characterLimb([point(a,b,7),point(c,d,7)],'#fff8db',1.4);
+if(i===posts.length-1)characterLimb([point(c,d,2),point(c,d,7)],'#fff2c6',1);
+}
+// A striped life ring on the outside of each aft rail.
+if((side*across>0)!==foreground)continue;
+const ring=j=>point(-9+3.2*Math.cos(j*Math.PI/8),13.6,5.4+3.2*Math.sin(j*Math.PI/8));
+for(let j=0;j<16;j++)characterLimb([ring(j),ring(j+1)],j%4?'#f45130':'#fffde8',1.8);
+}
+}
 function drawFerryCabin(x,y,heading,roll,rebuilding=false,travelHeading=heading){
 const project=boatHullProjection(heading,roll);
 const point=vertex=>{const p=project(...vertex);return [x+p[0],y+p[1]];};
@@ -6003,29 +6882,61 @@ if(area<=.001)return false;
 polygon(points,color);return true;
 };
 // Every wall, window and roof corner shares the hull's local axes and elevation.
-const box=(a0,a1,b0,b1,z0,z1,color,windows=0)=>{
+const box=(a0,a1,b0,b1,z0,z1,color,windows=0,top=color)=>{
 const corners=[[a0,b0],[a1,b0],[a1,b1],[a0,b1]];
 for(let i=0;i<4;i++){
 const a=corners[i],b=corners[(i+1)%4];
 if(!face([[...a,z0],[...b,z0],[...b,z1],[...a,z1]],color)||!windows)continue;
-for(let j=0;j<3;j++){
 const edge=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-const left=edge((j+.3)/3),right=edge((j+.85)/3);
-face([[...left,8],[...right,8],[...right,17],[...left,17]],windows===1?'#52676c':'#7bb8bc');
+const band=(lo,hi,c)=>face([[...a,lo],[...b,lo],[...b,hi],[...a,hi]],c);
+band(3,5,'#d74e34');band(8,21,'#223f50');band(22,24,'#d6ac76');
+if(windows===1)continue;
+const count=i%2?3:4;
+for(let j=0;j<count;j++){
+const left=edge((j+.13)/count),right=edge((j+.87)/count);
+face([[...left,9.2],[...right,9.2],[...right,19.6],[...left,19.6]],'#7bb8bc');
+face([[...left,9.2],[...right,9.2],[...right,15]],'#467f99');
+face([[...left,15],[...edge((j+.72)/count),19.6],[...left,19.6]],'#c6f2e5');
 }
 }
-face(corners.map(p=>[...p,z1]),color);
+face(corners.map(p=>[...p,z1]),top);
 };
 const cabinStep=boatBuildPart(rebuilding,'cabin'),windowStep=boatBuildPart(rebuilding,'windows');
 if(cabinStep)box(-3,23,-9,9,2,24,cabinStep===1?'#c7a16b':'#fff0c6',windowStep);
 const roofStep=boatBuildPart(rebuilding,'roof');
-if(roofStep)box(-6,26,-12,12,24,28,roofStep===1?'#c7a16b':'#bc7056');
+if(roofStep)box(-6,26,-12,12,24,28,roofStep===1?'#c7a16b':'#a43d32',0,roofStep===1?'#c7a16b':'#bc7056');
+if(roofStep===2){
+face([[-5.4,-11.4,28],[25.4,-11.4,28],[25.4,11.4,28],[-5.4,11.4,28]],'#ed6844');
+const stripe=(a,b,c,w)=>characterLimb([point(a),point(b)],c,w);
+for(const side of [-1,1]){
+stripe([-5,side*10.8,28],[25,side*10.8,28],'#ffb272',.85);
+box(19,23,side*10-1,side*10+1,28,29.5,'#203b47',0,side<0?'#ff3932':'#58eda6');
+}
+// Raised skylight with two glazed panes and an ivory frame.
+box(0,8,0,8,28,29.4,'#a44232',0,'#ffe4ac');
+for(const b of [1,4.4])face([[1,b,29.4],[7,b,29.4],[7,b+2.6,29.4],[1,b+2.6,29.4]],'#397282');
+}
 const chimneyStep=boatBuildPart(rebuilding,'chimney');
-if(chimneyStep)box(13,18,-3,2,28,chimneyStep===1?33:38,'#535f59');
-const mount=point([1,-5,28]),sr=Math.sin(roll),cr=Math.cos(roll);
+if(chimneyStep)box(13,19,-3,3,28,chimneyStep===1?33:38,'#203947');
+if(chimneyStep===2){
+box(12.9,19.1,-3.1,3.1,31,35,'#f25936');
+box(12,20,-4,4,37,39,'#142c40',0,'#64818a');
+face([[13.2,-2.8,39],[18.8,-2.8,39],[18.8,2.8,39],[13.2,2.8,39]],'#142835');
+if(!rebuilding&&boating&&activeVessel==='ferry'&&boatMotion.power>.1){
+const [sx,sy]=point([16,0,39]);
+ctx.save();
+for(let i=0;i<5;i++){
+const age=(frame/75+i/5)%1,drift=age*18;
+ctx.globalAlpha=.38*(1-age)*boatMotion.power;
+characterEllipse(sx-Math.cos(travelHeading)*drift+Math.sin(age*7)*2,sy-(17+Math.sin(travelHeading)*9)*age,2+age*3,2+age*2,'#fff8da');
+}
+ctx.restore();
+}
+}
+const mount=point([-3,-7,28]),sr=Math.sin(roll),cr=Math.cos(roll);
 ctx.save();ctx.translate(...mount);
 ctx.transform(1,0,-Math.sin(heading)*sr/.85,cr-Math.cos(heading)*sr/.85,0,0);
-cavernFlag(0,0,26,travelHeading,boatBuildPart(rebuilding,'pole'),boatBuildPart(rebuilding,'flag'));
+cavernFlag(0,0,31,travelHeading,boatBuildPart(rebuilding,'pole'),boatBuildPart(rebuilding,'flag'));
 ctx.restore();
 }
 // Sample the exposed side of the tapered hull as the southbound crest passes.
@@ -6086,9 +6997,14 @@ ferry:{edge:[[39,0],[29,8],[10,16],[-37,13]],planingContact:-8},
 fishing:{edge:[[25,0],[17,6],[6,11],[-23,9]],planingContact:-10},
 speedboat:{edge:[[33,0],[24,7],[4,13],[-28,12]],planingContact:-15},
 jetski:{edge:[[19,0],[12,5],[0,7],[-16,6]],planingContact:-6},
-tow:{edge:[[24,0],[5,11],[-23,10]],planingContact:-10},
+tow:{edge:[[TOW_BOW,0],[23,8],[10,12],[-TOW_TRANSOM,12]],planingContact:-19},
+board:{edge:[[24,0],[5,11],[-23,10]],planingContact:-10},
 plane:{edge:PLANE_FLOAT_EDGE,planingContact:-8}
 };
+function towWakeLoad(motion){
+// Displacement grows with speed until the stern is fully loaded.
+return Math.min(1,Math.max(0,(motion.velocity||0)/boatTopSpeed(0,'tow')))**2;
+}
 function boatHullWake(vessel,motion=boatMotion){
 const speed=Math.min(1,Math.max(0,(motion.velocity||0)/boatTopSpeed(4,vessel)));
 const {edge,planingContact}=BOAT_WAKE_HULLS[vessel],bow=edge[0][0],stern=edge.at(-1)[0];
@@ -6096,7 +7012,9 @@ const {edge,planingContact}=BOAT_WAKE_HULLS[vessel],bow=edge[0][0],stern=edge.at
 const rise=Math.max(0,Math.min(1,(speed-.18)/.58));
 const contact=bow+(planingContact-bow)*rise*rise*(3-2*rise);
 const strength=Math.sqrt(speed);
-return {speed,strength,point(t){
+const load=vessel==='tow'?towWakeLoad(motion):0;
+const wakeSize=vessel==='jetski'?.6:vessel==='ferry'?1.7:1+1.55*load;
+return {speed,strength,wakeSize,load,point(t){
 const along=contact+(stern-9-contact)*t;
 const segment=edge.findIndex(([x])=>x<=along);
 let across=edge.at(-1)[1];
@@ -6109,8 +7027,7 @@ return [along,across+.6+t*(5+speed*9)];
 }
 function drawBoatBowWake(x,y,heading,vessel,motion=boatMotion){
 if((motion===boatMotion&&(!boating||activeVessel!==vessel||motion.waveHeight>2))||!(motion.velocity>.5))return;
-const {speed,strength,point}=boatHullWake(vessel,motion);
-const wakeSize=vessel==='jetski'?.6:vessel==='ferry'?1.7:1;
+const {speed,strength,point,wakeSize,load}=boatHullWake(vessel,motion);
 ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.lineCap='round';
 for(const side of [-1,1]){
 const [along,across]=point(0);
@@ -6129,8 +7046,28 @@ const t=j/7,a=point(t),b=point((j+.72)/7);
 ctx.globalAlpha=strength*(1-t)*(.5+.12*Math.sin(motion.phase*.7+j*2+side));
 ctx.strokeStyle=j<3?'#edfff5':'#c2e8df';ctx.lineWidth=(1.3+speed*2.5)*(1-t*.55)*wakeSize;
 ctx.beginPath();ctx.moveTo(a[0],side*a[1]);ctx.lineTo(b[0],side*b[1]);ctx.stroke();
-if(j>0&&j<5){ctx.globalAlpha=strength*(1-t)*.6;ellipse(a[0]-1.5,side*(a[1]+1+speed*2),(1.4+speed*1.4)*wakeSize,(.8+speed*.4)*wakeSize,'#f2fff8');}
+if(j>0&&j<5){
+ctx.globalAlpha=strength*(1-t)*.6;
+const size=wakeSize-load;
+ellipse(a[0]-1.5,side*(a[1]+1+speed*2),(1.4+speed*1.4)*size,(.8+speed*.4)*size,'#f2fff8');
 }
+}
+}
+ctx.restore();
+}
+function drawFerryMotorLegs(x,y,heading,roll,active,build){
+const project=boatHullProjection(heading,roll),steer=active?boatMotion.steering:0;
+const trim=active?boatTrimLevel()/5:0;
+ctx.save();ctx.translate(x,y);
+for(const [i,side] of [-8,8].entries()){
+if(!boatBuildPart(build,'engine'+i))continue;
+const along=-35-6*Math.cos(steer),across=side-6*Math.sin(steer);
+const water=(across*Math.sin(roll)-boatHullLift(roll)-FERRY_DECK_RISE)/Math.cos(roll);
+const top=project(along,across),bottom=Math.max(water,-9+trim*2);
+const [u,v]=project(along-trim*2,across,bottom);
+polygon([[top[0]-3,top[1]],[top[0]+3,top[1]],[u+1.5,v],[u-1.5,v]],'#172f40');
+polygon([[top[0]-2,top[1]],[top[0],top[1]],[u,v],[u-1.5,v]],'#55717b');
+if(bottom===water&&!(active&&boatMotion.waveHeight>2))characterEllipse(u,v,3,.65,'#c6f2efbc');
 }
 ctx.restore();
 }
@@ -6145,21 +7082,25 @@ drawBoatBowWake(x,y,heading,'ferry');
 drawBoatExhaust(x,y,heading,'ferry');
 drawBoatTrimSpray(x,y,heading,'ferry');
 drawBoatWaveSplashes('ferry');
-if(active&&!burning)y-=boatMotion.waveHeight||0;
-beginBoatWavePose(x,y,heading,'ferry');
-const roll=activeVessel==='ferry'&&!burning?(boatMotion.roll||0):0;
-beginBoatHull(x,y,heading,'ferry',roll);
-polygon([[-37,-13],[10,-16],[29,-8],[39,0],[29,8],[10,16],[-37,13]],boatBuildColor(rebuilding,'#315d66'));
-polygon(BOAT_INNER_DECKS.ferry,boatBuildColor(rebuilding,'#e7b965'));
-polygon([[-30,-7],[8,-10],[25,-4],[29,0],[25,4],[8,10],[-30,7]],boatBuildColor(rebuilding,'#f4d790'));
-const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep)rect(-31,-9,5,18,deckStep===1?'#c7a16b':'#fff0c6');
-drawOutboardMotors('ferry',active,boatMotion,rebuilding);
-if(active&&boatMotion.power>.1){ctx.globalAlpha=boatMotion.power*.6;for(const side of [-8,8]){
+// The prop wash stays on the water while the engine covers rise with the deck.
+if(active&&boatMotion.power>.1&&!(boatMotion.waveHeight>2)){
+ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.globalAlpha=boatMotion.power*.6;
+for(const side of [-8,8]){
 const churn=Math.sin(boatMotion.phase+side)*1.4;
 ellipse(-43,side+churn,9,3.8,'#d2f4ec');
 ellipse(-47,side-churn*.6,6,2.5,'#f3fff7');
 for(let i=0;i<3;i++)ellipse(-42-i*4,side+Math.sin(boatMotion.phase*1.7+i+side)*3,1.7,1,'#ffffff');
-}}
+}
+ctx.restore();
+}
+y-=FERRY_DECK_OFFSET;
+if(active&&!burning)y-=boatMotion.waveHeight||0;
+beginBoatWavePose(x,y,heading,'ferry');
+const roll=activeVessel==='ferry'&&!burning?(boatMotion.roll||0):0;
+drawFerryMotorLegs(x,y,heading,roll,active,rebuilding);
+beginBoatHull(x,y,heading,'ferry',roll,rebuilding);
+drawFerryDeck(rebuilding);
+drawOutboardMotors('ferry',active,boatMotion,rebuilding);
 ctx.restore();
 const drawDriver=()=>{
 if(active&&!fishingActive){
@@ -6169,9 +7110,13 @@ const angler=fishingAngler();drawSeatedBoatRider(angler.x,angler.y-2,heading,rol
 // The driver sits aft of the cabin. Draw the nearer one last so solid cabin
 // walls and roof hide overlapping parts of the driver when the bow faces down.
 const cabinInFront=Math.sin(heading)>0;
+const rails=boatBuildPart(rebuilding,'deck')===2;
+if(rails)drawFerryRails(x,y,heading,roll,false);
 if(cabinInFront)drawDriver();
-drawFerryCabin(x,y,heading,roll,rebuilding,active?(boatMotion.travelHeading??heading):heading);
+// At rest the pennant follows the breeze, clear of the boarding sign.
+drawFerryCabin(x,y,heading,roll,rebuilding,active?(boatMotion.travelHeading??heading):.55);
 if(!cabinInFront)drawDriver();
+if(rails)drawFerryRails(x,y,heading,roll,true);
 ctx.restore();
 }
 let boatMotion={heading:state.parkedBoat?.heading??Math.PI/2,phase:0,movingFor:0,power:0,velocity:0,turnRate:0,roll:0,rollVelocity:0,steering:0,engineStage:'running',engineAge:1000,throttle:0,trimStep:0,distance:0,wake:[],bowWake:[],spray:[],sprayClock:0,spraySerial:0};
@@ -6221,7 +7166,7 @@ if(distance<.001)return;
 motion.wake??=[];motion.bowWake??=[];motion.distance??=0;
 if(motion===boatMotion&&motion.waveHeight>2)return;
 const hullWake=motion.velocity>.5?boatHullWake(vessel,motion):null;
-const stern=vessel==='jetski'?18:vessel==='ferry'?41:vessel==='speedboat'?32:25,spacing=vessel==='ferry'?8:vessel==='speedboat'?9:6;
+const stern=vessel==='jetski'?18:vessel==='ferry'?41:vessel==='speedboat'?32:vessel==='tow'?TOW_PROP:25,spacing=vessel==='ferry'?8:vessel==='speedboat'?9:6;
 const effectScale=vessel==='jetski'?scale*.6:scale;
 const c=Math.cos(heading),s=Math.sin(heading),sampleSpacing=6*scale;
 for(let d=sampleSpacing-motion.distance;d<=distance;d+=sampleSpacing){
@@ -6232,7 +7177,9 @@ for(const side of [-1,1]){
 const x=sampleX+(c*along-s*side*across)*scale;
 const y=sampleY+(s*along+c*side*across)*scale;
 if(!inWater(x,y))continue;
-const sample={x,y,heading,side,age,scale:effectScale,wakeSize:vessel==='jetski'?.6:vessel==='ferry'?1.7:1,speed:hullWake.speed,velocity:motion.velocity};
+const sample={x,y,heading,side,age,scale:effectScale,wakeSize:hullWake.wakeSize,speed:hullWake.speed,velocity:motion.velocity};
+if(motion.breakBefore)sample.breakBefore=true;
+if(hullWake.load)sample.towLoad=hullWake.load;
 if(vessel==='jetski'){
 // Record the loading at contact so old spray follows the turn that produced it.
 const turn=Math.max(-1,Math.min(1,(motion.turnRate||0)/3.5));
@@ -6240,11 +7187,12 @@ sample.railLoad=1-side*turn*hullWake.speed*.65;
 }
 motion.bowWake.push(sample);
 }
+if(motion.breakBefore)motion.breakBefore=false;
 }
 for(const side of outboardOffsets(vessel,spacing)){
 const x=sampleX-(c*stern+s*side)*scale;
 const y=sampleY-(s*stern-c*side)*scale;
-if(inWater(x,y))motion.wake.push({x,y,heading:heading+(motion.steering||0),age,trim,jet:vessel==='jetski',scale:effectScale,serial:motion.wakeSerial=(motion.wakeSerial||0)+1});
+if(inWater(x,y))motion.wake.push({x,y,heading:heading+(motion.steering||0),age,trim,jet:vessel==='jetski',scale:effectScale*(1+1.55*(hullWake?.load||0)),serial:motion.wakeSerial=(motion.wakeSerial||0)+1});
 }
 }
 motion.distance=(motion.distance+distance)%sampleSpacing;
@@ -6253,7 +7201,7 @@ motion.bowWake=motion.bowWake.slice(-256);
 }
 function drawBoatHullSpray(w,seed){
 if(w.speed<.12)return;
-const scale=w.scale??1,life=.24+w.speed*.2,age=w.age/1000;
+const scale=(w.scale??1)*(1+.55*(w.towLoad||0)),life=.24+w.speed*.2,age=w.age/1000;
 if(age>life)return;
 const count=2+Math.floor(w.speed*4);
 const c=Math.cos(w.heading),s=Math.sin(w.heading);
@@ -6320,8 +7268,68 @@ characterEllipse(along,across,(.7+impact*1.7)*scale,.45,'#e3faf0');
 }
 ctx.restore();
 }
+// Keep the long V smooth. Only the foam breaks up, so the board and the drawn
+// lip follow the same expanding wave, including after a change of course.
+function towWakeSection(w){
+const age=w.age/1000,t=age/3.6,nx=-Math.sin(w.heading)*w.side,ny=Math.cos(w.heading)*w.side;
+const spread=age*(5+30*w.towLoad),rise=Math.min(1,age/.42)*(1-t*t);
+const seed=w.x*.73+w.y*1.17+w.side*2.3;
+return {w,nx,ny,x:w.x+nx*spread,y:w.y+ny*spread,width:(4+4*rise+3*t)*w.wakeSize,
+height:10*rise*w.towLoad,fade:(1-t*t)*Math.sqrt(w.speed),seed};
+}
+function towWakeAt(ride,rider){
+let best=null;
+for(const side of [-1,1]){
+let a=null;
+for(const w of ride.bowWake){
+if(w.side!==side||!w.towLoad)continue;
+const b=towWakeSection(w);
+if(a&&!w.breakBefore){
+// Interpolate between adjacent cross sections along the boat's recorded track.
+const u=(rider.x-a.x)*a.ny*side-(rider.y-a.y)*a.nx*side;
+const v=(rider.x-b.x)*b.ny*side-(rider.y-b.y)*b.nx*side;
+if(u>=0&&v<=0&&Math.hypot(b.x-a.x,b.y-a.y)<=40){
+const t=u/(u-v||1),mix=(x,y)=>x+(y-x)*t;
+const offset=(rider.x-mix(a.x,b.x))*mix(a.nx,b.nx)+(rider.y-mix(a.y,b.y))*mix(a.ny,b.ny);
+const width=mix(a.width,b.width),crest=mix(a.height,b.height);
+const slope=Math.max(0,1-Math.abs(offset)/(width*(offset>0?1.25:.85)));
+const height=crest*slope*slope;
+if(height>0&&(!best||height>best.height))best={side,offset,crest,height};
+}
+}
+a=b;
+}
+}
+return best;
+}
+function drawTowWakeFace(a,b){
+const section=p=>(offset,z)=>[p.x+p.nx*p.width*offset,p.y+p.ny*p.width*offset-z*p.height];
+const left=section(a),right=section(b);
+const band=(u,h,v,k,color,opacity)=>{
+ctx.globalAlpha=b.fade*b.w.towLoad*opacity;
+polygon([left(u,h),right(u,h),right(v,k),left(v,k)],color);
+};
+// Dark trough, steep inner wall, narrow curling lip and a longer outer ramp.
+band(-1.12,0,-.85,0,'#156581',.16);
+band(-.85,0,-.43,.25,'#105f80',.47);
+band(-.43,.25,-.18,.62,'#197e98',.67);
+band(-.18,.62,0,1,'#37babb',.93);
+band(0,1,.32,.55,'#adeadd',.89);
+band(.32,.55,.65,.23,'#7fd4ce',.68);
+band(.65,.23,1.25,0,'#9ae0d7',.34);
+band(-.07,.93,.1,.9,'#edfff7',1);
+// Froth spills down the outer face in uneven, wind-broken streaks.
+for(let i=0;i<9;i++){
+const n=surfFoamNoise(b.seed+i*19),t=i/9;
+const spill=n*n*(.8+.2*Math.sin(b.seed+b.w.age*.006));
+const p=left(spill-.05,1-spill),q=right(spill-.05,1-spill);
+ctx.globalAlpha=b.fade*b.w.towLoad*(1-spill*.8);
+characterEllipse(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,1+n*1.5,.65+n*.85,'#f1fffa');
+}
+}
 function drawBoatWakeArm(side,motion=boatMotion){
 const points=(motion.bowWake||[]).filter(w=>w.side===side).map(w=>{
+if(w.towLoad)return towWakeSection(w);
 const scale=w.scale??1,wakeSize=w.wakeSize??1,age=w.age/1000,t=w.age/3600;
 let spread=age*(4+w.speed*20)*scale*wakeSize;
 if(w.railLoad!==undefined){
@@ -6340,6 +7348,7 @@ for(let layer=0;layer<2;layer++)for(let i=1;i<points.length;i++){
 const a=points[i-1],b=points[i];
 if(b.w.breakBefore||Math.hypot(b.x-a.x,b.y-a.y)>40)continue;
 if(layer&&b.w.railLoad!==undefined)continue;
+if(a.w.towLoad&&b.w.towLoad){if(layer)drawTowWakeFace(a,b);continue;}
 ctx.globalAlpha=b.fade*(layer?.55:.22);
 const aw=a.width*(layer?.5:1.25),bw=b.width*(layer?.5:1.25);
 const ax=-Math.sin(a.w.heading)*aw,ay=Math.cos(a.w.heading)*aw;
@@ -6348,6 +7357,7 @@ polygon([[a.x+ax,a.y+ay],[b.x+bx,b.y+by],[b.x-bx,b.y-by],[a.x-ax,a.y-ay]],layer?
 }
 for(const p of points){
 const {w,seed,width,fade}=p,c=Math.cos(w.heading),s=Math.sin(w.heading);
+if(w.towLoad)continue;
 if(w.railLoad!==undefined){
 drawJetskiBreakingCrest(p);
 drawJetskiRailSpray(p);
@@ -6407,6 +7417,44 @@ ellipse(along,across,.5+noise, .4+noise*.6,i%3?'#ecfff5':'#b4e2db');
 ctx.restore();
 }
 }
+function drawFishingBoatDeck(build){
+const deck=BOAT_INNER_DECKS.fishing;
+polygon(deck,boatBuildColor(build,'#e9af64'));
+const step=boatBuildPart(build,'deck');
+if(!step)return;
+const edge=deck.slice(3);
+for(let x=-17;x<=19;x+=4){
+const w=boatSprayHullWidth(edge,x);
+characterLimb([[x,-w],[x,w]],'#ad6b3d',.65);
+characterLimb([[x+.7,-w],[x+.7,w]],'#ffd78e',.55);
+}
+if(step===1)return;
+characterLimb([...deck,deck[0]],'#fff1ba',1.3);
+// Slatted bench, insulated catch box with a clasp, and a brass bow cleat.
+rect(-9,-7,5,14,'#985330');rect(-9,-7,4,14,'#fff3cf');rect(-8,-7,1,14,'#dfbc89');
+rect(6,-5,8,10,'#7e4c34');rect(6,-5,7,10,'#bd402e');rect(6,-5,6,9,'#f06038');
+rect(7,-4,4,7,'#ff9751');rect(6,-1,2,2,'#fff9d3');
+ellipse(18,0,1.85,1.6,'#815631');ellipse(18,0,1.25,1.1,'#ffe192');
+drawBoatRunningLights(6,9.45);
+}
+function drawFishingBoatGear(point){
+// The two spare rods lean out of sockets behind the seat.
+for(const side of [-1,1]){
+const rod=t=>point(-13-11*t,side*(7.6+6*t),2+17*t);
+characterLimb([rod(0),rod(1)],'#203946',.95);
+characterLimb([rod(0),rod(.19)],'#ffe2b1',2);
+characterEllipse(...rod(.25),1.55,1.55,'#234456');
+characterEllipse(...rod(.25),.85,.85,'#ffb54d');
+characterLimb([rod(.83),rod(1)],'#ff633c',1.1);
+characterEllipse(...rod(1),.72,.72,'#fff9cd');
+const rail=[[8,8.5],[16,5],[22,0]].map(([a,b])=>{
+const top=point(a,b*side,6);
+characterLimb([point(a,b*side,2),top],'#d7dcca',1);
+return top;
+});
+characterLimb(rail,'#fff5d8',1.25);
+}
+}
 function fishingBoatArt(x,y,rebuilding=false){
 if(!rebuilding&&boatUnderConstruction('fishing'))return;
 const burning=boatExplosions.get('fishing');if(burning){x=burning.x;y=burning.y;}
@@ -6421,17 +7469,14 @@ drawBoatWaveSplashes('fishing');
 if(active&&!burning)y-=boatMotion.waveHeight||0;
 beginBoatWavePose(x,y,heading,'fishing');
 const roll=activeVessel==='fishing'&&!burning?(boatMotion.roll||0):0;
-beginBoatHull(x,y,heading,'fishing',roll);
-// Pointed bow leads; twin outboards sit on the stern brackets.
-polygon([[-23,-9],[6,-11],[17,-6],[25,0],[17,6],[6,11],[-23,9]],boatBuildColor(rebuilding,'#436b67'));
-polygon(BOAT_INNER_DECKS.fishing,boatBuildColor(rebuilding,'#f1c67a'));
-polygon([[-17,-4],[5,-6],[15,0],[5,6],[-17,4]],boatBuildColor(rebuilding,'#d7a769'));
-const deckStep=boatBuildPart(rebuilding,'deck');if(deckStep){rect(-10,-7,4,14,deckStep===1?'#c7a16b':'#fff1cf');rect(5,-5,3,10,deckStep===1?'#c7a16b':'#fff1cf');}
+beginBoatHull(x,y,heading,'fishing',roll,rebuilding);
+drawFishingBoatDeck(rebuilding);
 drawOutboardMotors('fishing',active,boatMotion,rebuilding);
 if(active&&boatMotion.power>.1){
 ctx.globalAlpha=boatMotion.power*.55;for(const side of [-6,6])ellipse(-26,side+Math.sin(boatMotion.phase)*.4,3,1.5,'#eafff2');
 }
 ctx.restore();
+if(boatBuildPart(rebuilding,'deck')===2)drawFishingBoatGear(boatFittingProjection(x,y,heading,roll));
 if(active&&!fishingActive){
 const riderX=x-Math.cos(heading)*3,riderY=y-Math.sin(heading)*3-2;
 drawSeatedBoatRider(riderX,riderY,heading,roll,boatMotion,'fishing',projectedBoatDeck('fishing',x,y,heading,roll));
@@ -6728,17 +7773,41 @@ return blendShorePose(frames[i-1][1],frames[i][1],u*u*(3-2*u));
 return frames.at(-1)[1];
 }
 function standingShorePose(){return shorePoseFrame([0,15.8],[0,8.5],[0,1.5],[[0,0],[0,0]],[[0,-1],[0,-1]],[[0,6],[0,6]],[[0,3],[0,3]]);}
-function proneShorePose(breath=0){return shorePoseFrame([9,5.5+breath],[2,3+breath],[-4,2],[[-8,1],[-8,1]],[[-13,0],[-13,0]],[[5,1],[3,1]],[[8,0],[6,0]],.65);}
+function proneShorePose(breath=0){return shorePoseFrame([9,5.5+breath],[2,3+breath],[-4,2],[[-6.5,1],[-6.5,1]],[[-9,0],[-9,0]],[[5,1],[3,1]],[[8,0],[6,0]],.65);}
 function shoreScreenPoint(p,normal){
 // Keep a little body thickness in side views; height always projects straight up.
 const acrossX=(normal.y>0?-1:1)*(.7+.3*Math.abs(normal.y)),acrossY=normal.x*.3;
 return [player.x+normal.x*p[0]+acrossX*p[1],player.y+normal.y*p[0]+acrossY*p[1]-p[2]];
 }
+function fitShoreClimbArms(p,grips){
+// Follow the planted hands with the drawn body, leaving the player's travel path alone.
+const reach=7;
+const offsets=grips.map((hand,i)=>hand.map((v,j)=>v-p['shoulder'+i][j]));
+const longest=Math.max(...offsets.map(offset=>Math.hypot(...offset)));
+if(longest>reach){
+// With both midpoints aligned, the remaining reach is half the difference in arm offsets.
+const center=offsets[0].map((v,j)=>(v+offsets[1][j])/2);
+const remaining=Math.hypot(offsets[0][0]-center[0],offsets[0][1]-center[1]);
+const follow=(longest-reach)/(longest-remaining);
+for(const point of Object.values(p)){point[0]+=center[0]*follow;point[1]+=center[1]*follow;}
+}
+for(let i=0;i<2;i++){
+const shoulder=p['shoulder'+i],hint=p['elbow'+i],hand=grips[i];
+const dx=hand[0]-shoulder[0],dy=hand[1]-shoulder[1],length=Math.hypot(dx,dy);
+const x=shoulder[0]+dx/2,y=shoulder[1]+dy/2;
+// Bend toward the animated elbow, straightening as the arm reaches full extension.
+const limit=Math.sqrt(Math.max(0,reach*reach-length*length))/2;
+const nx=-dy/Math.max(1,length),ny=dx/Math.max(1,length);
+const bend=Math.max(-limit,Math.min(limit,(hint[0]-x)*nx+(hint[1]-y)*ny));
+p['elbow'+i]=[x+nx*bend,y+ny*bend];
+p['hand'+i]=hand;
+}
+}
 function drawShoreExplorer(pose,normal,headShake=0,grips=null,gear=false){
 const tangent={x:(normal.y>0?-1:1)*(.7+.3*Math.abs(normal.y)),y:normal.x*.3},colors=characterColors();
 const point=p=>shoreScreenPoint(p,normal);
 const p={};for(const key of Object.keys(pose))p[key]=point(pose[key]);
-if(grips)for(let i=0;i<2;i++)p['hand'+i]=grips[i];
+if(grips)fitShoreClimbArms(p,grips);
 const limb=(a,b,c,color,width)=>characterLimb([a,b,c],color,width);
 ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
 for(let i=0;i<2;i++){
@@ -6771,8 +7840,8 @@ const pose=shorePoseTrack([
 // Lift the near knee onto the bank while the other leg is still extended in the water.
 [.46,shorePoseFrame([5,10],[2,5],[-3,2],[[-5.5,1],[-.2,3]],[[-8,-.2],[-1,0]],[[3,3],[3,3]],[[5,0],[5,0]],.9)],
 // Transfer weight onto that knee and plant its foot before bringing the trailing leg through.
-[.64,shorePoseFrame([3,12],[1,8],[-1,3.5],[[-3.5,1.8],[1,1.7]],[[-6,.1],[1,0]],[[3,3],[3,3]],[[5,0],[5,0]],.95)],
-[.82,shorePoseFrame([1,15],[0,10],[0,4],[[-1.5,2.5],[1,1]],[[-4,.4],[1,-1]],[[2,4],[1,5]],[[4,0],[3,2]])],
+[.64,shorePoseFrame([3,12],[1,8],[-1,3.5],[[-3.5,1.8],[1,1.7]],[[-6,.1],[1,0]],[[3,5],[3,5]],[[2,3],[2,3]],.95)],
+[.82,shorePoseFrame([1,15],[0,10],[0,4],[[-1.5,2.5],[1,1]],[[-4,.4],[1,-1]],[[2,7],[1,7]],[[1,5],[0,5]])],
 [.94,shorePoseFrame([0,15.8],[0,8.5],[0,2],[[0,1],[0,0]],[[-1,0],[0,-1]],[[0,6],[0,6]],[[0,3],[0,3]])],
 [1,standingShorePose()]],t);
 // Hands stay on the actual edge during the pull, then release individually for the knee plant.
@@ -6780,7 +7849,7 @@ const grips=[];
 for(let i=0;i<2;i++){
 const side=i?1:-1,grip={x:climb.edge.x+tangent.x*side*3,y:climb.edge.y+tangent.y*side*3};
 const start={x:climb.from.x+normal.x*4+tangent.x*side*3,y:climb.from.y+normal.y*4+tangent.y*side*3};
-const reach=Math.min(1,t/.23),release=Math.max(0,Math.min(1,(t-(i?.63:.72))/(i?.25:.2)));
+const reach=Math.min(1,t/.23),release=Math.max(0,Math.min(1,(t-(i?.6:.64))/.2));
 const hand=[start.x+(grip.x-start.x)*reach,start.y+(grip.y-start.y)*reach];
 const resting=shoreScreenPoint(pose['hand'+i],normal);
 grips.push(hand.map((v,j)=>v+(resting[j]-v)*release));
@@ -6826,10 +7895,11 @@ if(shoreRecovery){
 const normal={x:Math.cos(shoreRecovery.heading),y:Math.sin(shoreRecovery.heading)},pose=proneShorePose();
 head=shoreScreenPoint(pose.head,normal);shoulder=shoreScreenPoint(pose.shoulder1,normal);rest=shoreScreenPoint(pose.hand1,normal);
 }else{
-const direction=facing==='left'?-1:1,bob=Math.abs(walkingStep()/1.5)*.55,elevation=walkableTimberAt(player.x,player.y)?3:0;
+const direction=facing==='left'?-1:1,pose=walkingPose(facing,walkingPhase()),bob=pose.bob,elevation=walkableTimberAt(player.x,player.y)?3:0;
 head=[player.x,player.y-15.8-bob-elevation];
-shoulder=[player.x+(profile?-direction:side*4.6),player.y-9-bob-elevation];
-rest=[player.x+(profile?direction*(1-walkingStep()*2):side*5.4),player.y-3-bob-elevation];
+shoulder=[player.x+(profile?-.95*direction:side*4),player.y-9-bob-elevation];
+const hand=pose.arms[profile||side>0?1:0].hand;
+rest=[player.x+direction*hand[0],player.y+hand[1]-bob-elevation];
 }
 const dx=toss.to.x-player.x,dy=toss.to.y-player.y,length=Math.hypot(dx,dy)||1;
 const contact=[head[0]+side*3,head[1]],lift=[head[0]+side*3,head[1]-5];
@@ -6920,13 +7990,33 @@ const pose=shorePoseTrack([
 [0,proneShorePose()],
 [1000,proneShorePose(breath)],
 [1450,proneShorePose()],
-[1570,shorePoseFrame([6,9],[1,6],[-3,3],[[-6,1],[-5,1]],[[-10,0],[-9,0]],[[4,2],[4,2]],[[7,0],[6,0]],.8)],
-[1740,shorePoseFrame([2,13],[0,9],[-1,4],[[2,1],[-2,2]],[[-1,0],[-4,0]],[[3,3],[1,5]],[[6,0],[3,2]])],
+[1570,shorePoseFrame([6,9],[1,6],[-3,3],[[-5.5,1],[-4.5,1]],[[-8,0],[-7,0]],[[4,2],[4,2]],[[7,0],[6,0]],.8)],
+[1740,shorePoseFrame([2,13],[0,9],[-1,4],[[1,1.5],[-2,2]],[[-1,0],[-4,0]],[[3,3],[1,5]],[[6,0],[3,2]])],
 [1900,standingShorePose()]],r.elapsed);
 characterEllipse(player.x,player.y+2,12-5*Math.max(0,(r.elapsed-1450)/450),2.4,'#325c4144');
 const settle=Math.max(0,Math.min(1,(r.elapsed-1864)/36));
 ctx.save();ctx.globalAlpha=1-settle;drawShoreExplorer(pose,normal,shake);ctx.restore();
 if(settle>0){ctx.save();ctx.globalAlpha=settle;character(player.x,player.y);ctx.restore();}
+}
+function timberApproachTarget(x,y,dx,dy){
+return bridgeApproachTarget(x,y,dx,dy)??dockApproachTarget(x,y,dx,dy);
+}
+function dockApproachTarget(x,y,dx,dy){
+if(dy<0||(!dx&&!dy))return null;
+const buffer=12;
+for(const p of activePiers()){
+// Piers run south. On steep beaches the water can start well before the first plank.
+const offset=p.dock.x-x,distance=Math.abs(offset);
+if(distance>p.w/2+buffer||Math.abs(y-p.y)>2*buffer||dx*offset<0)continue;
+if(y>=p.y&&distance<=p.w/2||!dy&&y<p.y)continue;
+if((distance<=p.w/2||y<p.y-buffer)&&!openSea(x+dx,y+dy))continue;
+// Follow the bank around the entrance without jumping across water or scenery.
+const step=Math.hypot(dx,dy),side=Math.sign(offset),diagonal=step/Math.SQRT2;
+if(y<p.y&&canWalk(x+side*diagonal,y+diagonal))return {x:x+side*diagonal,y:y+diagonal};
+if(canWalk(x+side*step,y))return {x:x+side*step,y};
+if(y>p.y&&canWalk(x,y-step))return {x,y:y-step};
+}
+return null;
 }
 function bridgeApproachTarget(x,y,dx,dy){
 const buffer=12;
@@ -6953,6 +8043,7 @@ function lowWalkingObstacleAt(x,y){
 return beachSunbathers().find(p=>!sunbatherReactions.has(p.i)&&Math.abs(x-p.x)<11&&y>p.y-21&&y<p.y+15);
 }
 function fixedWalkingObstacleAt(x,y){
+if(petDragonBlocks(x,y))return true;
 if(Math.abs(x-FLIGHT_SCHOOL.x)<27&&y>FLIGHT_SCHOOL.y-27&&y<FLIGHT_SCHOOL.y+2)return true;
 if(Math.abs(x-SURF_SHACK.x)<36&&y>SURF_SHACK.y-31&&y<SURF_SHACK.y+7)return true;
 for(const p of beachSunbathers()){
@@ -6962,7 +8053,7 @@ if(!pose.swimming&&Math.abs(x-pose.x)<10&&Math.abs(y-pose.y)<7)return true;
 }
 for(const t of burnableTrees.values()){
 const growth=t.burnAge>=TREE_BURN_DURATION?.04+.96*t.regrowAge/TREE_REGROW_DURATION:1;
-const s=t.scale*growth,base=t.y+(t.kind==='palm'?18:13)*s;
+const s=t.scale*growth,base=treeRootY(t);
 if(((x-t.x)/(5*s+4))**2+((y-base)/(3*s+3))**2<1)return true;
 }
 for(const t of burnableUmbrellas.values())if(t.burnAge<TREE_BURN_DURATION&&Math.abs(x-t.x)<10&&Math.abs(y-t.y-4)<7)return true;
@@ -7018,7 +8109,7 @@ function drawTimberShadow({x,y,w,h}){
 polygon([[x-2,y+5],[x+w+2,y+5],[x+w+5,y+h+11],[x+2,y+h+11]],'#4d9d9e');
 rect(x+2,y+h+5,w+2,3,'#438c9170');
 }
-function drawRaisedTimber({x,y,w,h},restored=false){
+function drawRaisedTimber({x,y,w,h,sign},restored=false,walkers=null){
 const horizontal=w>h,length=horizontal?w:h,sections=Math.max(1,Math.ceil((length-8)/24)),posts=[];
 for(let i=0;i<=sections;i++){
 const along=4+(length-8)*i/sections;
@@ -7041,73 +8132,60 @@ else{for(let py=y+1;py<y+h-1;py+=5){rect(x+1,py,w-2,3,restored?'#d9bc83':'#c0a47
 // Squared pile caps rise above both edges, with a light end-grain centre.
 for(const post of posts){rect(post.x-2,post.y-2,5,4,'#5e4b35');rect(post.x-1,post.y-2,3,2,'#d6b477');rect(post.x,post.y-1,1,1,'#a17c4b');}
 drawTimberEntranceSteps({x,y,w,h});
+if(sign){
+// Extend the first pair of piles at the trimmed shore end of the pier.
+const paint=()=>drawDockSign(posts[0],posts[1],sign);
+if(walkers)walkers.atDepth(posts[0].y,paint);else paint();
+}
 }
 function islandInView(l,margin=0){
 if(l.mainland)return camera.y+WORLD.viewHeight>=1680;
 const radius=(l===locations[0]?170:150)+margin;
 return l.x+radius>=camera.x&&l.x-radius<=camera.x+WORLD.viewWidth&&l.y+radius>=camera.y&&l.y-radius<=camera.y+WORLD.viewHeight;
 }
-function drawBoatIslandDetails(){
+function drawBoatIslandDetails(walkers){
 for(const island of boatIslands){
 if(!islandInView(island))continue;
 const {x,y,biome}=island;
-for(const [dx,dy] of boatIslandPlantings(island)){
-if(island.id==='moonstone')continue;
-if(biome==='crystal')crystal(x+dx,y+dy,'#c3b5de');
-else if(biome==='pine')pine(x+dx,y+dy);
-else if(biome==='palm'){if(!drawBurningTree(x+dx,y+dy))drawPalmSprite(x+dx,y+dy);
-}else tree(x+dx,y+dy,.65);
-}
-if(biome==='lagoon'){ellipse(x-25,y+10,27,18,'#e7d7a2');ellipse(x-25,y+8,23,13,'#69b3b9');}
-if(biome==='coral')for(let i=0;i<5;i++)crystal(x-65+i*24,y+55,['#e2a292','#dac196','#abb8d3'][i%3]);
-rect(x-4,y+25,8,44,'#c9bb84');
-const visited=state.boatIslandsVisited.includes(island.id);
-if(island.id==='moonstone'){ctx.font='7px monospace';ctx.textAlign='center';ctx.fillStyle='#254f42';ctx.fillText('MOONSTONE SPACEPORT',x,y-75);continue;}
-rect(x-8,y-27,16,15,visited?'#577c54':'#fff3cc');
-ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.fillStyle=visited?'#eef5c6':'#927141';ctx.fillText(visited?'✓':'!',x,y-16);
-ctx.font='7px monospace';ctx.fillStyle='#254f42';ctx.fillText(island.name.toUpperCase(),x,y-65);
-ctx.font='6px monospace';ctx.fillStyle='#365746';if(island.id==='driftwood-isle')drawFlightSchool();else ctx.fillText('PRACTICE ASHORE',x,y-53);
+drawOuterLandmarks(island);
+if(biome!=='crystal')for(const [dx,dy] of boatIslandPlantings(island))drawIslandTree(x+dx,y+dy,walkers);
+if(island.id==='moonstone'){drawIslandTitle('MOONSTONE SPACEPORT',x,y-75);continue;}
+drawIslandBadge(x,y-20,state.boatIslandsVisited.includes(island.id));
+drawIslandTitle(island.name.toUpperCase(),x,y-73);
+if(island.id==='driftwood-isle')drawFlightSchool();
+else{
+ctx.font='6px monospace';ctx.textAlign='center';ctx.fillStyle='#365746';ctx.fillText('PRACTICE ASHORE',x,y-62);
 }
 }
-function beachPerson(x,y,shirt,skin,pose=0){
-characterEllipse(x,y+2,5,1.8,'#a48e6344');
-const step=Math.sin(frame*.1+x)*1.1;
-ctx.save();ctx.translate(x,y);
-for(const side of [-1,1]){
-const lift=step*side;
-characterLimb([[side*2,-4],[side*2.2,-1+lift*.5],[side*2.5,1+lift]],'#4e6b74',2.4);
-characterRect(side*2.5-1.4,.4+lift,3,1.3,'#354744');
 }
-polygon([[-3,-11],[3,-11],[4,-8],[3.5,-3],[-3.5,-3],[-4,-8]],shirt);
-characterLimb([[-2.6,-9.5],[-2.8,-5]],'#ffffff33',.7);
-characterHead(0,-14,'#66513e',skin);
-for(const side of [-1,1]){
-characterLimb([[side*3.5,-9],[side*5.5,-7-pose*5],[side*5,-4-pose*11]],skin,2);
-characterEllipse(side*5,-4-pose*11,1.1,1.2,skin);
+function visitorColors(index,shirt){
+return {shirt,skin:index%2?'#c9916c':'#efc897',accent:'#fff1c7',hair:sunbatherHair(index),longHair:index%3===1};
 }
-ctx.restore();
+function beachPerson(x,y,shirt,skin,pose=0,index=0){
+// Spray and gust reactions also use the raised-arm pose.
+if(typeof pose==='number')pose=volleyPose('down',null,pose);
+drawFigure(x,y,{...visitorColors(index,shirt),skin},pose,true,.92);
 }
-function drawStrollingVisitor(p,shirt='#9dad79',kick=0){
-const skin=p.index%2?'#c9916c':'#efc897';
-const stride=Math.sin(p.x*Math.PI/9)*p.direction;
-characterEllipse(p.x,p.y+2,5,1.8,'#a48e6344');
-ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.direction,1);
-for(const leg of [-1,1]){
-const swing=leg*stride,extension=leg===1?kick:0;
-const footX=swing*3*(1-extension)+6*extension,footY=1-Math.max(0,swing)-2*extension;
-characterLimb([[0,-4],[swing+1,-1.5],[footX,footY]],leg<0?'#354d52':'#4e6b74',2.4);
-characterRect(footX-1,footY-.5,3.5,1.3,'#354744');
-}
-ctx.translate(0,-Math.abs(stride)*.5);
-polygon([[-2.6,-11],[2,-11],[3.2,-8],[2.6,-3],[-2.8,-3],[-3.2,-8]],shirt);
-characterHead(0,-14,'#66513e',skin,'right');
+function drawStrollingVisitor(p,shirt='#9dad79',kick=null){
+const pose=walkingPose(p.direction<0?'left':'right',p.x*Math.PI/9*p.direction);
 if(p.color){
-characterLimb([[-1,-9],[2,-6],[6,-8]],skin,2);
-drawFrisbeeDisc(8,-8,p.color,frame*.02);
-}else{
-characterLimb([[-1,-9],[-.5-stride,-6],[1-stride*3,-4]],skin,2);
+pose.arms[1]={elbow:[2,-6],hand:[5.7,-8]};
+pose.disc=p.color;
 }
-ctx.restore();
+if(kick){
+const {swing,weight}=kick;
+pose.lean=-.24*swing;
+pose.sway+=swing;
+pose.bob*=1-weight;
+const leg=pose.legs[1];
+leg.knee=[leg.knee[0]*(1-weight)+2*swing,-1.3-1.55*Math.abs(swing)];
+leg.foot=[leg.foot[0]*(1-weight)+6*swing,1-2.9*Math.abs(swing)];
+leg.tilt=-.36*swing;
+pose.legs[0].foot[0]*=1-weight;
+pose.arms[1]={elbow:[-1-3*swing,-6],hand:[1-7*swing,-4-3*Math.abs(swing)]};
+pose.arms[0]={elbow:[1+3*swing,-7],hand:[1+6*swing,-4-4*Math.abs(swing)]};
+}
+drawFigure(p.x,p.y,visitorColors(p.index,shirt),pose,true,.92);
 }
 const burnableUmbrellas=new Map(beachSunbathers().map(({x,y,i})=>{
 x+=29;y-=7;
@@ -7132,14 +8210,15 @@ function drawBeachVolleyball(x,y,index,atDepth=drawImmediately){
 const court=VOLLEYBALL_COURTS[index],net=volleyballNets[index];
 if(net.burnAge!==null&&net.burnAge>=TREE_BURN_DURATION){drawBeachSoccer(court,net.burnAge-TREE_BURN_DURATION,atDepth);return;}
 if(volleyball?.index===index){drawPlayableVolleyball();return;}
-const w=144,h=64,phase=frame/50+index*1.9,reaction=volleySprayReactions.get(index);
+const w=144,h=64,reaction=volleySprayReactions.get(index),rally=ambientVolleyRally(index);
 rect(x-2,y-2,w+4,h+4,'#dfc38b');ctx.strokeStyle='#fff1c5';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
 ctx.beginPath();ctx.moveTo(x,y+h/2);ctx.lineTo(x+w,y+h/2);ctx.stroke();
-for(const side of [-1,1])for(const lane of [0,1]){
-const px=x+36+lane*72+Math.sin(phase+lane+side)*3,py=y+(side<0?12:48)+Math.cos(phase*.8+lane)*1.5;
-if(reaction&&reaction.actor===lane+(side<0?0:2)||beachGust.people.has('court'+index+':'+(lane+(side<0?0:2))))continue;
-const ready=Math.max(0,(side<0?-Math.sin(phase):Math.sin(phase))-.55)*2;
-atDepth(py,()=>beachPerson(px,py,side<0?'#d98b70':'#6b9ea9',lane?'#d4a879':'#f2c992',ready));
+for(const p of rally.players){
+const {x:px,y:py,actor}=p;
+if(reaction?.actor===actor||beachGust.people.has('court'+index+':'+actor))continue;
+const lift=reaction?0:p===rally.from?Math.max(0,1-rally.t*5):p===rally.to?Math.max(0,rally.t*6-5):0;
+const pose=volleyPose(actor<2?'down':'up',px*.46,lift,false,p===rally.to?1-lift:0);
+atDepth(py,()=>beachPerson(px,py,actor<2?'#d98b70':'#6b9ea9',actor%2?'#d4a879':'#f2c992',pose,actor));
 }
 atDepth(net.y,()=>{
 if(net.burnAge!==null){
@@ -7159,7 +8238,7 @@ return;
 drawVolleyNet(court);
 });
 if(net.burnAge!==null)return;
-const bx=x+w/2+Math.sin(phase*.7)*29,groundY=y+h/2+Math.sin(phase)*20,arc=9+Math.abs(Math.cos(phase))*17;
+const {x:bx,y:groundY,z:arc}=rally.ball;
 if(!reaction&&!beachGust.props.has('ball'+index)){
 ellipse(bx+2,groundY+2,3,1.2,'#ac976755');
 atDepth(Infinity,()=>{
@@ -7169,6 +8248,14 @@ ctx.strokeStyle='#bd9459';ctx.lineWidth=.6;ctx.beginPath();ctx.arc(bx,groundY-ar
 }
 ctx.fillStyle='#765735';ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillText(reaction||beachCourtBlown(index)?'GETTING THE BALL…':'PLAY VOLLEYBALL · E',x+w/2,y+h+9);
 }
+// Share the same pass endpoints with the breeze that can lift the ball off the court.
+function ambientVolleyRally(index){
+const players=ambientVolleyPlayers(index),beat=(frame/50+index*1.9)/Math.PI,t=beat%1;
+const order=[0,3,1,2],pass=Math.floor(beat)%4;
+const from=players[order[pass]],to=players[order[(pass+1)%4]];
+const ball={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,z:22+15*Math.sin(t*Math.PI),kind:'volley'};
+return {players,from,to,t,ball};
+}
 function beachSoccerPlayers(c,elapsed){
 const beat=elapsed/1450;
 return [[30,17],[87,46],[111,21],[53,47]].map(([dx,dy],i)=>({
@@ -7176,10 +8263,19 @@ index:i,x:c.x+dx+12*Math.sin(beat*1.8+i),y:c.y+dy+4*Math.sin(beat*2+i),
 direction:Math.cos(beat*1.8+i)>=0?1:-1
 }));
 }
-function beachSoccerBall(c,elapsed){
-const beat=elapsed/1450,pass=Math.floor(beat)%4,t=beat%1,players=beachSoccerPlayers(c,elapsed);
-const from=players[pass],to=players[(pass+1)%4],roll=1-(1-t)*(1-t);
-return {x:from.x+(to.x-from.x)*roll,y:from.y+(to.y-from.y)*roll+2};
+function soccerKick(players,index,t){
+// Negative time winds up for the next pass. Both feet settle after the follow-through.
+if(t<-.28||t>.3)return null;
+const direction=Math.sign(players[(index+1)%4].x-players[index].x);
+const weight=Math.min(1,(t+.28)*9,(.3-t)*6);
+const swing=weight*Math.sin(Math.max(-1,Math.min(1,(t+.055)*8))*Math.PI/2);
+return {direction,weight,swing};
+}
+function beachSoccerBall(c,elapsed,players=beachSoccerPlayers(c,elapsed)){
+const beat=elapsed/1450,pass=Math.floor(beat)%4,t=beat%1;
+const contact=i=>players[i].x+5.6*Math.sign(players[(i+1)%4].x-players[i].x);
+const next=(pass+1)%4,roll=1-(1-t)*(1-t);
+return {x:contact(pass)+(contact(next)-contact(pass))*roll,y:players[pass].y+(players[next].y-players[pass].y)*roll+2};
 }
 // Ambient court ball position on the sand, or null while no loose ball is in play.
 function beachCourtBall(index){
@@ -7187,8 +8283,7 @@ const c=VOLLEYBALL_COURTS[index],net=volleyballNets[index];
 if(volleyball?.index===index)return null;
 if(net.burnAge!==null&&net.burnAge>=TREE_BURN_DURATION)return {...beachSoccerBall(c,net.burnAge-TREE_BURN_DURATION),z:1.5,kind:'soccer'};
 if(net.burnAge!==null||volleySprayReactions.has(index))return null;
-const phase=frame/50+index*1.9;
-return {x:c.x+c.w/2+Math.sin(phase*.7)*29,y:c.y+c.h/2+Math.sin(phase)*20,z:9+Math.abs(Math.cos(phase))*17,kind:'volley'};
+return ambientVolleyRally(index).ball;
 }
 function drawBeachSoccer(c,elapsed,atDepth=drawImmediately){
 const beat=elapsed/1450,pass=Math.floor(beat)%4,t=beat%1,index=VOLLEYBALL_COURTS.indexOf(c);
@@ -7202,11 +8297,13 @@ const back=goalX+(goalX===c.x?-5:5);
 characterLimb([[goalX,midY-9],[back,midY-11],[back,midY+9],[goalX,midY+11]],'#fff4d3',1.5);
 }
 const players=beachSoccerPlayers(c,elapsed);
-const from=players[pass],to=players[(pass+1)%4],roll=1-(1-t)*(1-t);
-const kick=Math.max(0,1-t*4);
-if(kick>0)from.direction=Math.sign(to.x-from.x);
-for(const p of players)if(!beachGust.people.has('court'+index+':'+p.index))atDepth(p.y,()=>drawStrollingVisitor(p,p.index<2?'#d98b70':'#6b9ea9',p===from?kick:0));
-const bx=from.x+(to.x-from.x)*roll,by=from.y+(to.y-from.y)*roll+2;
+for(const p of players){
+if(beachGust.people.has('court'+index+':'+p.index))continue;
+const kick=soccerKick(players,p.index,p.index===pass?t:p.index===(pass+1)%4?t-1:-1);
+if(kick)p.direction=kick.direction;
+atDepth(p.y,()=>drawStrollingVisitor(p,p.index<2?'#d98b70':'#6b9ea9',kick));
+}
+const {x:bx,y:by}=beachSoccerBall(c,elapsed,players);
 if(beachGust.props.has('ball'+index))return;
 atDepth(by,()=>{
 ellipse(bx+1,by+1,3.5,1.3,'#ac976755');ellipse(bx,by-1.5,3,3,'#fff8e5');
@@ -7762,22 +8859,178 @@ if(nearbyBeachDiscovery()===index){rect(x-48,y+19,96,12,'#fff3cf');ctx.fillStyle
 atDepth(y,()=>drawBeachBuilding(b,index));
 }
 }
+// Hip roof with raised seams, a lit ridge and a shadow under the eaves.
+function drawHipRoof(x,y,w,color){
+ctx.save();ctx.translate(x,y);
+const ridge=w-9;
+rect(-w+6,0,w*2-12,5,'#54363250');
+polygon([[-w,0],[-ridge,-15],[ridge,-15],[w,0]],color);
+polygon([[-w,0],[-ridge,-15],[-ridge+7,-15],[-ridge,0]],'#fff1ad44');
+polygon([[w,0],[ridge,-15],[ridge-8,-15],[ridge-2,0]],'#23384555');
+const seams=Math.floor((ridge-7)/7);
+for(let i=-seams;i<=seams;i++){
+const u=i*7,v=u*(w-6)/(ridge-7);
+polygon([[u,-14],[u+1,-14],[v+1,0],[v,0]],'#fff2c64a');
+polygon([[u+1,-14],[u+2,-14],[v+2,0],[v+1,0]],'#321f282e');
+}
+rect(-ridge,-15,2*ridge,1,'#fff2bc88');
+rect(-w,-1,2*w,3,'#543e37');rect(-w,-1,2*w,1,'#ffdb96');
+ctx.restore();
+}
+function drawStripedAwning(x,y,count,color){
+for(let i=0;i<count;i++){
+const left=x+(i-count/2)*9,c=i%2?'#fff0cb':color;
+rect(left,y,9,6,c);characterEllipse(left+4.5,y+5,4.5,2.5,c);
+rect(left,y+3,9,1,'#78383840');
+}
+}
+// Baja and Redline share two kinds of roadside buildings at different scales.
+function drawRoadsideBuilding(x,y,w,school){
+ctx.save();ctx.translate(x,y);
+rect(-w,-23,2*w,24,'#945632');rect(-w+2,-22,2*w-4,20,school?'#ffe0a2':'#eda966');
+rect(w-5,-21,4,20,'#91473460');
+drawHipRoof(0,-22,w+6,school?'#307e79':'#c74c31');
+if(school){
+for(const side of [-1,1])drawPane((w-7)*side-3,-15,6,8);
+rect(-6,-17,12,17,'#663d30');rect(-5,-16,10,16,'#327074');
+rect(-4,-15,8,5,'#8bd2cf');rect(2,-8,2,2,'#ffd363');
+}else{
+// Roll-up garage door and a checkered band over the service bay.
+rect(-11,-17,22,18,'#4a3430');rect(-9,-15,18,15,'#283943');
+for(let dy=0;dy<3;dy++)rect(-9,-15+2*dy,18,1,'#a3b4aa');
+for(let i=0;i<12;i++)for(let j=0;j<2;j++)rect(3*i-18,3*j-19,3,3,(i+j)%2?'#333540':'#ffeecc');
+for(const side of [-1,1]){
+ellipse((w-6)*side,-5,4,5,'#37343a');
+ellipse((w-6)*side,-5,2.5,3,'#a89778');
+ellipse((w-6)*side,-5,1,1.6,'#463934');
+}
+}
+rect(-9,0,18,2,'#b97847');rect(-9,0,18,1,'#ffdf9a');
+ctx.restore();
+}
+function drawGlassDoors(x,y){
+rect(x-10,y-24,20,24,'#473d37');
+for(const dx of [-9,0]){
+rect(x+dx,y-23,9,23,'#356371');rect(x+dx+1,y-22,7,14,'#61aab8');
+polygon([[x+dx+1,y-22],[x+dx+8,y-22],[x+dx+1,y-13]],'#abdfda');
+rect(x+dx+1,y-6,7,4,'#264854');rect(x+dx+(dx?7:1),y-12,1,5,'#ffd87f');
+}
+rect(x-13,y-1,26,3,'#9f7655');rect(x-13,y-1,26,1,'#ffedbc');
+}
 function drawBeachBuilding(b,index){
 const {x,y,color}=b;
-rect(x-43,y-36,86,37,'#bfa675');rect(x-40,y-34,80,34,'#f1dcac');
-polygon([[x-48,y-36],[x-36,y-51],[x+36,y-51],[x+48,y-36]],color);
-rect(x-10,y-23,20,23,'#5e6e66');rect(x+5,y-12,2,2,'#efd58d');
+ctx.save();ctx.translate(x,y);
+rect(-43,-36,86,37,'#916447');rect(-41,-35,82,33,'#f6dc9f');
+for(let i=-32;i<0;i+=5)rect(-41,i,82,1,'#b2734330');
+rect(35,-35,6,34,'#66412e42');rect(-41,-4,82,3,'#c89360');
+drawHipRoof(0,-36,48,color);
+if(index!==1)drawGlassDoors(0,0);
 if(index===0){
-for(const dx of [-31,23]){rect(x+dx,y-26,8,26,'#fff0ca');rect(x+dx-2,y-28,12,4,'#d4b77e');}
-// A small model sailboat above the museum entrance.
-polygon([[x-11,y-38],[x+11,y-38],[x+6,y-34],[x-7,y-34]],'#e6c287');rect(x,y-49,1,12,'#f8e9bd');polygon([[x-1,y-48],[x-10,y-40],[x-1,y-40]],'#fff2cf');
-}else if(index===1){
-rect(x-29,y-26,58,17,'#56786e');rect(x-34,y-10,68,5,'#a6774d');
-for(let i=0;i<10;i++)rect(x-45+i*9,y-35,9,7,i%2?'#f8eac7':color);
-rect(x-22,y-20,10,7,'#e4b369');ellipse(x+16,y-18,4,5,'#e6ab85');rect(x+14,y-25,4,3,'#faf0d1');
-}else{
-for(const dx of [-34,16]){rect(x+dx,y-27,18,18,'#4d858e');rect(x+dx+2,y-25,14,5,'#92cbd0');ellipse(x+dx+9,y-17,4,2,'#efcb7e');polygon([[x+dx+5,y-17],[x+dx+2,y-20],[x+dx+2,y-14]],'#efcb7e');}
+for(const side of [-1,1]){
+drawPane(side*18-4,-24,8,14);
+const x=side*31;
+rect(x-4,-30,9,28,'#b38152');rect(x-4,-30,7,28,'#fff2c9');
+rect(x-2,-26,1,22,'#e9cb8d');
+for(const y of [-32,-5]){rect(x-6,y,13,4,'#bf8d54');rect(x-6,y,13,2,'#fff6d3');}
 }
+// A gilded model under sail on a navy pediment.
+polygon([[-23,-32],[0,-53],[23,-32]],'#ffdc95');
+polygon([[-19,-33],[0,-50],[19,-33]],'#284b60');
+rect(0,-47,1,11,'#ffcf73');
+polygon([[-1,-46],[-9,-39],[-1,-39]],'#fff6da');
+polygon([[2,-44],[8,-39],[2,-39]],'#efa445');
+polygon([[-11,-38],[11,-38],[7,-35],[-7,-35]],'#ec8c46');
+rect(-22,-33,44,2,'#f4c275');
+}else if(index===1){
+rect(-31,-27,62,20,'#a6613f');rect(-29,-26,58,16,'#325961');
+rect(-28,-24,56,4,'#264551');rect(-2,-26,3,16,'#203b45');
+drawStripedAwning(0,-35,10,'#e8603d');
+for(const dx of [-39,32]){
+rect(dx,-26,7,20,'#b45b37');rect(dx+1,-25,4,18,'#e39750');
+}
+rect(-35,-10,70,6,'#965033');rect(-35,-10,70,2,'#ffcc71');
+for(const dx of [-24,-9]){
+rect(dx,-14,12,4,'#e49647');rect(dx,-15,12,2,'#9cc647');rect(dx,-17,12,2,'#803f28');
+ellipse(dx+6,-18,6,2.5,'#ffbb55');rect(dx+4,-20,2,1,'#fff09f');
+}
+for(const dx of [9,19]){
+rect(dx+4,-24,1,8,'#ffe5aa');rect(dx,-19,7,9,dx===9?'#f96a4b':'#4bbbad');
+rect(dx-1,-20,9,2,'#fff2ce');rect(dx+1,-17,1,5,'#fff5cd88');
+}
+}else{
+for(const side of [-1,1]){
+ctx.save();ctx.translate(25*side,-17);ctx.scale(-side,1);
+ellipse(0,0,12,12,'#a46438');ellipse(0,-1,11,11,'#ffd077');
+ellipse(0,-1,9.5,9.5,'#245a72');ellipse(0,-2,8.5,7.5,'#3aa3b6');
+polygon([[-7,-6],[-4,-9],[3,-9],[-6,-3]],'#b7f4e588');
+polygon([[-3,0],[-7,-3],[-7,3]],'#f88d37');ellipse(1,0,5,3,'#ffad3d');
+rect(0,-2,1.5,5,'#fff0b7');ellipse(4,-1,.85,.85,'#413530');
+for(const [x,y] of [[6,-4],[4,-6],[-4,5]])ellipse(x,y,1,1,'#cdf7e5');
+ctx.restore();
+}
+}
+ctx.restore();
+}
+// Compare the same small patch of the explorer before and after foreground
+// sprites paint. This follows gaps in foliage and moving sprites without
+// separate collision shapes for every roof, sign and tree.
+let explorerProbe,lastExplorerCheck;
+function sampleExplorer({x,y},column){
+const m=ctx.getTransform();
+if(!m)return;
+if(!explorerProbe){
+const patch=document.createElement('canvas');
+patch.width=10;patch.height=7;
+explorerProbe=patch.getContext('2d',{willReadFrequently:true});
+}
+explorerProbe.drawImage(canvas,m.a*(x-4)+m.e,m.d*(y-4)+m.f,8*m.a,12*m.d,column,0,5,7);
+return explorerProbe;
+}
+function explorerCovered(probe){
+const pixels=probe.getImageData(0,0,10,7).data;
+let changed=0;
+for(let row=0;row<7;row++)for(let col=0;col<5;col++){
+const k=4*(10*row+col);
+const delta=Math.abs(pixels[k]-pixels[k+20])+Math.abs(pixels[k+1]-pixels[k+21])+Math.abs(pixels[k+2]-pixels[k+22]);
+if(delta>60)changed++;
+}
+return changed>=18;
+}
+function drawExplorerPointer(x,y){
+ctx.save();ctx.translate(x,y-9+1.3*Math.sin(frame*.09));
+polygon([[-6,-8],[6,-8],[0,1]],'#253b47');
+polygon([[-4,-7],[4,-7],[0,-1]],'#ffce41');
+ctx.restore();
+}
+function groundLayer(){
+const sprites=[];
+const atDepth=(y,paint,explorer=null)=>sprites.push({y,paint,explorer});
+function paint(){
+sprites.sort((a,b)=>a.y-b.y);
+let head,probe,covered=false;
+for(const sprite of sprites){
+sprite.paint();
+if(sprite.explorer&&sprite!==sprites.at(-1)){
+head=sprite.explorer;
+// Reuse a nearby result briefly to avoid a canvas readback every frame.
+const last=lastExplorerCheck;
+if(last&&frame>=last.frame&&frame-last.frame<4&&Math.hypot(head.x-last.x,head.y-last.y)<3){
+covered=last.covered;
+}else probe=sampleExplorer(head,0);
+}
+}
+if(probe){
+sampleExplorer(head,5);
+covered=explorerCovered(probe);
+lastExplorerCheck={...head,frame,covered};
+}
+if(covered)drawExplorerPointer(head.x,head.y);
+}
+return {atDepth,paint};
+}
+function addWalkers(atDepth){
+atDepth(petDragonPosition.y,drawPetDragon);
+atDepth(player.y,()=>{drawWalkingExplorer();drawGoggleToss();drawPlayerHairEffect();},{x:player.x,y:player.y-16});
 }
 function drawMainlandBeach(walking=false){
 if(!islandInView(mainlandBeach))return;
@@ -7785,8 +9038,7 @@ polygon(beachPoly,'#d8bd83',5);polygon(beachPoly,'#ead6a1');
 drawBeachShoreWash();
 rect(WORLD.left,WORLD.height-18,WORLD.width,18,'#dfc58d');
 // Paint flat ground first. Sort upright sprites by feet or base, never by head height.
-const sprites=[];
-const atDepth=(y,paint)=>sprites.push({y,paint});
+const {atDepth,paint}=groundLayer();
 for(const p of beachSunbathers()){
 const {i,x,y}=p;if(x<camera.x-50||x>camera.x+WORLD.viewWidth+50)continue;
 const color=['#d58f80','#85adb8','#a7b87c','#d8b96e'][i%4],skin=['#f0c896','#d6a174','#b98261'][i%3];
@@ -7811,17 +9063,15 @@ if(nearbyFrisbeeHost()===i){ctx.fillStyle='#765735';ctx.font='bold 7px monospace
 drawBeachGustPeople(atDepth);drawBeachLifeguards(atDepth);drawBeachDiscoveries(atDepth);
 atDepth(SURF_SHACK.y+3,drawSurfShack);
 ctx.textAlign='center';ctx.font='bold 8px monospace';ctx.fillStyle='#856742';
-for(const x of [320,SURF_SHACK.x,2020,2920]){
+for(const x of [320,SURF_SHACK.x,2050,2920]){
 if(x<camera.x-100||x>camera.x+WORLD.viewWidth+100)continue;
 ctx.fillText(x===SURF_SHACK.x&&nearSurfShack()?'E · GO SURFING':'MAINLAND BEACH',x,beachShoreY(x)+14);
 }
 if(walking){
 drawVolleySprayReactions(atDepth);
-if(state.solved.length>=8)atDepth(player.y+6,()=>character(player.x-13,player.y+6,true));
-atDepth(player.y,()=>{drawWalkingExplorer();drawGoggleToss();drawPlayerHairEffect();});
+addWalkers(atDepth);
 }
-sprites.sort((a,b)=>a.y-b.y);
-for(const sprite of sprites)sprite.paint();
+paint();
 }
 // A seamless patch of light and shade. Integer cycles across both axes let
 // the warped bands meet at the tile edges, even west of the world origin.
@@ -7917,6 +9167,7 @@ drawOceanDepth();
 ctx.save();drawIslandShallows();drawWindRipples(time);ctx.restore();
 }
 function draw(){
+if(snow){drawVillage();return;}
 if(ferryCrossing){drawCrossing();return;}
 if(redlineRace){drawRedlineRace();return;}
 if(bajaRace){drawBajaRace();return;}
@@ -7935,7 +9186,10 @@ if(planeRepairWake)drawBoatWake(planeRepairWake);
 if(planeSession?.phase==='taxi'||planeSession?.phase==='liftoff')drawPlaneWake(planeSession);
 crossings.forEach(drawTimberShadow);activePiers().forEach(drawTimberShadow);
 if(state.upgrades.includes('bridge'))drawTimberShadow(woodlandBridge);
-islandPolys.forEach((poly,i)=>{if(allIslands[i].mainland||!islandInView(allIslands[i]))return;polygon(poly,'#4d9d9e',11);polygon(poly,'#e0ce95',5);polygon(poly,'#e7d7a2');const l=allIslands[i];polygon(poly.map(([x,y])=>[x+(x<l.x?7:-7),y+(y<l.y?7:-7)]),(l===bajaLand||l===redlineLand||l.biome?l.color:null)||['#9bb96b','#93bda0','#adc77e','#7ca276','#9ba995'][i%5]);});
+islandPolys.forEach((poly,i)=>{
+const island=allIslands[i];
+if(!island.mainland&&islandInView(island))drawIslandGround(island,poly,i);
+});
 if(camera.y+WORLD.viewHeight>=1615-SURF_SWELL_START)drawIslandShoreBreak();
 // Water occupants and their splashes pass beneath timber decks and boat hulls.
 const airborneDive=swimming&&diveAnimation&&diveAnimation.elapsed<434;
@@ -7958,38 +9212,44 @@ ctx.restore();
 crossings.forEach(b=>drawRaisedTimber(b));
 // Restored woodland bridge links Sunseed Island and Crystal Cavern.
 if(state.upgrades.includes('bridge'))drawRaisedTimber(woodlandBridge,true);
-islandPolys.forEach((poly,i)=>{const l=allIslands[i];if(l.mainland||!islandInView(l))return;for(let j=0;j<65;j++){let x=l.x-90+(j*47)%180,y=l.y-65+(j*31)%150;if(inside(x,y,poly))rect(x,y,2,2,j%3?'#bdd18a':'#76975c');}if(i===4)for(const [x,y] of [[-60,-28],[-39,-45],[38,-34],[62,-12],[-27,34],[32,49],[65,17]])crystal(l.x+x,l.y+y,'#c9afe7');});
-rect(207,146,14,99,'#d2bc83');house();
-ellipse(480,188,29,17,'#ddd6a2');ellipse(480,186,25,14,'#76b8bb');rect(462,183,18,1,'#b4ded0');
-for(let r=0;r<3;r++)for(let c=0;c<5;c++){let x=733+c*10,y=198+r*9;rect(x,y,8,6,'#8c7550');if(state.upgrades.includes('garden')){rect(x+3,y-4,2,7,'#608750');rect(x+1,y-6,5,3,['#f0c883','#d88d84','#e5e2ae'][(r+c)%3]);}}
+drawHomeLandmarks();
 const onFoot=!planeSession&&!yachtSession&&!rocketSession&&!wakeboardCrash&&!surfSession&&!voyage&&!boating&&!swimming&&!dragonFlight&&!wakeboardRide&&!volleyball&&!frisbeeGame;
-const beachWalker=onFoot&&!beachTransfer&&!shoreRecovery&&!fishingActive&&!waterChute?.haul&&onMainlandBeach();
-drawIslandTrees();drawBoatIslandDetails();drawBajaHut();drawBajaQuestionHut();drawRedlineCoast();drawRocketWorld();drawRocketSplash();drawMainlandBeach(beachWalker);drawSurfOcean();
-polygon([[710,423],[716,392],[737,369],[755,383],[770,423]],'#778675');rect(731,405,19,27,'#374b46');
-activePiers().forEach(p=>drawRaisedTimber(p));
+const walking=onFoot&&!beachTransfer&&!shoreRecovery&&!fishingActive&&!waterChute?.haul;
+const beachWalker=walking&&onMainlandBeach();
+const islandWalkers=walking&&!beachWalker?groundLayer():null;
+drawIslandTrees(islandWalkers);drawBoatIslandDetails(islandWalkers);drawBajaHut();drawBajaQuestionHut();drawRedlineCoast();drawRocketWorld();drawRocketSplash();drawMainlandBeach(beachWalker);drawSurfOcean();
+activePiers().forEach(p=>drawRaisedTimber(p,false,islandWalkers));
 drawWindsurferRack();drawFloatplaneWorld();
 if(planeRepair)drawPlaneRepair();
-drawDockSign({x:fishingDock.x,y:fishingDock.y+17},'FISHING');drawCarnivalYacht();drawDockSign(YACHT_DOCK,'CARNIVAL YACHT');drawDockSign(dock,'FERRY');drawDockSign(farDock,'FERRY');drawDockSign(WATERSPORTS_DOCK,'WATERSPORTS');drawDockSign(SAILING_DOCK,'SAILING');
+drawCarnivalYacht();
 rect(farDock.x+10,farDock.y-8,9,3,'#78694e');cavernFlag(farDock.x+14,farDock.y-9,44);
 const ferryAt=activeVessel==='ferry'?boatPosition:ferryPosition;ferryArt(ferryAt.x,ferryAt.y);
 if(sponsored()){const fishingAt=activeVessel==='fishing'?boatPosition:fishingBoatPosition;fishingBoatArt(fishingAt.x,fishingAt.y);}
-drawDockSign(JETSKI_DOCK,'JET SKI');if(state.jetski){const at=vesselPose('jetski');jetskiArt(at[0],at[1]);}
+if(state.jetski){const at=vesselPose('jetski');jetskiArt(at[0],at[1]);}
 if(speedboatUnlocked()){const speedAt=activeVessel==='speedboat'?boatPosition:speedboatPosition;speedboatArt(speedAt.x,speedAt.y);drawSpeedboatDock();}
 
-locations.forEach((l,i)=>{const done=l.ids.every(n=>state.solved.includes(n)),locked=false,bob=Math.floor(Math.sin(frame/22+i)*2);rect(l.x-8,l.y-27+bob,16,15,locked?'#72817a':done?'#577c54':'#fff3cc');ctx.fillStyle=locked?'#fff':done?'#eef5c6':'#927141';ctx.font='bold 10px monospace';ctx.textAlign='center';ctx.fillText(locked?'×':done?'✓':'!',l.x,l.y-16+bob);ctx.font='7px monospace';ctx.fillStyle='#254f42';ctx.fillText(['MAIN ISLAND','MOONWATER ISLAND','SUNSEED ISLAND','WHISPERING ISLAND','CRYSTAL CAVERN'][i],l.x,l.y-65);});
+for(const site of [...locations,...boatIslands,...BEACH_DISCOVERIES,bajaQuestionHut,redlineSchool,specialistRequest(true),specialistRequest(false)])drawFriendFlag(site);
+locations.forEach((l,i)=>{
+if(!islandInView(l))return;
+const bob=Math.floor(Math.sin(frame/22+i)*2);
+drawIslandBadge(i===0?214:l.x,l.y-(i===4?28:20)+bob,l.ids.every(n=>state.solved.includes(n)));
+drawIslandTitle(['MAIN ISLAND','MOONWATER ISLAND','SUNSEED ISLAND','WHISPERING ISLAND','CRYSTAL CAVERN'][i],l.x,l.y-(i===0?65:79));
+});
 if(airborneDive)drawWaterEntry();
 drawFishing();
-if(onFoot&&!beachWalker){
-if(state.solved.length>=8)character(player.x-13,player.y+6,true);
-if(beachTransfer)drawBeachTransfer();else if(shoreRecovery)drawShoreRecovery();else if(!fishingActive&&!waterChute?.haul)drawWalkingExplorer();
+if(islandWalkers){
+addWalkers(islandWalkers.atDepth);
+islandWalkers.paint();
+}else if(onFoot&&!beachWalker){
+if(beachTransfer)drawBeachTransfer();else if(shoreRecovery)drawShoreRecovery();
 }
 if(waterChute?.haul)drawWaterChute();
 if(wakeboardCrash?.kind==='land')drawWakeboardCrash();
-drawFrisbeeGame();if(!beachWalker)drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(dragonFlight?.stage!=='swimming')drawPetDragon();drawWatersportsBoat();
+drawFrisbeeGame();if(!walking)drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(!walking&&dragonFlight?.stage!=='swimming')drawPetDragon();drawWatersportsBoat();
 if(aboveWave)drawPlayerWindsurfer(boardWave);
 if(!beachWalker)drawVolleySprayReactions();
 drawBeachGust();drawBoatTrimSpray(player.x,player.y,boatMotion.heading,activeVessel,true);
-if(!beachWalker)drawPlayerHairEffect();
+if(!walking)drawPlayerHairEffect();
 drawBoatExplosions();drawBoatRepairs();ctx.restore();
 drawMiniMap();
 }
@@ -8037,19 +9297,21 @@ if(fixedWalkingObstacleAt(x,y))return false;
 if(!overLowObstacle&&lowWalkingObstacleAt(x,y))return false;
 return true;
 }
-function nearby(){if(ferryCrossing||planeSession||skydive||waterChute?.haul)return -1;const flightSite=nearFlightSite();if(flightSite>=0)return flightSite;if(bajaRace||redlineRace)return -1;const redline=nearRedlineSite();if(redline)return redline.prompt;if(nearBajaQuestionHut())return 112;if(nearBajaHut())return 111;if(nearFloatingSurfboard())return 110;if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(Math.hypot(player.x-dock.x,player.y-dock.y)<35||Math.hypot(player.x-farDock.x,player.y-farDock.y)<35)return 5;const outer=boatIslands.findIndex((l,i)=>inside(player.x,player.y,islandPolys[locations.length+i])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
-function interact(){if(ferryCrossing||planeSession||skydive||waterChute?.haul)return;if(near===115||near===116){useFlightSite();return;}if(near===113||near===114){visitRedlineSite(near);return;}if(near===112){visitBajaQuestionHut();return;}if(near===111){startBajaRace();return;}if(near===110){remountSurfboard();return;}if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
+function nearby(){if(snow)return villageNearby();if(ferryCrossing||planeSession||skydive||waterChute?.haul)return -1;const flightSite=nearFlightSite();if(flightSite>=0)return flightSite;if(bajaRace||redlineRace)return -1;const redline=nearRedlineSite();if(redline)return redline.prompt;if(nearBajaQuestionHut())return 112;if(nearBajaHut())return 111;if(nearFloatingSurfboard())return 110;if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(nearbyFerryDock())return 5;const outer=boatIslands.findIndex((l,i)=>inside(player.x,player.y,islandPolys[locations.length+i])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
+function interact(){if(snow){useVillageSite();return;}if(ferryCrossing||planeSession||skydive||waterChute?.haul)return;if(near===115||near===116){useFlightSite();return;}if(near===113||near===114){visitRedlineSite(near);return;}if(near===112){visitBajaQuestionHut();return;}if(near===111){startBajaRace();return;}if(near===110){remountSurfboard();return;}if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
 let lastPrompt='',last=0;
-function tick(t){const dt=Math.min(40,t-last||16);last=t;if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!ferryCrossing&&!planeSession&&!skydive&&!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();
-const prompt=near>=0&&near!==6&&near!==101?`<button id="interactBtn">${suggestionMarkup(near===116?planePrompt():near===115?'E · Flight School · earn gas':near===114?'E · Visit Learning Center':near===113?(currentProfile().dirtBike?'E · Race your dirt bike':'E · Buy dirt bike & race · 50 ◆'):near===112?'E · Answer questions for crystals':near===111?(currentProfile().quad?'E · Race your quad':'E · Buy quad & race · 50 ◆'):near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':rocketFireLaunchElapsed!==null?'Rocket launching…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';
+function tick(t){const dt=Math.min(40,t-last||16);last=t;if(talkingToNeighbor())advancePower(dt,null);else if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!ferryCrossing&&!planeSession&&!skydive&&!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(snow)advanceVillage(dt,dx,dy);else if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();
+const prompt=near>=0&&(snow||near!==6&&near!==101)?`<button id="interactBtn">${suggestionMarkup(snow?villagePrompt(villageSites[near]):near===116?planePrompt():near===115?'E · Flight School · earn gas':near===114?'E · Visit Learning Center':near===113?(currentProfile().dirtBike?'E · Race your dirt bike':'E · Buy dirt bike & race · 50 ◆'):near===112?'E · Help a neighbor for crystals':near===111?(currentProfile().quad?'E · Race your quad':'E · Buy quad & race · 50 ◆'):near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':rocketFireLaunchElapsed!==null?'Rocket launching…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';
 // Preserve the target between pointerdown and click while the same action is available.
 if(prompt!==lastPrompt){
 lastPrompt=prompt;
 $('#interaction').innerHTML=prompt;
 if(prompt)$('#interactBtn').onclick=interact;
 }
-$('#region').textContent=skydive?(skydive.chute?'Under canopy!':'Skydiving!'):planeSession?'Driftwood Floatplane':rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
+$('#region').textContent=snow?'Frostpine · '+snow.ride:skydive?(skydive.chute?'Under canopy!':'Skydiving!'):planeSession?'Driftwood Floatplane':rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
 window.addEventListener('keydown',e=>{if(crossingKey(e)||planeKey(e)||skydiveKey(e)||redlineKey(e)||bajaKey(e)||yachtKey(e)||rocketKey(e))return;if(document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase();if(activeMapPanel==='ferry'&&(k==='enter'||k==='e')){e.preventDefault();if(!e.repeat)confirmFerryBoarding();return;}if(activeMapPanel==='ferry'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))closeMapPanel();if(k==='escape'&&(activeMapPanel||activeSubmenu)){e.preventDefault();closeMapPanel();keys.clear();canvas.focus({preventScroll:true});return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName)||e.target?.isContentEditable)return;
+if(snow){villageKey(e,k);return;}
+if(k==='v'&&canVisitVillage()){e.preventDefault();if(!e.repeat)enterVillage();return;}
 if(windsurfSession&&['x','escape','e','f','q','t',' '].includes(k)){e.preventDefault();if(!e.repeat){if(k===' ')jumpWindsurfer();else if(k==='t')trimWindsurfer();else if(k==='e')remountWindsurfer();else if(['x','escape'].includes(k))finishWindsurfing();}return;}
 if(k==='e'&&canRecoverParkedWindsurfer()){e.preventDefault();if(!e.repeat)remountWindsurfer();return;}
 if(k==='e'&&canCallWatersportsBoat()){e.preventDefault();if(!e.repeat)callWatersportsBoat();return;}
@@ -8127,11 +9389,12 @@ document.addEventListener('pointerup',e=>{
   if(button.contains(document.elementFromPoint(e.clientX,e.clientY)))button.click();
 });
 document.querySelectorAll('[data-dir]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.dir);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(keys.delete(b.dataset.dir))save();};});
-canvas.onclick=e=>{if(ferryCrossing||planeSession||skydive||redlineRace||bajaRace||yachtSession||rocketSession||document.querySelector('dialog[open]'))return;const spaceSite=nearSpaceSite();if(spaceSite===108){openSpaceMuseum();return;}if(spaceSite===107){useRocket();return;}if(windsurfSession)return;if(frisbeeGame){frisbeeAction();return;}if(volleyball){hitVolleyball();canvas.focus({preventScroll:true});return;}if(voyage||shoreRecovery||dragonFlight||wakeboardRide)return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*WORLD.viewWidth+camera.x,y=(e.clientY-r.top)/r.height*WORLD.viewHeight+camera.y;const flight=nearFlightSite();if(flight===115&&Math.hypot(x-FLIGHT_SCHOOL.x,y-FLIGHT_SCHOOL.y+15)<36||flight===116&&Math.hypot(x-player.x,y-player.y)<80){useFlightSite();return;}const redline=nearRedlineSite();if(redline&&Math.abs(x-redline.x)<30&&y>redline.y-38&&y<redline.y+24){visitRedlineSite(redline.prompt);return;}if(nearBajaQuestionHut()&&Math.abs(x-bajaQuestionHut.x)<26&&y>bajaQuestionHut.y-38&&y<bajaQuestionHut.y+24){visitBajaQuestionHut();return;}if(nearBajaHut()&&Math.hypot(x-bajaLand.x,y-bajaLand.y+10)<38){startBajaRace();return;}if(fishingActive){fishingAim={x,y};castFishing(x,y);return;}const discovery=nearbyBeachDiscovery();if(discovery>=0){const b=BEACH_DISCOVERIES[discovery];if(Math.abs(x-b.x)<50&&y>b.y-65&&y<b.y+32){visitBeachDiscovery(discovery);return;}}if(nearYachtDock()&&Math.hypot(x-YACHT_DOCK.x,y-YACHT_DOCK.y)<45){boardYacht();return;}if(Math.hypot(x-SURF_SHACK.x,y-SURF_SHACK.y)<45){openSurfShack();return;}const court=nearbyVolleyballCourt();if(court>=0){const c=VOLLEYBALL_COURTS[court];if(x>=c.x&&x<=c.x+c.w&&y>=c.y&&y<=c.y+c.h){startVolleyball(court);return;}}if(Math.hypot(x-WATERSPORTS_DOCK.x,y-WATERSPORTS_DOCK.y)<30){openWatersports();return;}if(canMountPetDragon()&&Math.hypot(x-petDragonPosition.x,y-petDragonPosition.y)<30){mountPetDragon();return;}if(swimming){if(Math.hypot(x-boatPosition.x,y-boatPosition.y)<30)boardOwnBoat();return;}if(Math.hypot(x-SAILING_DOCK.x,y-SAILING_DOCK.y)<32){useSailingDock();return;}if(Math.hypot(x-JETSKI_DOCK.x,y-JETSKI_DOCK.y)<32){useJetskiDock();return;}if(speedboatUnlocked()&&Math.hypot(x-SPEEDBOAT_DOCK.x,y-SPEEDBOAT_DOCK.y)<32){launchSpeedboat();return;}if(Math.hypot(x-fishingDock.x,y-fishingDock.y)<28){openFishing();return;}if([dock,farDock].some(d=>Math.hypot(d.x+30-x,d.y-y)<48)){openFerry();return;}const outer=boatIslands.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(outer>=0){visitBoatIsland(outer);return;}const i=locations.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(i>=0)visit(i);else{canvas.focus({preventScroll:true});toast('Walk across the islands, use your field journal to visit, or board the ferry at the main dock.');}};
+canvas.onclick=e=>{if(ferryCrossing||planeSession||skydive||redlineRace||bajaRace||yachtSession||rocketSession||document.querySelector('dialog[open]'))return;if(snow){villageClick(e);return;}const spaceSite=nearSpaceSite();if(spaceSite===108){openSpaceMuseum();return;}if(spaceSite===107){useRocket();return;}if(windsurfSession)return;if(frisbeeGame){frisbeeAction();return;}if(volleyball){hitVolleyball();canvas.focus({preventScroll:true});return;}if(voyage||shoreRecovery||dragonFlight||wakeboardRide)return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*WORLD.viewWidth+camera.x,y=(e.clientY-r.top)/r.height*WORLD.viewHeight+camera.y;const flight=nearFlightSite();if(flight===115&&Math.hypot(x-FLIGHT_SCHOOL.x,y-FLIGHT_SCHOOL.y+15)<36||flight===116&&Math.hypot(x-player.x,y-player.y)<80){useFlightSite();return;}const redline=nearRedlineSite();if(redline&&Math.abs(x-redline.x)<30&&y>redline.y-38&&y<redline.y+24){visitRedlineSite(redline.prompt);return;}if(nearBajaQuestionHut()&&Math.abs(x-bajaQuestionHut.x)<26&&y>bajaQuestionHut.y-38&&y<bajaQuestionHut.y+24){visitBajaQuestionHut();return;}if(nearBajaHut()&&Math.hypot(x-bajaLand.x,y-bajaLand.y+10)<38){startBajaRace();return;}if(fishingActive){fishingAim={x,y};castFishing(x,y);return;}const discovery=nearbyBeachDiscovery();if(discovery>=0){const b=BEACH_DISCOVERIES[discovery];if(Math.abs(x-b.x)<50&&y>b.y-65&&y<b.y+32){visitBeachDiscovery(discovery);return;}}if(nearYachtDock()&&Math.hypot(x-YACHT_DOCK.x,y-YACHT_DOCK.y)<45){boardYacht();return;}if(Math.hypot(x-SURF_SHACK.x,y-SURF_SHACK.y)<45){openSurfShack();return;}const court=nearbyVolleyballCourt();if(court>=0){const c=VOLLEYBALL_COURTS[court];if(x>=c.x&&x<=c.x+c.w&&y>=c.y&&y<=c.y+c.h){startVolleyball(court);return;}}if(Math.hypot(x-WATERSPORTS_DOCK.x,y-WATERSPORTS_DOCK.y)<30){openWatersports();return;}if(canMountPetDragon()&&Math.hypot(x-petDragonPosition.x,y-petDragonPosition.y)<30){mountPetDragon();return;}if(swimming){if(Math.hypot(x-boatPosition.x,y-boatPosition.y)<30)boardOwnBoat();return;}if(Math.hypot(x-SAILING_DOCK.x,y-SAILING_DOCK.y)<32){useSailingDock();return;}if(Math.hypot(x-JETSKI_DOCK.x,y-JETSKI_DOCK.y)<32){useJetskiDock();return;}if(speedboatUnlocked()&&Math.hypot(x-SPEEDBOAT_DOCK.x,y-SPEEDBOAT_DOCK.y)<32){launchSpeedboat();return;}if(Math.hypot(x-fishingDock.x,y-fishingDock.y)<28){openFishing();return;}if([dock,farDock].some(d=>Math.hypot(d.x+30-x,d.y-y)<48)){openFerry();return;}const outer=boatIslands.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(outer>=0){visitBoatIsland(outer);return;}const i=locations.findIndex(l=>Math.hypot(l.x-x,l.y-16-y)<24);if(i>=0)visit(i);else{canvas.focus({preventScroll:true});toast('Walk across the islands, use your field journal to visit, or board the ferry at the main dock.');}};
 
 function resizeMap(){
 const width=window.innerWidth||960,height=window.innerHeight||600,dpr=Math.min(window.devicePixelRatio||1,3);
-const zoom=Math.max(width/WORLD.width,height/WORLD.height,Math.min(width/480,height/300));
+const zoom=snow?Math.max(width/VILLAGE.width,height/VILLAGE.height,Math.min(width/320,height/300)):
+  Math.max(width/WORLD.width,height/WORLD.height,Math.min(width/480,height/300));
 WORLD.viewWidth=width/zoom;WORLD.viewHeight=height/zoom;
 // Convert the stick's CSS footprint to canvas units only when the viewport changes.
 const stick=window.getComputedStyle?.($('.map-stage > .joystick'));
@@ -8145,7 +9408,19 @@ document.querySelectorAll('[data-submenu-close]').forEach(button=>button.onclick
 for(const id of ['stashBtn','journalBtn','exploreBtn']){const button=$('#'+id),action=button.onclick;button.onclick=()=>{closeMapPanel();keys.clear();action();};}
 $('#crossingExit').onclick=leaveCrossing;
 $('#crossingReturn').onclick=leaveCrossing;
+$('#crossingEnter').onclick=enterVillage;
+$('#mapVillage').onclick=enterVillage;
+$('#villagePass').onclick=()=>{
+  closeMapPanel();
+  if(canVisitVillage())enterVillage();
+  else toast('Visit either ferry pier on foot for a free trip to Frostpine.');
+};
+$('#weatherQuiz').onclick=()=>visitWeatherStation(true);
+$('#requestSnowfall').onclick=()=>visitWeatherStation();
+$('#confirmReplant').onclick=replantVillage;
+$('#villagePlow').onclick=toggleVillagePlow;
+$('#villageSkis').onclick=()=>villageRide('skis');
 $('#redlineRemount').onclick=remountRedline;
 $('#redlineLeave').onclick=()=>{leaveRedlineRace();canvas.focus();};
 $('#bajaLeave').onclick=()=>{leaveBaja();canvas.focus();};
-restoreBeachAnchor();restoreDockedFerryBerth();initSurfing();initRocket();initFlight();initSkydive();initYacht();if(!canWalk(player.x,player.y)){player.x=230;player.y=176;}if(state.ferryAboard&&state.ferryPose&&Number.isFinite(state.ferryPose.x)&&Number.isFinite(state.ferryPose.y)){activeVessel='ferry';boating=true;swimming=false;boatPosition={x:state.ferryPose.x,y:state.ferryPose.y};player.x=boatPosition.x;player.y=boatPosition.y;boatMotion.heading=state.ferryPose.heading||0;startBoatEngines();}resizeMap();update();checkSponsorship();requestAnimationFrame(tick);
+restoreBeachAnchor();restoreDockedFerryBerth();initSurfing();initRocket();initFlight();initSkydive();initYacht();if(!canWalk(player.x,player.y)){player.x=230;player.y=176;}restoreVillage(false);if(state.ferryAboard&&state.ferryPose&&Number.isFinite(state.ferryPose.x)&&Number.isFinite(state.ferryPose.y)){activeVessel='ferry';boating=true;swimming=false;boatPosition={x:state.ferryPose.x,y:state.ferryPose.y};player.x=boatPosition.x;player.y=boatPosition.y;boatMotion.heading=state.ferryPose.heading||0;startBoatEngines();}resizeMap();update();checkSponsorship();requestAnimationFrame(tick);

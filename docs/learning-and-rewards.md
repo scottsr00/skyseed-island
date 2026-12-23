@@ -45,16 +45,27 @@ complete.
 Restore a cottage (15), garden (20), and bridge (25). The woodland bridge connects Sunseed Island to
 Crystal Cavern.
 
-Sprout hatches after eight discoveries and follows the explorer.
+Sprout is disabled for all profiles, including those with eight or more discoveries.
 
 `checkAnswer()` accepts equivalent numeric fractions and percentages through `parseNumber()`;
 paired answers preserve order. `answerComplete` prevents duplicate submission rewards.
 Already-solved questions give no extra discovery crystals until the entire age bank is solved.
 Correct answers also restore energy; see [world and travel](world-and-travel.md).
 
-Discovery cards in `openQuestion()` separate the title and prompt, an inset interactive workbench,
-and a visibly labeled answer form. The answer controls stack on narrow screens; hints and retry
-feedback stay below the form. The dialog is named by the current challenge or result heading.
+`offerRequest()` in `neighbors.js` introduces a resident at each discovery venue,
+including the outer practice stops, Flight School and Space Museum. A visiting
+courier offers every fourth favor. Skip freely or choose a written clue. Follow
+directions on a nine-stop local map to find a parcel. The third favor unlocks
+Parcel Run, a memory game. Both award friendship and energy without consuming
+math IDs or granting discovery crystals. The first favor raises a flag. Five at
+one stop turn its flag gold and unlock turquoise racing and snowmobile trim.
+
+`openQuestion()` keeps the original bank and tools. Depending on the skill and
+visit, use place-value buttons to fill an order, choose a reply or enter an
+exact answer. A miss offers a hint, a different task or a return to play.
+`selectRequest()` favors shorter or longer examples within the same age and skill
+based on recent first-try success. Reading and memory routes vary from one to
+five moves. Flight School and Space Museum retain their own curricula and fuel rewards.
 
 Discovery results show the answer and outcome before rewards/actions. Next discovery selection
 stays on the current destination while it has unsolved questions. The journal also lists the outer-island practice stops, which players visit in person.
@@ -64,10 +75,10 @@ Mainland Beach has three discovery buildings, spaced along the coast: Maritime M
 Snack Shack, and Aquarium. Walk to the entrance and press E, tap the building, or use the
 interaction button. `BEACH_DISCOVERIES` shares the existing 200 age-appropriate question IDs
 across the three buildings, preserving discovery progress and crystal rules. Each correct answer
-restores 50 energy (including repeat practice), so an exhausted explorer can recharge without
+restores 20 energy (including repeat practice), so an exhausted explorer can recharge without
 leaving the beach. `visitBeachDiscovery()` requires the explorer to be ashore nearby; it does not
-teleport from the journal or bypass the beach pass. Next discovery stays at the same building;
-Keep exploring closes the dialog at the entrance. No extra saved fields are needed.
+teleport from the journal or bypass the beach pass. Next discovery stays at the same building.
+Keep exploring closes the dialog at the entrance.
 
 Baja Bonanza has a Learning Center beside the quad shop. Walk to the entrance and press E,
 tap the building, or use the interaction button. The Learning Center offers the full question bank for the
@@ -77,6 +88,12 @@ rules. Next discovery stays at the hut. Ten new discoveries earn enough crystals
 The Redline Learning Center uses the same age-level question bank and rewards as the Baja
 Learning Center. Press E or tap the building once ashore. The bike costs 50 crystals.
 
+In [Frostpine Village](world-and-travel.md#frostpine-village), the ski shack, Cocoa House,
+Summit Lodge, hockey rink, curling club, observatory, library and Weather Station offer discoveries.
+`villageQuestion()` starts each site at a different point in the same age bank, wrapping to
+prioritize unsolved IDs. Next discovery stays at that venue. Energy, crystals, completed
+IDs, repeat rewards and collections are shared with the island.
+
 ## Collection and trading
 
 Squishees unlock every 50 lifetime crystals: 29 treasures across Common, Uncommon, Hard-to-Find,
@@ -85,7 +102,7 @@ treasures and existing saves preserved. Complete all discoveries to keep earning
 practice.
 
 The permanent bottom-left chest icon, beside the fish catch-history icon, toggles the secret stash
-through `quickStashBtn`. The stash entry is no longer in the Treasures submenu.
+through `quickStashBtn`.
 The stash contains an island trading counter and a six-tier catalog. Earn one trading ticket by
 answering 10 flash arithmetic questions correctly in a row, with a fresh 15-second deadline for each
 question. Wrong answers, timeouts, and leaving end the streak; retries are unlimited. Flash

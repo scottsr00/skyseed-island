@@ -142,6 +142,8 @@ the rig upright for the handoff, then the new back hand releases at idle.
 
 `windsurferRig()` rotates the sail and boom together about the mast foot. `drawWindsurfer()` directly reuses
 `drawSurfShortboard()` from surfing, including the rails, tail, deck colors and graphics.
+`drawWindsurferDeck()` adds grooved traction pads, paired foot straps, and a slotted
+mast track in board coordinates. The Sailing dock rack uses the same fittings.
 `drawWindsurfer()` uses the projected deck axes to shade the near edge through
 turns, wave pitch and loops. The water shadow stays below the board as it turns.
 `windsurferRiderPose()` solves the skeleton in world space before projecting it onto the
@@ -164,8 +166,11 @@ arm’s reach with the shoulder in the camera direction to layer it behind or in
 the torso and head as the rider turns or changes grip.
 
 The freeride sail has a curved luff, broad swept head, rounded leech and low curved
-foot, with dark battens and orange and pale panels. Its cubic outline also defines
-the rider occlusion boundary. Sail fabric and inset panels use opaque colors. The boom has two curved rails, one on
+foot. `drawWindsurferPanels()` projects the star, chevrons, battens, and window
+highlights from sail coordinates using `sailPoint3()`. The cubic outline clips
+the print and defines the rider occlusion boundary. All fabric panels stay opaque.
+The padded boom grips follow `rail3()` and the rider's waist harness follows the
+hip and shoulder joints. The boom has two curved rails, one on
 each side of the fabric. Each rail follows one quadratic curve from the clamp ahead of the mast to the clew.
 The tight forward bend gradually straightens aft. Hand grips sample that same curve. The current tack sets the rider’s boom rail through trim, jumps and loops. Only catching
 the new front grip during a sail flip switches the rider to the opposite side. `windsurfSailSide()`

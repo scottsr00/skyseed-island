@@ -413,12 +413,19 @@ updateSurfUI();
 function drawSurfShack(){
 if(!islandInView(mainlandBeach)||SURF_SHACK.x<camera.x-90||SURF_SHACK.x>camera.x+WORLD.viewWidth+90)return;
 const {x,y}=SURF_SHACK;
-rect(x-31,y-28,62,31,'#c7a575');rect(x-28,y-26,56,26,'#e2c797');
-for(let i=0;i<7;i++)rect(x-27+i*8,y-25,1,24,'#bb9667');
-polygon([[x-37,y-29],[x-28,y-44],[x+29,y-44],[x+37,y-29]],'#668f91');
-for(let i=0;i<8;i++)rect(x-32+i*8,y-29,7,5,i%2?'#f5e5bc':'#d49279');
-rect(x-16,y-22,32,16,'#486b68');rect(x-20,y-7,40,4,'#a77b52');
-ellipse(x,y-15,3,3,'#dbac7e');rect(x-4,y-11,8,4,'#b9bb7d');
+ellipse(x+2,y+2,36,5,'#8e5b3550');
+rect(x-31,y-28,62,31,'#905433');rect(x-28,y-26,56,26,'#e2b477');
+for(let i=0;i<7;i++){
+rect(x-27+i*8,y-25,1,24,'#b77c4c');rect(x-26+i*8,y-25,1,24,'#ffda92');
+}
+rect(x-17,y-22,34,16,'#264452');rect(x-16,y-18,32,12,'#346568');
+drawHipRoof(x,y-29,37,'#38747d');
+drawStripedAwning(x,y-28,7,'#e77552');
+ellipse(x,y-15,3.5,3.5,'#dc905d');rect(x-4,y-18,8,2,'#733c2c');rect(x-3,y-20,6,2,'#f4bb48');
+for(const dx of [-2,1])rect(x+dx,y-15,1,1,'#483236');
+rect(x-4,y-11,8,4,'#e96f42');
+rect(x-20,y-7,40,4,'#85482f');rect(x-20,y-7,40,1,'#ffda87');
+rect(x-25,y-43,50,10,'#224958');
 ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillStyle='#fff0c5';ctx.fillText('SURF RENTALS',x,y-35);
 ctx.font='6px monospace';ctx.fillStyle='#48615a';ctx.fillText(state.surfRental?'YOUR BOARD IS READY':'20 ◆ · RENT A BOARD',x,y+10);
 for(let i=0;i<3;i++){ctx.save();ctx.translate(x+39+i*7,y-11);ctx.rotate(.12+i*.05);ellipse(0,0,3,15,['#df9b78','#8cb3b9','#e9ce8c'][i]);rect(-.5,-11,1,22,'#f7ebc7');ctx.restore();}
@@ -909,7 +916,7 @@ const takeoff=s.phase==='takeoff'||s.phase==='popup';
 const heading=takeoff?Math.PI/2+surfTakeoffPose(s).plant*(s.angle-Math.PI/2):s.angle;
 // Use the same hull contact, distance sampling, foam arms, and spray as a wakeboarder.
 // These coordinates belong to the wave camera; its water surface is clipped when drawn.
-recordHullWake(s.hullWake,from,to,heading,'tow',0,0,.55*surfRideScale(s),()=>true);
+recordHullWake(s.hullWake,from,to,heading,'board',0,0,.55*surfRideScale(s),()=>true);
 s.wakePoint=to;
 }
 function advanceSurfTakeoffWake(s,ms){

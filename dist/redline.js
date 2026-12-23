@@ -24,23 +24,26 @@ function visitRedlineSite(prompt){
 function drawRedlineCoast(){
   if(!islandInView(redlineLand))return;
   for(const [x,y,r] of [[4498,44,13],[4531,70,11],[4618,35,20],[4701,74,15],[4692,151,14],[4608,123,10]]){
-    ellipse(x,y+3,r,5,'#a57856');
-    polygon([[x-r,y],[x-r*.6,y-r*.55],[x+r*.2,y-r*.7],[x+r,y]],'#96654c');
-    polygon([[x-r*.6,y-r*.55],[x+r*.2,y-r*.7],[x+r*.58,y-r*.29],[x-r*.14,y-r*.25]],'#dcab78');
+    ctx.save();ctx.translate(x,y);ctx.scale(r/15,r/15);
+    ellipse(1,1,16,4,'#84483166');
+    // Sandstone ledges step back toward a sunlit mesa cap.
+    for(let i=0;i<3;i++){
+      const w=14-i*3,v=-i*5;
+      polygon([[-w,v],[-w+3,v-6],[w-3,v-7],[w,v],[2,v+2]],'#873f31');
+      polygon([[-w,v],[-w+3,v-6],[0,v-5],[2,v+1]],'#cc6a3c');
+      polygon([[-w+1,v-2],[-w+3,v-6],[w-3,v-7],[w-1,v-4],[1,v-2]],'#efab61');
+      rect(2-w,v-5,w-2,1,'#ffd690');
+    }
+    drawOutcrop(-10,1,.85,true);drawOutcrop(8,2,.58,true);
+    ctx.restore();
   }
   for(const site of redlineSites){
     const {x,y}=site,school=site===redlineSchool;
-    rect(x-9,y,18,25,'#edc290');ellipse(x+2,y+2,29,6,'#ad7954');
-    rect(x-24,y-24,48,24,school?'#ead4ae':'#d9a67d');
-    polygon([[x-30,y-21],[x-23,y-36],[x+22,y-36],[x+30,y-21]],school?'#447b72':'#9f4835');
-    rect(x-7,y-17,14,17,'#523a35');
-    for(const side of [-1,1]){
-      rect(x+side*15-4,y-15,8,9,'#375d63');
-      rect(x+side*15-3,y-14,5,2,'#a7cfca');
-    }
-    drawDockSign({x,y:y-13},site.title);
+    drawIslandTrail(x,y,25,17);ellipse(x+2,y+2,29,6,'#ad7954');
+    drawRoadsideBuilding(x,y,24,school);
+    drawSiteSign({x,y:y-13},site.title);
   }
-  drawDockSign({x:4622,y:151},'REDLINE RIDGE');
+  drawSiteSign({x:4622,y:151},'REDLINE RIDGE');
 }
 
 // Track features are laid out in course order. Width and crest height vary by obstacle.
@@ -96,7 +99,7 @@ function startRedlineRace(){
     currentProfile().dirtBike=true;
   }
   const track=redlineTracks[Math.floor(Math.random()*redlineTracks.length)];
-  const riders=['#ef662f','#31a9ae','#e2b847','#ad87e3'].map((color,index)=>({
+  const riders=[paintUnlocked()?'#0dd9bc':'#ef662f','#31a9ae','#e2b847','#ad87e3'].map((color,index)=>({
     skids:[],trail:[],trailBreak:true,color,x:REDLINE_START_X-index%2*13,lane:index,targetLane:index,speed:0,z:0,vy:0,pitch:0,
     boosting:false,throttleOpen:false,bog:0,exhaust:null,airborne:false,wiped:false,pitchRate:0,frontShock:{travel:0,rate:0},rearShock:{travel:0,rate:0},pumpTime:0,heat:0,overheated:false,finish:0
   }));

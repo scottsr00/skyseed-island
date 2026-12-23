@@ -94,8 +94,8 @@ function showFlightLesson(){
   const options=[answer,second,third], rotation=(index*2+1)%3;
   flightLesson={index,answered:false};
   $('#flightProgress').textContent='Ages '+ageLevel+' · Lesson '+(index+1)+' of '+lessons.length+' · '+planeFuelLabel();
-  $('#flightQuestion').textContent=prompt;
-  $('#flightFeedback').textContent='Earn 20% gas and 50 energy for each correct answer.';
+  $('#flightQuestion').innerHTML=chat(specialistRequest(true),escapeHTML(prompt));
+  $('#flightFeedback').textContent='Earn 20% gas and 20 energy for each correct answer.';
   $('#flightNext').hidden=true;
   for(let i=0;i<3;i++){
     const button=$('#flightChoice'+i), choice=(i+rotation)%3;
@@ -106,14 +106,14 @@ function showFlightLesson(){
 }
 function answerFlightLesson(choice){
   if(!$('#flightSchool').open||!flightLesson||flightLesson.answered)return;
-  if(choice!==0){$('#flightFeedback').textContent='Give it another try.';return;}
+  if(choice!==0){specialistRetry(true);return;}
   flightLesson.answered=true;
   const lessons=FLIGHT_LESSONS[ageLevel], profile=currentProfile();
   state.flightIndex=(flightLesson.index+1)%lessons.length;
   profile.planeFuel=Math.min(100,profile.planeFuel+20);
-  restorePower();update();
+  const progress=recordHelp(specialistRequest(true));restorePower();update();
   for(let i=0;i<3;i++)$('#flightChoice'+i).disabled=true;
-  $('#flightFeedback').textContent='Correct! '+lessons[flightLesson.index][4]+' · '+planeFuelLabel();
+  $('#flightFeedback').textContent=progress+' '+lessons[flightLesson.index][4]+' · '+planeFuelLabel();
   $('#flightNext').hidden=false;$('#flightNext').focus();
 }
 function initFlight(){
@@ -143,7 +143,7 @@ function useFlightSite(){
   const site=nearFlightSite();
   if(site<0||document.querySelector('dialog[open]'))return;
   closeMapPanel();keys.clear();
-  if(site===115){showFlightLesson();$('#flightSchool').showModal();return;}
+  if(site===115){offerRequest(specialistRequest(true));return;}
   if(planeGhost){toast('The empty floatplane is still moving. Wait for it to float to a stop.');return;}
   if(planeUnderRepair()){toast(planePrompt());return;}
   if(!adminMode&&!currentProfile().planeFuel){
@@ -750,8 +750,12 @@ function drawFlightSchool(){
     for(let i=0;i<4;i++)rect(x,-8+i*2,11,1,'#587675');
   }
   rect(-7,-14,14,13,'#476c76');rect(-6,-13,12,6,'#9bd8e1');rect(-1,-13,1,6,'#476c76');
-  polygon([[-30,-20],[-24,-35],[24,-35],[30,-20]],'#b4453c');
-  rect(-24,-35,48,2,'#f29262');rect(-30,-21,60,2,'#713336');
+  for(const dx of [-21,10]){
+    polygon([[dx+1,-15],[dx+7,-15],[dx+3,-10],[dx+1,-10]],'#f8ffe3');
+    rect(dx+5,-15,1,5,'#476c76');
+  }
+  rect(-9,0,18,2,'#db9961');rect(-9,0,18,1,'#ffdfa1');
+  drawHipRoof(0,-20,30,'#c44c35');
   rect(-24,-31,48,10,'#274957');
   ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillStyle='#fff3cd';ctx.fillText('FLIGHT SCHOOL',0,-24);
   rect(19,-50,1,15,'#48595a');
@@ -845,16 +849,22 @@ function drawPlaneWorkboat(crew){
   polygon(hull,'#214351',4);polygon(hull,'#db7137',2);polygon(hull,'#ffb447');
   ctx.save();ctx.translate(x,y);
   polygon([[-38,0],[-31,-9],[31,-9],[38,0],[31,9],[-31,9]],'#74533d');
-  for(let i=-30;i<=30;i+=5)rect(i,-8,4,16,'#bf9769');
-  for(const dx of [-29,-10,10,29]){
-    ellipse(dx,10,3.6,3.6,'#263f4a');ellipse(dx,10,1.6,1.6,'#877057');
+  for(let i=-31;i<31;i+=5){
+    rect(i,-8,4.5,16,'#c99b64');rect(i,-8,1,16,'#f0bb78');
+  }
+  for(const dx of [-29,-10,10,29])drawWorkboatFender(dx,10);
+  for(const dx of [-35,35]){
+    ellipse(dx,0,2.2,2.2,'#263f4a');ellipse(dx,-.5,1.4,1.4,'#cfdfcb');
   }
   // Wheelhouse, safety stripes, beacon and the central loading platform.
   rect(24,-17,10,20,'#29495a');rect(25,-15,8,16,'#fff2c9');
-  rect(26,-13,6,7,'#36677a');rect(27,-12,2,5,'#81cfdb');
+  rect(26,-13,6,7,'#36677a');rect(27,-12,2,5,'#81cfdb');rect(30,-12,1,5,'#5ba6ba');
+  rect(26,-4,6,1,'#da6839');rect(26,-2,3,1,'#da6839');
   rect(22,-18,14,3,'#c34d2e');rect(27,-21,4,3,elapsed%640<320?'#ffeb72':'#d48028');
+  rect(22,-18,14,1,'#ff9960');rect(28,-21,1,2,'#fff5ae');
   rect(-12,-7,24,13,'#355260');rect(-10,-5,20,9,'#70848a');
-  for(let dx=-11;dx<12;dx+=5)rect(dx,4,3,2,'#ffdd65');
+  for(let dx=-8;dx<10;dx+=3)rect(dx,-4,1,7,'#4e656d');
+  for(let dx=-11;dx<12;dx+=5)polygon([[dx,6],[dx+2,4],[dx+5,4],[dx+3,6]],'#ffdd65');
   for(const i of [0,1]){
     const dx=i?17:-18;
     ellipse(dx,3,5,1.6,'#54372680');
@@ -901,7 +911,6 @@ function drawPlaneRepair(){
 
 function drawFloatplaneWorld(){
   const p=planeSession;
-  drawDockSign({x:PLANE_DOCK.x,y:1383},'FLOATPLANE');
   if(planeWreck)drawBoatExplosions([planeWreck]);
   if(planeUnderRepair())return;
   if(p?.phase==='crash'){drawBoatExplosions([p.blast]);return;}
@@ -1126,7 +1135,7 @@ function flightCloud(seed){
   for(const [x,y,rx,ry] of lumps)ellipse(x-1,y-5,rx-2,ry-3,'#fffdf0');
   ellipse(3,-10,49,9,'#fffdf0');
 }
-function flightSprite(kind,r,h,color){
+function flightSprite(kind,r,h,color,scale){
   if(kind==='cloud'){flightCloud(r);return;}
   if(kind==='plane'){
     // The departing floatplane passes close to the chase camera.
@@ -1149,6 +1158,19 @@ function flightSprite(kind,r,h,color){
     polygon([[-.5,-5],[0,-10],[.5,-5]],'#f24430');
     characterEllipse(0,-5.2,.8,.8,'#ffb838');ctx.restore();
     return;
+  }
+  // Match the map at low altitude. Keep distant silhouettes cheap to draw.
+  if(h*scale>=12){
+    if(kind==='peak'){
+      ctx.save();ctx.scale(r/43,h/64);drawCrystalCavern();ctx.restore();return;
+    }
+    if(kind==='tree'){drawTreeSprite(0,-13*h/41,h/41);return;}
+    if(kind==='pine'||kind==='palm'){
+      const palm=kind==='palm',s=h/(palm?31:33);
+      ctx.save();ctx.scale(s,s);
+      if(palm)drawPalmSprite(0,-18);else drawPineSprite(0,-13);
+      ctx.restore();return;
+    }
   }
   ellipse(2,0,r*1.18,Math.max(1,r*.23),'#203f4840');
   if(kind==='boat'){
@@ -1179,6 +1201,14 @@ function flightSprite(kind,r,h,color){
   }
   if(kind==='tree'){
     rect(-2,-h,4,h,'#654b32');ellipse(0,-h*.7,r,r,'#356c42');ellipse(-3,-h*.8,r*.87,r*.84,'#609b47');return;
+  }
+  if(h*scale>=12){
+    ctx.save();ctx.scale(1,h/36);
+    rect(-r,-23,r*2,23,'#895838');rect(-r+2,-22,2*r-4,20,'#ffdf9f');
+    drawHipRoof(0,-21,r+4,color);
+    for(const side of [-1,1])drawPane(r*.65*side-4,-15,8,8);
+    rect(-6,-16,12,16,'#473837');rect(-5,-15,10,15,'#3e7882');rect(2,-8,2,2,'#ffd781');
+    ctx.restore();return;
   }
   rect(-r,-h*.65,r*2,h*.65,'#fff0c4');rect(0,-h*.65,r,h*.65,'#d7b37a');
   polygon([[-r-3,-h*.57],[-r*.6,-h],[r*.6,-h],[r+3,-h*.57]],color);
@@ -1217,7 +1247,7 @@ function drawFlightObjects(p,v){
   for(const o of objects){
     ctx.save();ctx.translate(o.sx,o.sy);ctx.scale(o.scale,o.scale);
     ctx.globalAlpha*=Math.min(1,(3400-o.z)/1500,o.kind==='cloud'?o.z/145:1);
-    flightSprite(o.kind,o.r,o.h,o.color);ctx.restore();
+    flightSprite(o.kind,o.r,o.h,o.color,o.scale);ctx.restore();
   }
 }
 function drawFlightView(p){

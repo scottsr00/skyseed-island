@@ -17,7 +17,7 @@ npm run dev
 For a focused test run, pass a name pattern directly to Node (before the file name):
 
 ```sh
-node --test --test-name-pattern='ferry|gas' tests/game.test.cjs
+node --test --test-name-pattern='ferry|gas|West Passage|Frostpine' tests/game.test.cjs
 node --test --test-name-pattern='surf|barrel' tests/game.test.cjs
 ```
 
@@ -28,7 +28,7 @@ changes to shared state, persistence, activity dispatch, or script loading.
 ## Harness and coverage
 
 `game(saved, stored, renderTools)` in `tests/game-harness.cjs` creates a Node VM context with a minimal DOM, storage,
-Canvas substitute, and captured event listeners. It evaluates `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, `flight.js`, `skydive.js`, `crossing.js`, then `surfing.js`, before `app.js`,
+Canvas substitute, and captured event listeners. It evaluates `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, `flight.js`, `skydive.js`, `crossing.js`, `surfing.js`, `scenery.js`, `village.js` and finally `app.js`,
 matching the HTML script order. It returns `run()` for evaluating game expressions, `node()`
 for accessing stub UI nodes, and `snapshot()` for reload tests. Interactive workbench rendering
 is replaced by default; tests may opt into `renderTools`.

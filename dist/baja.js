@@ -75,35 +75,30 @@ function visitBajaQuestionHut(){
 function drawBajaQuestionHut(){
   if(!islandInView(bajaLand))return;
   const {x,y}=bajaQuestionHut;
-  rect(x-8,y,16,25,'#edcb92');
+  drawIslandTrail(x,y,25,15);
   ellipse(x+3,y+2,24,5,'#b08a61');
-  rect(x-20,y-24,40,24,'#b18355');
-  rect(x-18,y-23,36,21,'#edc18a');
-  rect(x-6,y-15,12,15,'#645347');
-  for(const dx of [-15,9]){
-    rect(x+dx,y-15,7,8,'#497d82');
-    rect(x+dx+1,y-14,5,2,'#a9d4ca');
-  }
-  polygon([[x-25,y-22],[x-17,y-35],[x+17,y-35],[x+25,y-22]],'#42796f');
-  for(let dx=-16;dx<=16;dx+=8)rect(x+dx,y-33,2,9,'#6fa398');
-  drawDockSign({x,y:y-14},'LEARNING CENTER');
-  rect(x-27,y-4,3,13,'#906948');
-  crystal(x-26,y-5,'#dbb9f5');
+  drawRoadsideBuilding(x,y,20,true);
+  drawSiteSign({x,y:y-14},'LEARNING CENTER');
+  drawCrystalCluster(x-26,y+7,'violet',.65);
 }
 function drawBajaHut(){
   if(!islandInView(bajaLand))return;
   const {x,y}=bajaLand;
   for(const [dx,dy,h] of [[-62,19,15],[52,-54,18],[-81,-37,21],[23,47,12]]){
-    rect(x+dx-2,y+dy-h,5,h,'#648359');rect(x+dx-6,y+dy-10,5,3,'#648359');
-    rect(x+dx-7,y+dy-14,3,7,'#648359');rect(x+dx+2,y+dy-7,5,3,'#648359');rect(x+dx+5,y+dy-11,2,7,'#648359');
+    ctx.save();ctx.translate(x+dx,y+dy);
+    ellipse(2,1,9,2.6,'#99613975');
+    for(const [color,width] of [['#355b46',5],['#65924b',3.4],['#bbce63',1]]){
+      characterLimb([[0,-2],[0,2-h]],color,width);
+      characterLimb([[-7,6-h],[-7,9-h],[-5,11-h],[0,11-h]],color,width*.74);
+      characterLimb([[0,-5],[5,-5],[7,-7],[7,-10]],color,width*.73);
+    }
+    drawBlossom(0,-h,1,.64);drawOutcrop(5,1,.5,true);
+    ctx.restore();
   }
   ellipse(x,y+2,31,7,'#aa8964');
-  rect(x-22,y-24,44,26,'#d2a46e');
-  rect(x-9,y-19,17,21,'#49392e');
-  polygon([[x-30,y-22],[x-20,y-37],[x+19,y-37],[x+30,y-22]],'#ab563b');
-  for(let i=-18;i<=18;i+=6)rect(x+i,y-35,2,12,'#cc7452');
-  drawDockSign({x,y:y-14},'BAJA BONANZA');
-  drawDockSign({x:x+38,y:y+12},'QUADS');
+  drawRoadsideBuilding(x,y,22,false);
+  drawSiteSign({x,y:y-14},'BAJA BONANZA');
+  drawSiteSign({x:x+38,y:y+12},'QUADS');
 }
 function startBajaRace(){
   if(!nearBajaHut()||!requireActivityPower())return;
@@ -113,7 +108,7 @@ function startBajaRace(){
     currentProfile().quad=true;
   }
   const track=bajaTracks[Math.floor(Math.random()*bajaTracks.length)];
-  const colors=['#f67438','#32abca','#b690f2','#f0cd49'];
+  const colors=[paintUnlocked()?'#0dd9bc':'#f67438','#32abca','#b690f2','#f0cd49'];
   const cars=colors.map((color,id)=>{
     const index=id<2?0:-3,p=track.point(index),next=track.point(index+1);
     const heading=Math.atan2(next.y-p.y,next.x-p.x),lane=id%2?10:-10;

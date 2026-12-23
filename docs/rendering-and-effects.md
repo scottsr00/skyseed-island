@@ -6,6 +6,7 @@
 | --- | --- |
 | Draw order, transforms, or simulation ownership | [Code map and conventions](#code-map-and-conventions), [Layering boundaries](#layering-boundaries) |
 | World UI and controls | [Presentation](#presentation), [Action buttons](#action-buttons) |
+| Island terrain, landmarks, trees and buildings | [Island scenery](#island-scenery) |
 | Map water, wind and shallows | [Ocean surface](#ocean-surface) |
 | Swimming and transitions | [Water entry animations](#water-entry-animations), [Shore landings and climbs](#shore-landings-and-climbs), [Removing swimming gear](#removing-swimming-gear), [Swimming characters](#swimming-characters) |
 | Boat and watersports effects | [Boat motors and spray](#boat-motors-and-spray), [Watersports riders and wakes](#watersports-riders-and-wakes) |
@@ -27,15 +28,26 @@ in canvas units so `drawMiniMap()` places the minimap above it. It also configur
 image smoothing, with backing resolution up to 3× for high-density displays. Surf water intentionally uses smooth subpixel shapes; island scenery retains
 pixel contours. Explorer, companion, and beach character details use fractional coordinates
 through `characterRect()`, `characterEllipse()`, `characterLimb()`, and `characterHead()`
-for finer silhouettes and continuous joints. Explorer arm swing, knee flexion, body bob, and
-hair sway follow the existing distance-driven `walkingStep()`; rendering does not advance the gait.
-The explorer renderer supplies mounted riders and court play; `drawSeatedBoatRider()` supplies
+for finer silhouettes and continuous joints. `walkingPhase()` distinguishes standing still
+from passing through a zero swing mid-stride. `walkingPose()` uses the distance-driven phase
+to lift one shoe at a time, bend the knee, shift the hips and counter-swing the arms.
+`drawFigure()` draws that pose for explorers and beach visitors, including clothing, hair
+and shoes. Sports adjust the joints before drawing so each person has just one pair of arms.
+Rendering does not advance the gait.
+
+`seaRiderPose()` projects bent legs and gripping hands along the mount's heading. The
+torso follows the tail beat and the head, goggles and snorkel move together. During a
+dive the head settles toward the surface wake. Only the tube remains visible at depth.
+
+`drawSeatedBoatRider()` supplies
 boat occupants with bent legs and forward arms. Driver shoulders, elbows, vest panels, and
 hands use the hull projection continuously through turns. The fishing boat, speedboat, ferry,
 and tow boat clip the seat and legs to the projected inner deck so the gunwale hides the feet during a bank. Hidden vest faces are culled,
 and the hands grip the corresponding sides of the wheel using that vessel’s steering state.
 `drawBoatDriverFace()` moves facial features around a round, banked head continuously with
-heading. Ears draw behind the scalp; only the near ear comes forward as the face turns toward
+heading. Drivers look into the turn and brace their outside elbow as speed rises. Hair
+streams back with the vessel's motion while the neck follows the hull bank.
+Ears draw behind the scalp; only the near ear comes forward as the face turns toward
 the camera, keeping rear views occluded. The tow captain shares this renderer with its own motion. Explorer side-view
 shoulders sit behind the chest, elbows bend forward, and arms counter-swing against their legs.
 
@@ -52,16 +64,27 @@ Keyboard (WASD/arrows), touch movement, and tappable destination markers.
 
 Optional synthesized sound. All pixel artwork is original Canvas code.
 
-`drawDockSign()` mounts matching blue signboards on the fishing, ferry (both landings),
-watersports, and unlocked speedboat docks. Dock names appear on these boards instead of
-floating labels over the water.
+Both ferry landings and the fishing, jet ski, sailing, watersports, yacht, floatplane
+and unlocked speedboat piers carry a `sign` title. After shoreline trimming,
+`drawRaisedTimber()` passes the first pair of pile caps to `drawDockSign()`.
+The board sits 32 pixels above the entrance and sorts with walkers at the post bases,
+so the explorer can pass underneath. Baja and Redline use short `drawSiteSign()`
+posts with the same blue boards.
 
 ## Layering boundaries
 
+`groundLayer()` sorts upright scenery and people by their ground position.
+`addWalkers()` queues the explorer and companion separately at their feet. For island and beach walkers and the
+Frostpine explorer, `groundLayer()` compares a small head and shoulder sample
+before and after foreground scenery draws. `drawExplorerPointer()` paints a
+floating gold triangle when most of that sample is covered.
+`drawIslandTree()` queues nearby foreground trees at `treeRootY()`, so the walkers
+pass behind the foliage until they step in front of the roots. The trunk footprint
+and regrowing sprite stay anchored to those same roots.
+
 `drawMainlandBeach()` paints flat sand details, towels, reclining sunbathers and court
 lines first. Queue upright scenery and people with `atDepth(y, paint)` using the base
-or feet on the sand. The walking explorer and companion each use their own ground
-position, so they pass behind roofs, umbrellas, nets and other people. Hops still
+or feet on the sand so walkers pass behind roofs, umbrellas, nets and other people. Hops still
 clear reclining sunbathers. Beach transfers, shore recovery and active games keep
 their dedicated character renderers.
 
@@ -80,6 +103,31 @@ wave shape and occupant masking, and [world and travel](world-and-travel.md) for
 
 Rendering changes should keep effects tied to simulation state. Check whether an effect is
 advanced during update or generated at draw time, especially when adding pause/reload behavior.
+
+## Island scenery
+
+`dist/scenery.js` draws the map's beaches, terrain, paths and landmarks. `islandGroundPlan()`
+caches a fixed arrangement of sand, turf and ground details per island. `drawIslandGround()`
+uses the original coastline for the waterline. The inset grass, stones, pools, peaks and
+garden beds are decorative and leave walking, docking and swimming boundaries unchanged.
+
+`drawHomeLandmarks()` paints the five discovery sites before the trees. `drawSunseedGarden()`
+reads the existing garden upgrade to switch the beds and trellis from seedlings to flowers.
+`drawOuterLandmarks()` uses each destination's ID to choose its scenery. Koi motion, glints
+and ripples follow the map frame counter. `drawIslandBadge()` and `drawIslandTitle()` keep
+the discovery state and names visible over the artwork.
+
+`drawTreeSprite()`, `drawPineSprite()` and `drawPalmSprite()` paint the same trees during
+normal play, fire and regrowth. Their local root positions match the burn and regrowth
+anchors. Broadleaf crowns vary by map position so a regrowing tree keeps its colors.
+`drawIslandTrees()` skips distant groves while fire and regrowth continue to advance.
+
+`house()` draws both cottage upgrade states. `drawHipRoof()`, `drawPane()`,
+`drawGlassDoors()` and `drawStripedAwning()` supply details for beach and activity
+buildings. `drawRoadsideBuilding()` draws the learning centers and garages on Baja
+and Redline Ridge. These helpers live in `app.js` and are called at draw time.
+`flightSprite()` reuses `drawCrystalCavern()`, trees and building details for nearby scenery in cockpit
+and skydive views, keeping simpler shapes for distant objects.
 
 ## Ocean surface
 
@@ -118,10 +166,14 @@ place of the walker or seated driver. On land, the goggle toss follows retrieval
 explorer across `drawFastShoreTumble()`, `drawShoreRecovery()`, and `drawShoreClimb()`.
 Poses use travel direction, body width, and height; `shoreScreenPoint()` preserves side-view
 thickness and projects elevation upward. Falls tuck into a forward roll, open onto the ground,
-and match the initial prone recovery pose. Recovery keeps the breathing pause and head shake,
-then plants the hands, brings a knee underneath, and stands. Climbing reaches for the actual
-shore edge, keeps the hands planted during the pull, raises the near knee while the trailing leg
-stays extended, plants the leading foot, then brings the trailing leg underneath and settles into the ordinary explorer silhouette. Existing movement timing, access checks,
+and match the initial prone recovery pose. The roll and recovery keep the combined hip-to-knee
+and knee-to-foot length under 6.5 pose units, as in the shore climb. Recovery keeps the breathing pause and head shake,
+then plants the hands, brings a knee underneath, and stands.
+
+During the climb, `fitShoreClimbArms()` moves the drawn body toward the planted hands and
+bends the elbows so each arm segment stays within 3.5 screen-space game units. The hands
+hold the shore edge while the near knee rises, then release one at a time as the leading
+foot plants. The trailing leg comes underneath as the explorer stands. Movement timing, access checks,
 goggle tosses, and reset/pause behavior remain owned by the travel update paths.
 
 ## Removing swimming gear
@@ -190,8 +242,18 @@ Slowing moves the contact forward again. `drawBoatBowWake()` follows that waterl
 `recordBoatMovement()` and `updateTowBoatMotion()` leave wave fragments at the same contact region. Existing fragments
 stay in the water through turns and fade after stopping. The ferry uses 1.7× wider attached
 foam and larger foam patches; its recorded fragments retain that size for broader, faster-spreading
-whitewater arms as it plows through the water. Other vessels keep their existing wake size.
+whitewater arms as it plows through the water.
 Reverse emits no bow foam.
+
+The watersports boat uses `towWakeLoad()` to drive both its pitch and displaced
+water. `towDeckHeight()` lowers the transom toward the waterline and raises the bow
+with speed. The hull sides, deck, tower, and captain follow that slope.
+`drawTowSternFoam()` washes over the low rail in a bank. At full tow speed the
+crest width and prop wash scale reach 2.55 times their base values.
+`towWakeSection()` uses the speed load saved with each hull sample to spread
+two crests outward as they age. `drawTowWakeFace()` shades the dark inner trough,
+white lip and longer outer ramp. `towWakeAt()` interpolates between the same
+sections for the board, so turns and speed changes leave earlier waves intact.
 
 Hull contact throws short airborne fans of spray through `drawBoatHullSpray()`, with more
 droplets and greater height and reach as speed increases, including at neutral motor trim.
@@ -214,9 +276,34 @@ The shallow chine tapers inward to a raked, varying-depth keel, keeping the expo
 `boatHullLift()` uses squared sine of bank so lift eases smoothly through level during turn reversals;
 riders, motors, and cabins follow that lift. Back-face culling and water-surface clipping expose only
 the raised, visible underside, so the
-amount of bottom showing depends on the viewing angle. `drawFerryCabin()` projects cabin walls, windows, roof, chimney, and flag mount through
-`boatHullProjection()`, so the covered cabin turns and banks with the hull. Hidden faces are
-culled, and the flagpole follows the same elevation axis. `ferryArt()` orders the aft driver
+amount of bottom showing depends on the viewing angle.
+
+On the fishing boat, speedboat, tow boat, and jet ski, `openBoatHullSection()` supplies
+the surfaces for the paint bands in `OPEN_BOAT_PAINT`. The deck outline follows the same
+edge as the hull and wake. Flat artwork such as planks, seats, and running lights uses
+the deck transform. `boatFittingProjection()` places the fishing rods and bow rail,
+speedboat windscreen, tow tower, and jet ski hood at their heights above that deck.
+The windscreen and hood sit forward of their riders, while the tower sits aft, so
+their drawing order reverses with the heading. These details use the existing deck,
+windscreen, and tower repair steps.
+
+In `dist/yacht.js`, `drawYachtHull()` lifts the hull bands, bridge, and split funnel
+vertically on screen as the yacht turns. The deck, lifeboats, glazing, and pool rotate
+with the ship while the explorer stays upright. The yacht and floatplane repair boats
+share `drawWorkboatFender()` for the hanging tires along their sides.
+
+On the map, `FERRY_DECK_RISE` raises the ferry deck, cabin and occupants together
+above the other boats’ deck height. `ferryHullSection()` joins the deck edge to a
+near-vertical side and a V that flattens toward the stern. The paint bands and
+bottom are clipped at sea level so a turn exposes more hull on the high side.
+The motor legs extend down from the raised covers while the prop wash stays at sea level.
+`drawFerryDeck()` paints planking, a hatch and the bow winch in the deck plane.
+`drawFerryRails()` splits the rail sections and life rings into far and near passes around
+the cabin and rider. `drawFerryCabin()` projects framed windows, skylight, running lights,
+striped stack and flag mount through `boatHullProjection()`, so the covered cabin turns
+and banks with the hull. The pennant follows a breeze while parked and streams aft
+underway. The stack emits wisps under power. These details appear with their parent
+parts during repairs. `ferryArt()` orders the aft driver
 and steering wheel against the cabin by heading: a bow facing down puts the opaque cabin
 in front of the driver, while a bow facing up leaves the driver in front. Seated occupants use the full hull roll for their seat, bent legs,
 steering wheel, and upper body at every heading. `beginBoatRiderLean()` projects torso elevation
@@ -230,16 +317,23 @@ a rectangular hull beneath the banked deck.
 
 ## Dragon animation and shadow
 
+While walking, `addWalkers()` sorts the resting dragon with the explorer by ground position.
+The name moves below the dragon when the explorer walks behind it.
+
 `petDragonPose()` derives a render-only pose from the simulation phase and flight stage.
-Articulated wing wrists and membrane fingers flex through each beat; a wingbeat ripple travels from the hips to the tapered tail tip in flight
-and fades near touchdown. The tail carries the back highlight and diminishing gold plates.
+The wing wrists swing forward as the wings open. Two ribs fan out across each lavender
+wing. The scalloped trailing edge also defines the outline of the shadow.
+A ripple travels from the hips to the diamond-shaped tail tip in flight and fades near
+touchdown. A violet highlight follows the curve of the tail.
 Airborne legs tuck, swimming legs paddle, and the resting dragon breathes and blinks.
 Landing progressively folds the wings and extends the feet.
-Flight and swimming headings toward screen up/down blend into a dorsal view: centered back plates,
-a top-facing skull, paired horns and two eyes replace the side profile. The same pose
-projects into the shadow; horizontal travel retains its side view. The swimming waterline
-wraps around the body as the view moves overhead. Shaded scales, belly plates,
-claws, horns, and a highlighted eye keep the violet-and-gold pet readable at native size.
+Flight and swimming headings toward screen up/down blend into a dorsal view with
+a top-facing skull, paired horns and two eyes. The same pose projects into the shadow.
+Horizontal travel retains the side profile. The swimming waterline wraps around the body
+as the view moves overhead. The violet body has a pale belly and three small scale marks.
+Cream accents are confined to the horns, eyes and fang.
+The far horn passes behind the skull as the view turns. On northward headings the
+rider sits farther back so the dragon's face stays visible above the rider.
 The mouth remains anchored to the existing fire origin and collision sampling.
 
 `drawPetDragonBody()` supplies the colored dragon and its ground silhouette from the same
@@ -372,11 +466,14 @@ See [boats and fishing](boats-and-fishing.md) for pass access and approach behav
 ## Watersports riders and wakes
 
 Waterskis and wakeboards also use `recordHullWake()` and `drawBoatWake()` for their own
-world-space whitewater arms, central churn, and speed-driven airborne spray. The optional
+world-space whitewater arms, central churn, and speed-driven airborne spray. They
+share the smaller `board` hull profile with surfing, independent of the tow boat. The optional
 sample scale reduces contact offsets, sample spacing, crest spread, wash size, and spray
 height/reach to 55% for skis and 45% for the board. `watersportsRiderWake` follows actual
 rider movement independently of the tow boat, pauses with dialogs, and fades through
-`ageBoatWake()` after release or a crash. Watersports resets clear the residual samples.
+`ageBoatWake()` after release or a crash. An airborne board stops emitting samples.
+The first pair after landing breaks the trail across the jump. Watersports resets
+clear the residual samples.
 
 `watersportsRiderPose()` and `drawWatersportsRider()` use fractional character primitives
 for detailed heads, life vests, jointed knees/elbows, and hands gripping the tow handle.
@@ -388,6 +485,9 @@ shares curved tips, edge highlights, graphics, and bindings with the release ani
 
 Watersports riders use a low hip and compact knee bend; the tow grip follows the chest
 at a short bent-arm reach, keeping limb proportions compact through turns and body bob.
+During a jump the board pitches with vertical speed, the knees tuck and the grip
+rises with the torso. A shadow marks the board's position on the water. Touchdown
+compresses the legs and sends spray out from the landing point.
 
 ## Action buttons
 

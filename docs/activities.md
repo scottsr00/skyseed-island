@@ -46,18 +46,43 @@ check the paths that apply:
 Drive the [ferry](boats-and-fishing.md#ferry) west between the two flashing buoys.
 The camera descends behind the ferry for a 1,800-metre crossing. It cruises automatically.
 Steer with Left/Right or A/D, accelerate with Up/W and slow with Down/S. The map joystick
-uses the same directions. Aim between the yellow flags at each reef. Slow below 25 knots
-before crossing a marked breaker. Reef impacts and fast crossings cost stability, which
-recovers gradually. Capsizing automatically retries without another ticket.
+uses the same directions. Steer through seven pairs of flashing buoys, keeping the
+green can on your left and the red cone on your right. The steering hint shows the
+gate number and distance. When both propellers clear the water, the ferry holds its
+course even if you turn the wheel. Steering returns gradually as the blades dip
+back in. One submerged propeller gives roughly half the usual steering response.
 
-Steer between the two harbour lights to finish. The discovery celebration offers a return
-to Skyseed Island until the next map exists. Escape or Leave passage ends the session early.
-The ferry timer stays paused throughout. Only active sailing uses energy. Reloading, leaving
-or exhausting energy puts the player aboard the eastbound ferry just outside the channel.
+Stability starts at 100. The instruments show the reason for each change while
+the steering hint stays visible. Ordinary swells and turns do not cost stability.
+
+| Action | Stability change |
+| --- | --- |
+| Steer through a gate | +10, up to 100 |
+| Miss a gate | −40 |
+| Take a big wave at a displayed speed of 25 knots or more | −35 |
+| Hold Down, S or the joystick down while below 25 knots | +1 per second, up to 100 |
+
+Automatic cruise exceeds the safe speed for big waves. A warning appears 90 metres
+before each breaker. Hold Down until the ferry clears it. The temporary slowdown
+from an impact alone does not restore stability.
+
+At zero stability the instruments show the last hit and a tip for the retry.
+The engines cut out and the ferry coasts,
+rolls toward its lower rail and sinks bow first. The crossing restarts automatically
+after 4.4 seconds without another ticket.
+
+Steer between the two harbour lights to unlock free travel to
+[Frostpine Village](world-and-travel.md#frostpine-village) for this explorer. Press Enter or
+choose Step ashore on skis to disembark. Return to Skyseed Island or Escape resumes the
+eastbound ferry. Escape or Leave passage also ends an unfinished run without unlocking travel.
+The ferry timer stays paused throughout. Only active sailing uses energy. A crossing can finish at zero energy. Reloading, leaving
+or capsizing with an empty meter puts the player aboard the eastbound ferry just outside the channel.
 The existing occupied ferry save holds that return position. The run is session-only.
 
 `crossing.js` owns the route and chase view. `crossingWave()` supplies the projected water
-surface and the height samples for the ferry’s pitch, roll and lift. `passagePose()`
+surface and the height samples for the ferry’s pitch, roll and lift. `drawPassageGate()`
+places each pair on that surface at the coordinates used for steering and scoring
+in `CHANNEL_GATES`. `passagePose()`
 transforms the same hull geometry for rendering and spray. The camera position in
 boat coordinates controls visibility of the deck, underside, sides and railings.
 `drawPassageBottom()` joins the two sides at the centre keel. `passageDeadrise()`
@@ -66,6 +91,11 @@ the stern. `passageDryPanel()` clips the exposed panels to the wash beneath the 
 `passageContact()` locates the first wet point on each side from bow to stern.
 `advancePassageSpray()` uses the change in immersion there to throw a wider fan
 on bow reentry. Spray remains in world space as the ferry moves away.
+
+During a capsize, `passagePose()` adds the roll and sinking motion while the camera
+stays above the surface. The deck, cabin, crew and engines use the same sloping
+waterline as the hull. `advanceCapsizeWash()` tracks which parts enter the water
+and leaves splashes and foam at those positions until they dissipate or the run resets.
 
 `passageOutboard()` pivots each motor around its stern mount. The propeller position
 and shaft direction drive both the artwork and the twin trails of foam.
@@ -95,15 +125,26 @@ at the dock. The button and keyboard command bring it straight back to its berth
 ride, without spending energy or crystals. A blocked berth must be cleared first. The call
 is unavailable during a ride, recovery, dialogs, or boat destruction/repairs. When the Woodland Bridge crosses the
 usual launch position, the rider starts closer to the tow boat with slack in the rope.
-Waterskis appear as twin skis and use the same towing controls. Both purchases save per
-explorer and age level. The boat automatically follows the center of the island channel to a
-repeating open-water circuit with over 200 pixels of island clearance. WASD/arrows control the
-wakeboarder; momentum and stern-mounted rope tension carry the rider through turns. X / Finish
-wakeboarding animates the rope dropping and the rider settling into the water, then resumes swimming
+Waterskis appear as twin skis. Both purchases save per explorer and age level.
+`buildWakeboardCourse()` leads the boat down the island channel and west into
+open water. Two 900-pixel straights and broad turns keep the circuit north of the
+beach breakers and over 200 pixels from shore.
+
+WASD/arrows steer the rider. On a wakeboard, steer across the boat's path to carve.
+Cut outside a white crest, then turn back hard to jump toward the other side.
+`predictWakeboardRider()` applies water drag when the rope goes slack and limits
+steering in flight. `advanceWakeboardJump()` follows the actual wake surface.
+A slow crossing stays on the water, a quick outward cut gives a small hop, and
+a fast inward cut gives more airtime. Waterskis keep their surface steering.
+X / Finish wakeboarding drops the rope and settles the rider into the water, then resumes swimming
 at your current position while the empty boat returns to the dock. Hitting an obstacle releases the
-rider while the empty boat finishes its programmed route and docks; land crashes use the shark
-tumble, prone pause, head shake, and get-up animation. The tow boat uses the same acceleration/coasting helper, hull roll, outboard steering,
-planing waterline, hull spray, spreading whitewater, and prop wash as the owned boats. Its
+rider while the empty boat finishes its programmed route and docks. A release
+before the circuit lets the boat take the return branch on arrival. Land crashes use the shark
+tumble, prone pause, head shake, and get-up animation. The tow boat moors parallel to
+the pier so its extended stern and single outboard clear the timber. `TOW_TRANSOM`
+locates the back of the hull, with the rope eye and propeller farther aft.
+The boat shares acceleration, roll, and steering with the owned boats. Its stern
+rides low and its [wake widens under power](rendering-and-effects.md#boat-motors-and-spray). Its
 own motion and wake samples stay independent of the player's parked vessel. Course lookahead
 slows it before bends; shared swept hull checks stop it before land, timber, or another boat.
 The return approach gives the dock more clearance, brakes before the final low-speed docking
@@ -126,8 +167,14 @@ and preserve access to your anchored boat. A compact top-center scoreboard shows
 scores; play and leave actions remain in the bottom controls. Game messages are announced to
 screen readers without a persistent instruction panel.
 
+`volleyPose()` takes the players from a crouch through a two-handed set and landing.
+The ball and trail lift from the hands without changing the hit window or landing ring.
+NPC strides follow distance traveled. On idle courts, `ambientVolleyRally()` chooses
+the hitter and receiver and gives the renderer and floatplane gusts the same ball position.
+
 If dragon fire burns through a net, the four players switch to beach soccer on that court
-and pass a ball between two small goals. Other courts keep playing volleyball. The net
+and pass a ball between two small goals. `soccerKick()` turns the next player toward the
+pass, draws the foot back, then swings it through the ball. Other courts keep playing volleyball. The net
 returns when the dragon scenery resets or the game reloads.
 
 ## Frisbee
@@ -137,12 +184,15 @@ returns when the dragon scenery resets or the game reloads.
 Mainland Beach walkers face their direction of travel and turn at either end of their stroll. Some carry frisbees. Stand near one and press X to play catch. Move with
 WASD/arrows, press X to throw or catch a nearby disc, and Esc to leave. The compact top-center
 scoreboard shows the current catch streak and best streak, with play and leave actions below.
+`frisbeePose()` turns both players toward each other. The holder carries the disc in hand,
+the thrower follows through, and the receiver reaches for an approaching disc. The flight
+and catch checks still use `frisbeeDiscPose()`.
 
 ## Driftwood Flight School
 
 On Driftwood Isle, walk east from the practice marker to Flight School. E or the nearby
 action starts a lesson. Each question covers aviation or weather at the selected age.
-Retry wrong answers freely. A correct answer earns 20% floatplane gas and 50 energy,
+Retry wrong answers freely. A correct answer earns 20% floatplane gas and 20 energy,
 both capped at 100. The lesson advances immediately in the save, so closing the dialog
 cannot repeat a reward. Lessons cycle independently of math discoveries and crystals.
 
@@ -251,8 +301,7 @@ the wing with open water beyond it, walks to the tip and dives off (`PLANE_EGRES
 or hits an obstacle. Once stopped, it stays afloat as
 `state.parkedPlane` with `afloat` set and its door open. A swimmer within 44 pixels presses E to
 climb aboard. The dive needs swim energy and open water beside a wing. R returns to Driftwood from either view. Boarding at the
-home dock recalls a remotely parked plane. Gas or energy exhaustion returns the explorer
-safely. A full tank lasts five minutes airborne and taxiing uses gas according to speed.
+home dock recalls a remotely parked plane. An empty energy meter lets the pilot land and stop. Running out of gas returns the explorer safely. A full tank lasts five minutes airborne and taxiing uses gas according to speed.
 See [save ownership](saves-and-profiles.md) for parking and reloads.
 
 ## Moonstone Spaceport
@@ -260,7 +309,7 @@ See [save ownership](saves-and-profiles.md) for parking and reloads.
 Moonstone Island has a Space Museum west of a rocket launchpad and boarding ladder. Sail to its
 existing dock and step ashore. E / the nearby action visits the museum or rocket. A permanent
 rocket ticket costs 250 crystals once per explorer, across age levels and adventure resets.
-Each correct museum answer earns one launch fuel (maximum 999 stored) and restores 50 energy;
+Each correct museum answer earns one launch fuel (maximum 999 stored) and restores 20 energy;
 wrong answers can be retried and a completed exhibit cannot award twice before moving on.
 There are 20 reusable multiple-choice questions each for ages 9–10 and 11–12, with explanations.
 The museum cycles all exhibits in order, independently per age. It does not alter math discovery
@@ -280,14 +329,14 @@ Dragon fire can launch the unoccupied rocket from the map. This launch uses no t
 rocket activity energy. Boarding is unavailable during the countdown, ascent, and twelve-second
 rebuild. The launch clears on reload, profile or age change, and adventure reset.
 
-Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship that alternates between launching a large fireball aimed at the ship and firing a bright laser after a one-second targeting ray. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use.
+Successful ascent starts Moonstone Star Patrol. Hold Space to fire and steer horizontally with arrows or A/D, or hold and drag on the canvas to steer and fire. Each sector cycles through scouts, paired dives, a ten-second comet bonus, and a flagship that alternates between launching a large fireball aimed at the ship and firing a bright laser after a one-second targeting ray. Clear the flagship formation to continue into a faster sector with the same score and remaining shields, explore the planets, or return. Formation targets score 100, divers 200, and flagships 1,000. Every third consecutive diving kill earns 300 extra points and clearing all comets earns 500. Three hits trigger capsule recovery, with brief immunity after each hit. Active patrol uses the rocket energy rate. The checkpoint pauses energy use. At zero energy the player can finish the sector, then returns home when choosing the next route.
 
 Comet tails use the shared `drawDragonFlame()` animation and point back along the figure eight. Shot impacts spark on surviving targets. Destroyed targets shed fragments and a fading shockwave, with a larger blast for the flagship that continues into the checkpoint.
 
 Returning from patrol or its checkpoint starts with an exterior dive. The rocket banks away from its current lane toward Earth, then the camera swings alongside and enters through the side window. The cockpit shakes more as Earth approaches. The globe projects the minimap’s island coastlines onto its visible hemisphere and turns from the main island toward Moonstone. Manual return, depleted shields, and energy exhaustion share this approach and the existing splashdown timeline.
 
 In cockpit exploration, arrows / WASD / the joystick steer the forward-moving cockpit past the Sun, Moon,
-and planets. Flight uses the moderate three-minute energy scaling. R / Return to island animates
+and planets. Flight uses the shared ten-minute energy rate. R / Return to island animates
 a cockpit button press, Earth centering and approaching, re-entry, water landing, a look up at the circular pressure hatch as it unlatches and swings open to daylight,
 and the selected explorer pulling up on the rim, planting a knee and standing on the floating capsule before launching with the shore jump’s backflip. At splashdown the launchpad crew starts the same twelve-second reconstruction used after the explosion clears. Boarding resumes when repairs finish. The capsule bobs for five seconds, sinks over six seconds, as a moving waterline clips the hull. Foam narrows around the hatch, trapped air breaks into bubbles, and the last ripples spread after the vessel disappears. The shared water-entry animation carries the explorer into the impact splash and normal swimming. Energy exhaustion
 starts automatic return from space or a safe failed launch during ascent; recovery animations
@@ -346,7 +395,7 @@ On jumps, the front wheels rise first. The quad tips forward in the air and touc
 on its front tires before the rear settles.
 
 Beat three rivals over three laps to earn 10 crystals for the current adventure.
-Racing uses moderate energy. The Esc button, Escape key, or exhaustion ends the race at the
+Racers can finish at zero energy. The Esc button or Escape key ends the race at the
 hut. Reloading returns the explorer there. The race simulation lives in `dist/baja.js`.
 
 ## Redline Ridge motocross
@@ -361,5 +410,5 @@ Press Right or D for gas and Up/Down or W/S to change lanes on the ground. Relea
 to coast. Opening the throttle briefly bogs the motor before it pulls hard. A standing start
 produces a series of bright exhaust bursts and a puff of smoke. In the air, Left or A leans back to lift the nose and Right leans forward to lower it. Hold Space to boost with a flickering exhaust flame and build engine
 heat. Each bike leaves a slightly uneven tire track through lane changes and over slopes, with gaps at jumps. Faster riding throws more dirt from the rear tire. Tracks last for the race. Dark gravel patches slow grounded bikes. Change lanes to pass them. Release boost to cool the bike and avoid overheating. Each overheat fills one of the three blocks at the right end of the boost gauge. The newly filled block flashes for two seconds, then stays lit. The third overheat in a single lap makes the bike explode and ends the race. The count resets each lap, and the owned bike is available for the next race. An overheated bike trails dark exhaust smoke that thins as the engine cools. The fork and rear shock absorb landings independently. Land rear-wheel first on a downslope
-for extra speed. A steep nose-first landing throws the rider over the bars. A tail-heavy landing can also cause a wipeout. Higher impact speed throws the rider farther, and the sliding bike cuts a sideways skid mark that lasts for the race. Press E or tap Remount to stand up, walk back to the bike, lift it, and swing back onto the seat. An early press queues the remount until the rider settles. On mobile, push the joystick right for gas, up or down for lane changes and left or right for aerial lean. Hold Boost on the left. Race at moderate energy cost and
-return to the shop with Esc or on exhaustion. The simulation lives in `dist/redline.js`.
+for extra speed. A steep nose-first landing throws the rider over the bars. A tail-heavy landing can also cause a wipeout. Higher impact speed throws the rider farther, and the sliding bike cuts a sideways skid mark that lasts for the race. Press E or tap Remount to stand up, walk back to the bike, lift it, and swing back onto the seat. An early press queues the remount until the rider settles. On mobile, push the joystick right for gas, up or down for lane changes and left or right for aerial lean. Hold Boost on the left. Finish the race even at zero energy or
+return to the shop with Esc. The simulation lives in `dist/redline.js`.

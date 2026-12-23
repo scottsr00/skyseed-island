@@ -64,23 +64,23 @@ return -1;
 function openSpaceMuseum(){
 if(nearSpaceSite()!==108)return;
 keys.clear();closeMapPanel();museumQuestion=(state.spaceQuestionIndex||0)%20;museumAnswered=false;
-renderSpaceQuestion();$('#spaceMuseum').showModal();
+offerRequest(specialistRequest(false));
 }
 function renderSpaceQuestion(){
 const q=SPACE_QUESTIONS[ageLevel][museumQuestion],rotation=museumQuestion%3;
-$('#spaceQuestionTitle').textContent=q[0];
+$('#spaceQuestionTitle').innerHTML=chat(specialistRequest(false),escapeHTML(q[0]));
 $('#spaceMuseumProgress').textContent=`Ages ${ageLevel.replace('-','–')} · Exhibit ${museumQuestion+1} / 20 · Launch fuel: ${currentProfile().rocketFuel||0}`;
 $('#spaceAnswers').innerHTML=[0,1,2].map(i=>{const choice=(i+rotation)%3;return `<button id="spaceAnswer${i}" type="button">${escapeHTML(q[choice+1])}</button>`;}).join('');
 for(let i=0;i<3;i++)$('#spaceAnswer'+i).onclick=()=>answerSpaceQuestion((i+rotation)%3);
-$('#spaceFeedback').textContent='Each correct answer earns fuel for one launch and restores 50 energy. You can revisit all 20 exhibits.';
+$('#spaceFeedback').textContent='Each correct answer earns fuel for one launch and restores 20 energy. You can revisit all 20 exhibits.';
 $('#spaceNext').hidden=true;
 }
 function answerSpaceQuestion(choice){
 if(!$('#spaceMuseum').open||museumAnswered)return;
 const q=SPACE_QUESTIONS[ageLevel][museumQuestion];
-if(choice!==0){$('#spaceFeedback').textContent='Try again! Think about what you have seen in the sky or learned about space.';return;}
+if(choice!==0){specialistRetry(false);return;}
 museumAnswered=true;currentProfile().rocketFuel=Math.min(999,(currentProfile().rocketFuel||0)+1);state.spaceQuestionIndex=(museumQuestion+1)%20;
-restorePower();update();$('#spaceFeedback').textContent=`Correct! ${q[4]} +1 launch fuel. Fuel ready: ${currentProfile().rocketFuel}.`;
+const progress=recordHelp(specialistRequest(false));restorePower();update();$('#spaceFeedback').textContent=`${progress} ${q[4]} +1 launch fuel. Fuel ready: ${currentProfile().rocketFuel}.`;
 $('#spaceNext').hidden=false;$('#spaceNext').focus();
 }
 function nextSpaceQuestion(){if(!museumAnswered)return;museumQuestion=state.spaceQuestionIndex;museumAnswered=false;renderSpaceQuestion();$('#spaceAnswer0').focus();}
@@ -350,10 +350,18 @@ function drawRocketWorld(){
 if(!islandInView(boatIslands[6]))return;
 const {x,y}=ROCKET_BASE;
 // Museum on the west, gantry and launchpad on the east.
-rect(SPACE_MUSEUM.x-30,SPACE_MUSEUM.y-30,60,38,'#e2ddc6');polygon([[SPACE_MUSEUM.x-34,SPACE_MUSEUM.y-30],[SPACE_MUSEUM.x,SPACE_MUSEUM.y-49],[SPACE_MUSEUM.x+34,SPACE_MUSEUM.y-30]],'#49647c');
-rect(SPACE_MUSEUM.x-7,SPACE_MUSEUM.y-13,14,21,'#364e64');
-for(const dx of [-22,15]){rect(SPACE_MUSEUM.x+dx,SPACE_MUSEUM.y-21,9,12,'#83c7d6');}
-ctx.textAlign='center';ctx.font='bold 6px monospace';ctx.fillStyle='#fff1c5';ctx.fillText('SPACE MUSEUM',SPACE_MUSEUM.x,SPACE_MUSEUM.y-34);
+ctx.save();ctx.translate(SPACE_MUSEUM.x,SPACE_MUSEUM.y);
+ellipse(2,8,34,5,'#41546955');
+rect(-30,-30,60,38,'#64798a');rect(-28,-28,56,34,'#f6ebca');
+for(const dx of [-24,14])drawPane(dx,-19,10,14,'#39576a');
+drawGlassDoors(0,8);
+drawHipRoof(0,-30,34,'#426490');
+rect(-24,-43,48,11,'#213b60');
+ctx.textAlign='center';ctx.font='bold 6px monospace';ctx.fillStyle='#fff1c5';ctx.fillText('SPACE MUSEUM',0,-35);
+// A ringed planet above the sign.
+ellipse(0,-48,6,6,'#cf663f');ellipse(-1,-49,5,4,'#ffbb54');
+polygon([[-11,-44],[-5,-48],[-7,-46],[7,-50],[5,-51],[11,-52],[6,-48],[-6,-44]],'#ffea9b');
+ctx.restore();
 rect(x+21,y-79,6,86,'#637a88');for(let h=0;h<8;h++){rect(x+21,y-h*10,20,2,'#aac0c5');}
 rect(x-25,y+9,71,9,'#66757d');rect(x+26,y-45,14,2,'#d9cf9c');
 for(const dx of [28,37])rect(x+dx,y-45,2,62,'#dbcb9b');for(let h=0;h<10;h++)rect(x+28,y-42+h*6,11,1,'#dbcb9b');
@@ -650,6 +658,7 @@ function loadPatrolWave(p){
 }
 function choosePatrolRoute(explore){
   if(rocketSession?.phase!=='checkpoint')return;
+  if(!hasSwimPower()){returnRocket();return;}
   keys.clear();
   if(explore)rocketPhase('space');
   else {rocketSession.patrol.wave++;loadPatrolWave(rocketSession.patrol);rocketPhase('patrol');}

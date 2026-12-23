@@ -14,6 +14,9 @@
 | `dist/rocket.js` | Space Museum questions, rocket launch, Star Patrol, cockpit exploration, recovery and rendering |
 | `dist/crossing.js` | [West Passage](activities.md#west-passage) channel, ferry crossing, chase camera and controls |
 | `dist/surfing.js` | Surf rental/session, coastal waves, surfing physics and rendering |
+| `dist/neighbors.js` | Resident requests, route games, skill selection and friendship rewards |
+| `dist/village.js` | [Frostpine Village](world-and-travel.md#frostpine-village) travel, equipment, sites, trails and rendering |
+| `dist/scenery.js` | Island terrain, destination landmarks, map labels and discovery badges |
 | `tests/game.test.cjs` | Node test suite and VM/DOM substitute |
 | `package.json` | Server, syntax check, test commands |
 | `.openai/hosting.json` | Sites project identity and static directory |
@@ -24,7 +27,7 @@ installation, or generated build output. The ZIP is a separate snapshot; the run
 
 ## Initialization and shared state
 
-`index.html` loads `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, `flight.js`, `skydive.js`, `crossing.js`, then `surfing.js`, before `app.js`, as classic scripts. Their top-level bindings
+`index.html` loads `redline.js`, `baja.js`, `yacht.js`, `rocket.js`, `flight.js`, `skydive.js`, `crossing.js`, `surfing.js`, `scenery.js`, `village.js` `neighbors.js` and finally `app.js` as classic scripts. Their top-level bindings
 share a global lexical environment. Surf functions reference app bindings such as `state`,
 `player`, `keys`, `ctx`, and activity flags; these dependencies are resolved when functions run.
 This is a file separation, not an isolated module boundary.
@@ -48,6 +51,11 @@ also the dispatcher for many activities and effects, including surfing, volleyba
 watersports, dragons, boat motion, and energy. Its ordering and early returns affect which
 systems run together. `advanceFishing(dt)` runs separately.
 
+While `snow` is active, `advanceSwimming()` runs shared energy only. The movement branch of
+`tick()` dispatches the direction vector to `advanceVillage()`, and `draw()` uses
+`drawVillage()` with its own camera bounds. `restoreVillage()` synchronizes the HUD, zoom
+and transient equipment on world changes, startup, player switches and resets.
+
 Keyboard handlers near the end of `app.js`, pointer handlers, `nearby()`, and `interact()` route
 actions according to the active activity. `initSurfing()` registers a capture-phase keyboard
 handler that takes over during a surf session. Preserve repeat-key handling and focus guards.
@@ -61,6 +69,7 @@ Selection and touch callouts are disabled on the controls so a long hold keeps s
 `tick()` preserves the nearby button while its prompt stays the same. The pointer-up handler
 covers secondary touches that produce no click, skipping controls that act on pointer-down.
 
+Neighbor conversations pause movement while `tick()` advances passive recharge.
 Modal dialogs and map panels are different: `document.querySelector('dialog[open]')` gates
 simulation/input in several paths, whereas `openMapPanel()` manages nonmodal overlays.
 `openMapPanel()`, `closeMapPanel()`, `toggleSubmenu()`, and `keys.clear()` control UI transitions.

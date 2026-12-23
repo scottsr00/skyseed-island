@@ -41,11 +41,16 @@ function drawWestChannel(){
 }
 
 const CROSSING_LENGTH=1800;
-// Reef gaps alternate across the route. Distances and speeds are in metres and m/s.
-const REEFS=[18,-23,25,-18,24,-24,15].map((gap,i)=>({gap,z:155+235*i}));
+const CAPSIZE_SECONDS=4.4;
+// Each pair straddles the route. Distances and speeds are in metres and m/s.
+const CHANNEL_GATES=[18,-23,25,-18,24,-24,15].map((x,i)=>({x,z:155+235*i}));
 const BREAKERS=[270,505,740,975,1210,1445,1665];
-const SEA_LIMIT=48, GAP_CLEARANCE=13, HARBOUR_CLEARANCE=14;
+const SEA_LIMIT=48, BUOY_OFFSET=20, HARBOUR_CLEARANCE=14;
+const GATE_CLEARANCE=BUOY_OFFSET-2.2-4.8; // Float radius and ferry half-beam.
+const BREAKER_LIMIT=25, BREAKER_WARNING=90;
+const GATE_GAIN=10, GATE_LOSS=40, BREAKER_LOSS=35;
 const passageKnots=s=>Math.round(s.speed*1.944);
+const passageStability=s=>s.stability>0?Math.max(1,Math.floor(s.stability+1e-6)):0;
 const seaClamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 function crossWestChannel(from){
   const gate=WORLD.left+WEST_CHANNEL.inset;
@@ -60,8 +65,8 @@ function crossWestChannel(from){
   return true;
 }
 function startCrossing(){
-  ferryCrossing={phase:'intro',time:0,elapsed:0,z:0,x:0,speed:16,rudder:0,stability:100,
-    balance:{bank:0,pitch:0,brace:0},wake:[],propAngle:0,spray:[],rails:{},reef:0,breaker:0,notice:'',noticeTime:0,roll:0,pitch:0,lift:0};
+  ferryCrossing={phase:'intro',time:0,elapsed:0,z:0,x:0,speed:16,rudder:0,course:0,stability:100,
+    balance:{bank:0,pitch:0,brace:0},wake:[],propAngle:0,spray:[],rails:{},gate:0,breaker:0,noticeTime:0,roll:0,pitch:0,lift:0};
   keys.clear();
   $('.map-stage').setAttribute('data-crossing','active');
   $('#crossingHud').hidden=false;
@@ -74,7 +79,7 @@ function resetCrossing(){
   if(!ferryCrossing)return;
   ferryCrossing=null;keys.clear();
   $('.map-stage').setAttribute('data-crossing','');
-  $('#crossingHud').hidden=true;
+  $('#crossingHud').hidden=true;$('#crossingResult').hidden=true;
 }
 function leaveCrossing(){
   resetCrossing();save();updateWaterControls();canvas.focus({preventScroll:true});
@@ -86,82 +91,136 @@ function crossingKey(e){
   if(['w','s','a','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
     e.preventDefault();keys.add(k);
   }else if(k==='escape'||k==='enter'&&ferryCrossing.phase==='arrived'){
-    e.preventDefault();if(!e.repeat)leaveCrossing();
+    e.preventDefault();if(!e.repeat){if(k==='enter')enterVillage();else leaveCrossing();}
   }
   return true;
 }
-function crossingImpact(s,message,damage){
-  s.stability=Math.max(0,s.stability-damage);
-  s.speed*=.55;s.notice=message;s.noticeTime=2;
-  if(!s.stability){s.phase='capsized';s.elapsed=0;keys.clear();}
+function crossingFeedback(s,message,points){
+  const before=passageStability(s);
+  s.stability=seaClamp(s.stability+points,0,100);
+  const delta=passageStability(s)-before;
+  const change=delta?(delta>0?'+':'−')+Math.abs(delta)+' stability':'';
+  s.notice=message+(s.stability?(change?'  ·  '+change:''):'  ·  '+before+'% → 0%');
+  s.noticeTime=points<0?3:1.8;
+  s.loss=points<0;
+}
+function crossingImpact(s,message,damage,retryTip){
+  crossingFeedback(s,message,-damage);
+  s.speed*=.55;
+  if(!s.stability){
+    s.phase='capsized';s.elapsed=0;s.retryTip=retryTip;keys.clear();
+    s.flood={side:Math.sign(s.roll||s.course)||1,level:0,slope:0,heights:[],splashes:[]};
+  }
 }
 function advanceCrossing(dt){
   const s=ferryCrossing,t=dt/1000;
-  s.time+=t;s.elapsed+=t;
+  s.elapsed+=t;
   if(s.phase==='intro'&&s.elapsed>=2.6){s.phase='sailing';s.elapsed=0;}
-  if(s.phase==='capsized'&&s.elapsed>=2.6){startCrossing();return;}
+  if(s.phase==='capsized'){
+    if(s.elapsed>=CAPSIZE_SECONDS){if(hasSwimPower())startCrossing();else leaveCrossing();return;}
+    // Engines cut out. Integrate the remaining headway under water drag.
+    const speed=s.speed*Math.exp(-1.6*t),travel=(s.speed-speed)/1.6;
+    s.speed=speed;
+    s.z+=travel*Math.cos(s.course*.45);
+    s.x+=travel*Math.sin(s.course*.45);
+  }
   if(s.phase==='sailing'){
     const held=dir=>keys.has(dir)||keys.has('arrow'+dir);
     const steer=Number(held('right')||keys.has('d'))-Number(held('left')||keys.has('a'));
-    const target=held('down')||keys.has('s')?10:held('up')||keys.has('w')?21:19;
+    const braking=held('down')||keys.has('s');
+    const target=braking?10:held('up')||keys.has('w')?21:19;
+    // The helm and motors can still swivel in air. The hull coasts on its
+    // existing course until the blades bite again, even if the helm reverses.
+    const grip=passageSteeringGrip(s);
     s.rudder+=(steer-s.rudder)*(1-Math.exp(-t*4));
+    s.course+=(steer-s.course)*(1-Math.exp(-t*4*grip));
     s.speed+=(target-s.speed)*(1-Math.exp(-t*1.65));
     const distance=s.speed*t;
-    s.x=seaClamp(s.x+(7+s.speed*.38)*s.rudder*t,-SEA_LIMIT,SEA_LIMIT);
+    s.x=seaClamp(s.x+(7+s.speed*.38)*s.course*t,-SEA_LIMIT,SEA_LIMIT);
     // Hold outside the breakwater until aligned, then guide the last few metres in.
     if(s.z>CROSSING_LENGTH-25)s.x=seaClamp(s.x,-HARBOUR_CLEARANCE,HARBOUR_CLEARANCE);
     const end=Math.abs(s.x)>HARBOUR_CLEARANCE?CROSSING_LENGTH-25:CROSSING_LENGTH;
-    s.z=Math.min(end,s.z+distance*(1-.18*s.rudder**2));
+    s.z=Math.min(end,s.z+distance*(1-.18*s.course**2));
     s.noticeTime-=t;
-    s.stability=Math.min(100,s.stability+.6*t);
-    const reef=REEFS[s.reef];
-    if(reef&&s.z+7>=reef.z){
-      s.reef++;
-      if(Math.abs(s.x-reef.gap)>GAP_CLEARANCE)crossingImpact(s,'Hit the reef!',passageKnots(s)>=25?70:45);
+    // A deliberate slowdown earns one point per second. The brief loss of
+    // speed caused by a missed gate or a hard landing earns nothing by itself.
+    const knots=passageKnots(s);
+    s.recovering=braking&&knots<BREAKER_LIMIT;
+    if(s.recovering)s.stability=Math.min(100,s.stability+t);
+    const gate=CHANNEL_GATES[s.gate];
+    if(gate&&s.z+7>=gate.z){
+      s.gate++;
+      if(Math.abs(s.x-gate.x)>GATE_CLEARANCE)crossingImpact(s,'Missed gate '+s.gate,GATE_LOSS,'Steer between the buoys');
+      else crossingFeedback(s,'Gate '+s.gate+' clear',GATE_GAIN);
     }
     if(s.z+7>=BREAKERS[s.breaker]){
       s.breaker++;
-      if(passageKnots(s)>=25)crossingImpact(s,'Too fast over the wave!',45);
-      else{s.notice='Smooth crossing!';s.noticeTime=1.3;}
+      if(knots>=BREAKER_LIMIT)crossingImpact(s,'Hit wave at '+knots+' kn',BREAKER_LOSS,'Take waves below '+BREAKER_LIMIT+' kn');
+      else crossingFeedback(s,'Safe crossing at '+knots+' kn',0);
     }
     if(s.z===CROSSING_LENGTH){
       s.phase='arrived';s.elapsed=0;s.speed=0;keys.clear();chime();
+      currentProfile().villagePass=true;save();
     }
   }
   // Sample the same sea surface at keel, bow, stern and both rails.
-  const yaw=s.rudder*.45,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  s.time+=t;
+  const yaw=s.course*.45,cy=Math.cos(yaw),sy=Math.sin(yaw);
   const water=(x,z)=>crossingWave(s,s.x+x*cy+z*sy,s.z+z*cy-x*sy);
   const bow=water(0,7),stern=water(0,-7);
   const response=1-Math.exp(-t*5);
   s.lift+=((bow+stern+2*water(0,0))/4-s.lift)*response;
   s.pitch+=(Math.atan2(bow-stern,14)-s.pitch)*response;
-  s.roll+=(Math.atan2(water(4,0)-water(-4,0),8)+s.rudder*.23-s.roll)*response;
+  s.roll+=(Math.atan2(water(4,0)-water(-4,0),8)+s.course*.23-s.roll)*response;
+  if(s.flood){
+    // A common plane through the local swell keeps every flooded panel,
+    // railing and fitting joined at exactly the same waterline.
+    s.flood.level=(bow+stern+2*water(0,0))/8;
+    s.flood.slope=(bow-stern)/28;
+    advanceCapsizeWash(s,t);
+  }
   advancePassageOutboards(s,t);
   advancePassageSpray(s,t);
   advancePassageCaptain(s,t);
   updateCrossingHud();
 }
 function updateCrossingHud(){
-  const s=ferryCrossing,reef=REEFS[s.reef],wave=BREAKERS[s.breaker]-s.z-7;
+  const s=ferryCrossing,gate=CHANNEL_GATES[s.gate],wave=BREAKERS[s.breaker]-s.z-7;
   const arrived=s.phase==='arrived';
   $('#crossingSpeed').textContent=passageKnots(s)+' kn';
   $('#crossingDistance').textContent=Math.ceil(CROSSING_LENGTH-s.z)+' m';
   $('#crossingProgress').value=s.z;
-  $('#crossingStability').textContent=Math.ceil(s.stability)+'%';
+  const stability=passageStability(s);
+  $('#crossingStability').textContent=stability+'%';
+  $('#crossingMeter').value=stability;
+  $('#crossingMeter').setAttribute('data-level',stability<=GATE_LOSS?'low':stability<70?'mid':'high');
   $('#crossingResult').hidden=!arrived;
   $('#crossingExit').hidden=arrived;
   $('#crossingHint').hidden=arrived;
-  const hazard=wave>0&&wave<56,fast=passageKnots(s)>=25;
-  const offset=(reef?.gap||0)-s.x;
+  const hazard=wave>0&&wave<=BREAKER_WARNING,fast=passageKnots(s)>=BREAKER_LIMIT;
+  const failed=s.phase==='capsized';
+  const feedback=$('#crossingFeedback');
+  const showNotice=s.noticeTime>0||failed;
+  const message=arrived?'':
+    showNotice?s.notice:
+    stability<100?(s.recovering?'Recovering  ·  +1 stability per second':'Hold ↓ below '+BREAKER_LIMIT+' kn to recover'):
+    hazard?(fast?'Big waves at '+BREAKER_LIMIT+'+ kn  ·  −'+BREAKER_LOSS+' stability':'Speed below '+BREAKER_LIMIT+' kn'):
+    gate?'Clear gate +'+GATE_GAIN+'  ·  Miss −'+GATE_LOSS:'';
+  // The live region should only announce a new message once.
+  if(feedback.textContent!==message)feedback.textContent=message;
+  feedback.hidden=!message;
+  feedback.setAttribute('data-tone',showNotice?(s.loss?'loss':'gain'):
+    stability<100&&s.recovering?'gain':'guide');
+  $('#crossingSpeed').setAttribute('data-speed',hazard&&!failed?(fast?'fast':'safe'):'');
+  const offset=(gate?.x||0)-s.x;
   const course=Math.abs(offset)<9?'Hold course':offset<0?'← Steer left':'Steer right →';
   const hint=$('#crossingHint');
-  hint.setAttribute('data-warning',hazard&&fast||s.phase==='capsized'?'yes':'no');
-  hint.textContent=s.phase==='capsized'?'Capsized! Trying again…':
-    s.phase==='intro'?'West Passage  ·  Steer between flags':
-    hazard?(fast?'↓ Slow below 25 kn':'Hold slow')+'  ·  Breaker '+Math.ceil(wave)+' m':
-    s.noticeTime>0?s.notice:
-    reef&&reef.z-s.z<175?course+'  ·  Reef '+Math.ceil(reef.z-s.z)+' m':
-    !reef?course+'  ·  Harbour lights':'← → Steer    ↑ Speed up    ↓ Slow down';
+  hint.setAttribute('data-warning',hazard&&fast||failed?'yes':'no');
+  hint.textContent=failed?'Capsized! Retrying…\n'+s.retryTip:
+    s.phase==='intro'?'Steer between buoys\nSlow below '+BREAKER_LIMIT+' kn for big waves':
+    hazard?'Big wave in '+Math.ceil(wave)+' m\n'+(fast?'Hold ↓ to slow below '+BREAKER_LIMIT+' kn':'Safe speed  ·  Keep holding ↓'):
+    gate&&gate.z<BREAKERS[s.breaker]?course+'  ·  Gate '+(s.gate+1)+'/'+CHANNEL_GATES.length+'  ·  '+Math.ceil(gate.z-s.z-7)+' m':
+    !gate?course+'  ·  Harbour lights':'← → Steer    ↑ Speed up    ↓ Slow down';
 }
 
 // The water, hazards and ship share one perspective projection. Positive z is
@@ -191,10 +250,11 @@ function seaLine(points,color,width){
 function drawCrossing(){
   const s=ferryCrossing,w=WORLD.viewWidth,h=WORLD.viewHeight;
   const intro=s.phase==='intro'?(1-s.elapsed/2.6)**3:0;
-  const f=Math.min(h*1.09,w*1.14),distance=39+intro*27;
+  const pullback=s.flood?passageEase(s.elapsed,0,1.8):0;
+  const f=Math.min(h*1.09,w*1.14),distance=39+intro*27+pullback*8;
   // Lift the chase camera with the stern as the bow dives over a crest.
-  const dive=seaClamp((-s.pitch-.14)/.4,0,1);
-  const horizon=h*(.347-intro*.48-dive*.13)+s.pitch*9;
+  const dive=seaClamp((-s.pitch-.14)/.4,0,1)*(1-pullback);
+  const horizon=h*(.347-intro*.48-dive*.13-.04*pullback)+s.pitch*9;
   const eye=(h*.39*29/f)+s.lift*.55+intro*36+dive*7;
   const project=(x,z,y=0)=>{
     const k=f/Math.max(1,z-s.z+distance);
@@ -272,7 +332,8 @@ function drawSafeHarbour(s,project){
     const x=i*19,r=9+8*seaNoise(i);
     rect(x-8,-r,16,r,'#ffe1ab');
     polygon([[x-10,-r],[x,-r-8],[x+10,-r]],i%3?'#b14839':'#29465d');
-    for(const dx of [-5,2])rect(x+dx,-r+3,3,5,'#305261');
+    seaLine([[x-10,-r],[x,-r-8],[x+10,-r]],'#f4fdff',2);
+    for(const dx of [-5,2])rect(x+dx,-r+3,3,5,'#ffbe63');
   }
   ctx.restore();
   for(const side of [-1,1]){
@@ -296,7 +357,7 @@ function drawSafeHarbour(s,project){
 }
 
 function drawPassageWater(s,project,w,h,line,distance,f){
-  // Paint far to near, interleaving reefs with the swells that obscure their bases.
+  // Paint far to near, interleaving buoys with the swells that obscure their bases.
   const far=Math.min(CROSSING_LENGTH+12,s.z+335);
   let z=Math.floor(far/7)*7;
   while(z>s.z-distance+4){
@@ -333,28 +394,49 @@ function drawPassageWater(s,project,w,h,line,distance,f){
       seaLine([[x-len*.6,y-tilt],[x,y-thick*.4],[x+len*.54,y+tilt]],c,thick);
       if(foam&&noise>.84)ellipse(x+len*.4,y-thick*1.7,thick*.47,thick*.47,'#ffffffcf');
     }
-    for(const reef of REEFS)if(reef.z>=z&&reef.z<z+step)drawPassageReef(reef,project,s.time);
+    for(const gate of CHANNEL_GATES)if(gate.z>=z&&gate.z<z+step)drawPassageGate(s,gate,project);
   }
 }
-function drawPassageReef(reef,project,t){
+
+function drawPassageGate(s,gate,project){
+  // Paired lights flash together. The green can and red cone match the sides
+  // of the harbour entrance, with distinct silhouettes in the distance.
+  const pulse=Math.max(0,Math.cos(s.time*4+gate.z))**6;
   for(const side of [-1,1]){
-    for(let j=0;j<10;j++){
-      const u=reef.gap+side*(22+j*10);
-      const [x,y,k]=project(u,reef.z);
-      if(x<-k*12||x>WORLD.viewWidth+k*12)continue;
-      const height=4+seaNoise(j+reef.z*side)*9,peak=seaNoise(j*2+reef.z)*8-4;
-      ctx.save();ctx.translate(x,y);ctx.scale(k,k);
-      ellipse(0,0,9,1.6,'#c3fcf1');
-      polygon([[-8,0],[-6,-height*.64],[peak,-height],[5,-height*.66],[8,0]],'#27394c');
-      polygon([[-8,0],[-6,-height*.64],[peak,-height],[-2,-height*.43]],'#806971');
-      polygon([[-6,-height*.64],[peak,-height],[5,-height*.66],[peak-1,-height*.83]],'#e0aa81');
-      for(let i=-4;i<=4;i++)ellipse(i*2,Math.sin(t*4+j+i),1.8,.6,'#e7ffff');
-      ctx.restore();
+    const u=gate.x+side*BUOY_OFFSET;
+    const [x,y,k]=project(u,gate.z,crossingWave(s,u,gate.z));
+    if(x<-4*k||x>WORLD.viewWidth+4*k)continue;
+    const red=side>0,paint=red?'#ff4934':'#16de89',shade=red?'#b6202c':'#007e61';
+    const rim='#112f40',white='#fffbdc';
+    const slope=(crossingWave(s,u-2,gate.z)-crossingWave(s,u+2,gate.z))/4;
+    ctx.save();ctx.translate(x,y);ctx.scale(k/10,k/10);
+    ellipse(0,1,29,5,'#e5ffff');
+    ellipse(0,1,25,3,'#58c5c9');
+    ctx.rotate(seaClamp(slope*.42,-.19,.19));
+    // Rubber skirt, bevelled float, reflective band and tapered support.
+    ellipse(0,-3,22,6,rim);
+    polygon([[-22,-6],[-16,-18],[16,-18],[22,-6],[18,-3],[-18,-3]],paint);
+    polygon([[9,-18],[16,-18],[22,-6],[18,-3],[12,-3]],shade);
+    ellipse(0,-17,16,3,shade);
+    polygon([[-12,-17],[-7,-53],[7,-53],[12,-17]],shade);
+    polygon([[-12,-17],[-7,-53],[2,-53],[4,-17]],paint);
+    polygon([[-11,-26],[-10,-35],[10,-35],[11,-26]],white);
+    rect(-15,-51,30,4,rim);
+    if(red){
+      polygon([[-15,-51],[0,-80],[15,-51]],shade);
+      polygon([[-15,-51],[0,-80],[6,-51]],paint);
+    }else{
+      rect(-12,-75,24,24,paint);
+      rect(5,-75,7,24,shade);
+      rect(-12,-76,24,3,shade);
     }
-    const [x,y,k]=project(reef.gap+side*16,reef.z);
-    seaLine([[x,y],[x,y-9*k]],'#fff4d8',k*.42);
-    polygon([[x,y-9*k],[x+side*3*k,y-8*k],[x,y-6*k]],'#ffb439');
-    ellipse(x,y-9*k,1.6,1.6,'#fff9bb');
+    rect(-6,-81,12,5,rim);
+    ellipse(0,-85,6,6,paint);
+    ctx.globalAlpha=.15+.5*pulse;
+    ellipse(0,-85,12+7*pulse,12+7*pulse,paint);
+    ctx.globalAlpha=1;
+    ellipse(0,-85,3+2*pulse,3+2*pulse,white);
+    ctx.restore();
   }
 }
 
@@ -374,28 +456,98 @@ const PASSAGE_BOTTOM=PASSAGE_EDGE.flatMap(([z,width],i)=>{
   });
 });
 // The wash under the hull follows a damped version of the open-water swell.
-function passageWash(s,x,z){return .5*crossingWave(s,x,z);}
+function passageWash(s,x,z){
+  return s.flood?s.flood.level+s.flood.slope*(z-s.z):.5*crossingWave(s,x,z);
+}
 function passageSection([z,width],side){
   return {chine:[side*width,z,0],keel:[0,z,-width*passageDeadrise(z)]};
 }
 const PASSAGE_DECK=[...PASSAGE_EDGE.slice().reverse().map(([z,x])=>[x,z]),
   ...PASSAGE_EDGE.slice(1).map(([z,x])=>[-x,z])];
 
+function passageEase(t,start,end){
+  const u=seaClamp((t-start)/(end-start),0,1);
+  return u*u*(3-2*u);
+}
+
 function passagePose(s){
-  const fall=s.phase==='capsized'?Math.min(1,s.elapsed/1.7):0;
-  const roll=s.roll+fall**2*2.85,yaw=s.rudder*.45;
-  const cr=Math.cos(roll),sr=Math.sin(roll),cp=Math.cos(s.pitch),sp=Math.sin(s.pitch);
-  const cy=Math.cos(yaw),sy=Math.sin(yaw),lift=s.lift-5*fall;
+  let {roll,pitch,lift}=s;
+  if(s.flood){
+    // The lower rail dips, briefly rights itself, then goes under. As the
+    // bow fills, the hull loses buoyancy and the stern rises before following.
+    const t=s.elapsed,settle=passageEase(t,0,1.6);
+    const heel=.52*passageEase(t,0,.8)-.13*passageEase(t,.8,1.2)
+      +1.36*passageEase(t,1.1,2.55)-.12*passageEase(t,2.55,3.1);
+    roll=roll*(1-.85*settle)+s.flood.side*heel;
+    pitch=pitch*(1-.87*settle)-.43*passageEase(t,.55,2.85);
+    lift+=(s.flood.level-lift-.8)*settle-1.5*Math.max(0,t-1.25)**2;
+  }
+  const yaw=s.course*.45,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  const cr=Math.cos(roll),sr=Math.sin(roll),cp=Math.cos(pitch),sp=Math.sin(pitch);
   // Use the same rigid transform for the mesh and the water-contact samples.
   function world(x,z,y){
     const beam=x*cr-y*sr,up=y*cr+x*sr,along=z*cp-up*sp;
-    return [s.x+beam*cy+along*sy,s.z+along*cy-beam*sy,lift+along*sp+up*cp];
+    // Preserve the damped pitch in running seas. During the roll use the
+    // full lever arm so the raised stern retains its shape.
+    return [s.x+beam*cy+along*sy,s.z+along*cy-beam*sy,lift+(s.flood?z:along)*sp+up*cp];
   }
   function camera(distance,eye){
     const beam=distance*sy,up=distance*cy*sp+(eye-lift)*cp;
     return {x:beam*cr+up*sr,y:up*cr-beam*sr,z:-distance*cy*cp+(eye-lift)*sp};
   }
-  return {world,camera,cy,sy};
+  function clearance(vertex){
+    const [x,z,y]=world(...vertex);
+    return y-passageWash(s,x,z);
+  }
+  return {world,camera,cy,sy,roll,pitch,clearance};
+}
+
+// Sample the deck edges, cabin roof and transom as they enter the water.
+// Each impact leaves a patch of aerated water behind as the ferry drifts.
+const CAPSIZE_CONTACTS=[
+  ...PASSAGE_DECK.map(([x,z])=>[x,z,2]),
+  ...[-1,1].flatMap(side=>[
+    [4.5*side,-4,2],[4*side,6,7.36],[4*side,1,7.36],[4*side,-4,7.36],
+    [4.4*side,-10,0],[2.54*side,-11,2.9]
+  ]),
+  [0,2,10.76],[0,-10,2],[0,-10,-1.26]
+];
+function advanceCapsizeWash(s,dt){
+  if(!dt)return;
+  const flood=s.flood,pose=passagePose(s);
+  flood.splashes=flood.splashes.filter(p=>s.time-p.birth<1.6);
+  CAPSIZE_CONTACTS.forEach((vertex,i)=>{
+    const before=flood.heights[i],height=pose.clearance(vertex);
+    flood.heights[i]=height;
+    if(before>0&&height<=0){
+      const [x,z]=pose.world(...vertex);
+      flood.splashes.push({x,z,birth:s.time,seed:i*37,force:seaClamp((before-height)/dt/9,.3,1)});
+    }
+  });
+}
+
+function drawCapsizeWash(s,project,near){
+  for(const p of s.flood.splashes){
+    if((p.z<s.z-3)!==near)continue;
+    const age=s.time-p.birth,fade=1-age/1.6;
+    for(let j=0;j<24;j++){
+      const seed=p.seed+j,angle=j*2.4,spread=seaNoise(seed);
+      const reach=(.35+age*(2+3*p.force))*(.35+spread);
+      const x=p.x+Math.cos(angle)*reach,z=p.z+Math.sin(angle)*reach;
+      const rise=Math.max(0,age*((2+seaNoise(seed+41)*5)*p.force-7*age));
+      const y=passageWash(s,x,z)+.12*Math.sin(s.time*8+seed);
+      const [px,py,k]=project(x,z,y+rise);
+      const r=k*(.12+.21*spread)*(.55+.45*fade);
+      ctx.globalAlpha=.9*fade;
+      if(rise>0){
+        ellipse(px,py,r*.64,r,'#eaffff');
+      }else{
+        ellipse(px,py,r*2.4,r*.7,j%3?'#a4fcfa':'#ffffff');
+        if(j%4===0)ellipse(px,py,r*1.45,r*.4,'#25899b');
+      }
+    }
+  }
+  ctx.globalAlpha=1;
 }
 
 // Find the first immersed point on each side, interpolating between stations.
@@ -514,24 +666,7 @@ function passageDryPanel(corners,clearance){
   return {dry,waterline};
 }
 
-function drawPassageBottom(s,pose,view,face,point){
-  function clearance(vertex){
-    const [x,z,y]=pose.world(...vertex);
-    return y-passageWash(s,x,z);
-  }
-  function panel(vertices,color){
-    const {dry,waterline}=passageDryPanel(vertices,clearance);
-    if(dry.length>=3)face(dry,color);
-    // Draw contact foam now so the nearer hull masks it during a bank.
-    if(waterline.length!==2)return;
-    const [a,b]=waterline;
-    const count=Math.ceil(Math.hypot(...a.map((v,i)=>v-b[i]))*5);
-    for(let i=0;i<count;i++){
-      const [x,y,k]=point(...a.map((v,j)=>v+(b[j]-v)*i/count));
-      const r=k*(.17+.09*Math.sin(i*7+s.time*13));
-      ellipse(x,y,r*1.7,r*.74,i%3?'#c8fff6d9':'#8fe3f0ba');
-    }
-  }
+function drawPassageBottom(view,panel){
   // The chine and keel no longer define a single plane. Test the two
   // triangles of each strip separately, sharing the diagonal from bow chine
   // to aft keel. Paint them together when both face the camera.
@@ -570,7 +705,13 @@ function passageOutboard(s,pose,side){
   const [x,z,y]=pose.world(...hub);
   const [ax,az]=pose.world(...local(0,-2.55,-1.16));
   const immersion=passageWash(s,x,z)-y;
-  return {side,mount,local,hub,x,z,immersion,dx:ax-x,dz:az-z};
+  const grip=seaClamp(.5+immersion/(2*PASSAGE_PROP_RADIUS),0,1);
+  return {side,mount,local,hub,x,z,immersion,grip,dx:ax-x,dz:az-z};
+}
+
+function passageSteeringGrip(s){
+  const pose=passagePose(s);
+  return (passageOutboard(s,pose,-1).grip+passageOutboard(s,pose,1).grip)/2;
 }
 
 function advancePassageOutboards(s,dt){
@@ -581,9 +722,9 @@ function advancePassageOutboards(s,dt){
   if(!running||s.wake.length&&s.time-s.wake.at(-1).time<.025)return;
   const pose=passagePose(s);
   for(const side of [-1,1]){
-    const {x,z,dx,dz,immersion}=passageOutboard(s,pose,side);
-    if(immersion<=-PASSAGE_PROP_RADIUS)continue;
-    const power=s.speed/21*seaClamp(.5+immersion/(2*PASSAGE_PROP_RADIUS),0,1);
+    const {x,z,dx,dz,grip}=passageOutboard(s,pose,side);
+    if(!grip)continue;
+    const power=s.speed/21*grip;
     s.wake.push({x,z,dx,dz,side,power,time:s.time});
   }
 }
@@ -608,7 +749,6 @@ function drawPassagePropWash(s,project){
 
 function drawPassageOutboard(s,pose,motor,point,face,line){
   const {side,mount,local,hub,immersion}=motor;
-  const at=(x,z,y)=>point(...local(x,z,y));
   const stroke=(a,b,color,width)=>line(local(...a),local(...b),color,width);
   // Stainless transom clamps and trim cylinders stay fixed to the stern.
   for(const sign of [-1,1]){
@@ -620,12 +760,8 @@ function drawPassageOutboard(s,pose,motor,point,face,line){
   line([mount-.65,-10.3,1.65],[mount+.65,-10.3,1.65],'#c5d9d7',.14);
 
   // Clip the tapered gearcase, skeg and spinning blades at the moving wash.
-  const clearance=p=>{
-    const [x,z,y]=pose.world(...p);
-    return y-passageWash(s,x,z);
-  };
   function wetFace(vertices,color){
-    const {dry}=passageDryPanel(vertices.map(v=>local(...v)),clearance);
+    const {dry}=passageDryPanel(vertices.map(v=>local(...v)),pose.clearance);
     if(dry.length>=3)face(dry,color);
   }
   for(const sign of [-1,1]){
@@ -654,9 +790,12 @@ function drawPassageOutboard(s,pose,motor,point,face,line){
   // lower pan. Projected winding keeps the hidden side out of the rear view.
   function ring(y,w,rear,front){
     return [[-.68*w,rear],[.68*w,rear],[w,rear+.3],[w,front-.29],
-      [.63*w,front],[-.63*w,front],[-w,front-.29],[-w,rear+.3]].map(([x,z])=>at(x,z,y));
+      [.63*w,front],[-.63*w,front],[-w,front-.29],[-w,rear+.3]].map(([x,z])=>local(x,z,y));
   }
-  function surface(points,color){
+  function surface(vertices,color){
+    const dry=s.flood?passageDryPanel(vertices,pose.clearance).dry:vertices;
+    if(dry.length<3)return false;
+    const points=dry.map(p=>point(...p));
     const area=points.reduce((sum,[x,y],i)=>{
       const next=points[(i+1)%points.length];
       return sum+x*next[1]-y*next[0];
@@ -687,13 +826,13 @@ function drawPassageOutboard(s,pose,motor,point,face,line){
   // Recessed rear air intake, horizontal louvers and a swept silver accent.
   const rear=(x,y)=>[x,-2.02+Math.max(0,y-2.36)*.43,y];
   const intake=[rear(-.5,2.13),rear(.5,2.13),rear(.42,2.64),rear(-.42,2.64)];
-  if(surface(intake.map(v=>at(...v)),'#091925')){
+  if(surface(intake.map(v=>local(...v)),'#091925')){
     for(const y of [2.25,2.41,2.56])stroke(rear(-.37,y),rear(.37,y),'#627e8a',.055);
   }
   for(const sign of [-1,1]){
     stroke(rear(0,1.54),rear(sign*.51,1.76),'#e3eeed',.13);
     stroke(rear(0,1.32),rear(sign*.44,1.49),'#ff603b',.075);
-    const flank=(z,y)=>at(sign*.88,z,y);
+    const flank=(z,y)=>local(sign*.88,z,y);
     const stripe=[flank(-1.69,1.77),flank(-.5,2.23),flank(-.5,2.28),flank(-1.69,1.96)];
     surface(sign>0?stripe:stripe.reverse(),'#c1d9da');
   }
@@ -702,8 +841,33 @@ function drawPassageOutboard(s,pose,motor,point,face,line){
 function drawPassageFerry(s,project,distance,eye){
   const pose=passagePose(s),view=pose.camera(distance,eye);
   const point=(x,z,y)=>project(...pose.world(x,z,y));
-  const face=(corners,color)=>polygon(corners.map(p=>point(...p)),color);
-  const line=(a,b,color,width)=>seaLine([point(...a),point(...b)],color,width*point(...a)[2]);
+  const paint=(corners,color)=>polygon(corners.map(p=>point(...p)),color);
+  function exposed(vertices,color){
+    const {dry,waterline}=passageDryPanel(vertices,pose.clearance);
+    if(dry.length>=3)paint(dry,color);
+    // Draw contact foam now so the nearer hull masks it during a bank.
+    if(waterline.length!==2)return;
+    const [a,b]=waterline;
+    const count=Math.ceil(Math.hypot(...a.map((v,i)=>v-b[i]))*5);
+    for(let i=0;i<count;i++){
+      const [x,y,k]=point(...a.map((v,j)=>v+(b[j]-v)*i/count));
+      const r=k*(.17+.09*Math.sin(i*7+s.time*13));
+      ellipse(x,y,r*1.7,r*.74,i%3?'#c8fff6d9':'#8fe3f0ba');
+    }
+  }
+  const face=s.flood?exposed:paint;
+  function line(a,b,color,width){
+    if(s.flood){
+      const da=pose.clearance(a),db=pose.clearance(b);
+      if(da<=0&&db<=0)return;
+      if(da<=0||db<=0){
+        const cut=a.map((v,i)=>v+(b[i]-v)*da/(da-db));
+        if(da<=0)a=cut;else b=cut;
+      }
+    }
+    const start=point(...a);
+    seaLine([start,point(...b)],color,width*start[2]);
+  }
   const box=(left,right,a,b,base,top,front,side,lid)=>{
     for(const x of [left,right])if(x===left?view.x<left:view.x>right)face([[x,a,base],[x,b,base],[x,b,top],[x,a,top]],side);
     face([[left,a,base],[right,a,base],[right,a,top],[left,a,top]],front);
@@ -712,11 +876,12 @@ function drawPassageFerry(s,project,distance,eye){
   };
   drawPassagePropWash(s,project);
   drawPassageSpray(s,project);
+  if(s.flood)drawCapsizeWash(s,project,false);
   const deck=PASSAGE_DECK;
   function drawShell(){
     // A closed bottom and only outward-facing panels. The visible transom
     // must occlude fittings farther forward when looking up at the hull.
-    drawPassageBottom(s,pose,view,face,point);
+    drawPassageBottom(view,exposed);
     for(let i=0;i<deck.length;i++){
       const a=deck[i],b=deck[(i+1)%deck.length];
       if(!passagePanelVisible(a,b,view))continue;
@@ -764,9 +929,10 @@ function drawPassageFerry(s,project,distance,eye){
     box(-.97,.97,1,3,7.36,10.5,'#20394c','#122c3f','#427083');
     box(-1,1,.98,3,8.35,9.5,'#ef573b','#b23c2f','#ec7755');
     box(-1.15,1.15,.89,3.12,10.3,10.76,'#142537','#223545','#546472');
-    for(let i=0;i<9;i++){
+    const smoke=s.flood?1-passageEase(s.elapsed,0,.7):1;
+    for(let i=0;smoke>0&&i<9;i++){
       const a=(i/9+s.time*.48)%1,[x,y,k]=point(-a*a*3,2-a*8,10.7+a*4);
-      ctx.globalAlpha=.38*(1-a);ellipse(x,y,k*(.5+a),k*(.56+a),'#fff8d9');
+      ctx.globalAlpha=smoke*.38*(1-a);ellipse(x,y,k*(.5+a),k*(.56+a),'#fff8d9');
     }
     ctx.globalAlpha=1;
     line([-2.65,1,7.36],[-2.65,1,11.6],'#fff6cb',.14);
@@ -786,7 +952,7 @@ function drawPassageFerry(s,project,distance,eye){
       line(ring(i),ring(i+1),i%4?'#ef502d':'#fffefa',.3);
     }
   }
-  drawPassageCaptain(s,view,point,line,face);
+  drawPassageCaptain(s,view,point,line,face,s.flood&&pose.clearance);
   // Split the aft rail at the centre so the driver's stance stays readable.
   for(const side of [-1,1]){
     for(const x of [1.58,2.91,4.22])line([x*side,-10,2],[x*side,-10,3.12],'#ffefc9',.12);
@@ -803,6 +969,7 @@ function drawPassageFerry(s,project,distance,eye){
   line(left,[left[0]+1.43,left[1],left[2]],'#344e5b',.24);
   drawPassageOutboard(s,pose,port,point,face,line);
   drawPassageOutboard(s,pose,starboard,point,face,line);
+  if(s.flood)drawCapsizeWash(s,project,true);
 }
 
 // Counter the slope in the ferry's local frame. The rider takes a moment to
@@ -811,9 +978,10 @@ function advancePassageCaptain(s,dt){
   const b=s.balance;
   const impact=s.phase==='sailing'?Math.max(s.rails[-1]?.contact?.impact||0,s.rails[1]?.contact?.impact||0):0;
   const response=1-Math.exp(-dt*7);
-  b.bank+=(seaClamp(s.roll,-.5,.5)-b.bank)*response;
-  b.pitch+=(seaClamp(s.pitch,-.5,.5)-b.pitch)*response;
-  const brace=Math.min(1,impact+.95*Math.abs(s.roll)+.65*Math.abs(s.pitch)+.18*Math.abs(s.rudder));
+  const {roll,pitch}=s.flood?passagePose(s):s;
+  b.bank+=(seaClamp(roll,-.5,.5)-b.bank)*response;
+  b.pitch+=(seaClamp(pitch,-.5,.5)-b.pitch)*response;
+  const brace=Math.min(1,impact+.95*Math.abs(roll)+.65*Math.abs(pitch)+.18*Math.abs(s.rudder));
   b.brace+=(brace-b.brace)*(1-Math.exp(-dt*(brace>b.brace?16:3.7)));
 }
 
@@ -844,19 +1012,19 @@ function passageCaptainPose(s){
   return {hips,chest,head,limbs,hub,rim,wheelAngle};
 }
 
-function drawPassageCaptain(s,view,point,line,face){
+function drawPassageCaptain(s,view,point,line,face,clearance){
   const {hips,chest,head,limbs,hub,rim,wheelAngle}=passageCaptainPose(s);
   const colors=characterColors(),skin='#f6c693',girl=currentProfile().character==='girl';
   const shift=([x,z,y],dx,dz,dy)=>[x+dx,z+dz,y+dy];
   const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
   const dot=(p,r,c)=>{
+    if(clearance&&clearance(p)<=0)return;
     const [x,y,k]=point(...p);characterEllipse(x,y,k*r,k*r,c);
   };
   // Mount the wheel on the cabin bulkhead, clear of the driver's legs.
   line([0,-3.75,4.15],hub,'#24425a',.34);
   for(let j=0;j<3;j++)line(hub,rim(j*2*Math.PI/3+wheelAngle),'#e8b554',.105);
-  const wheel=Array.from({length:29},(_,i)=>point(...rim(i*Math.PI/14)));
-  seaLine(wheel,'#162e42',point(...hub)[2]*.21);
+  for(let i=0;i<28;i++)line(rim(i*Math.PI/14),rim((i+1)*Math.PI/14),'#162e42',.21);
   dot(rim(Math.PI*.5+wheelAngle),.135,'#ffc567');
   dot(hub,.22,'#ffc567');
   const [far,near]=view.x<0?[limbs[1],limbs[0]]:limbs;
