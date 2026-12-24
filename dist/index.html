@@ -281,4 +281,22 @@
 <div id="planeActions"><button id="planeChute" hidden>Open chute · Space</button><button id="planeExit">Step ashore · X</button><button id="planeHome">Return home · R</button></div>
 </section>
 <script src="redline.js"></script>
-<script src="baja.js"></script><script src="yacht.js"></script><script src="rocket.js"></script><script src="flight.js"></script><script src="skydive.js"></script><script src="crossing.js"></script><script src="surfing.js"></script><script src="scenery.js"></script><script src="village.js"></script><script src="neighbors.js"></script><script src="app.js"></script></body></html>
+<script src="baja.js"></script><script src="yacht.js"></script><script src="rocket.js"></script><script src="flight.js"></script><script src="skydive.js"></script><script src="crossing.js"></script><script src="surfing.js"></script><script src="scenery.js"></script><dialog id="summit" aria-labelledby="summitTitle">
+<h2 id="summitTitle"></h2><p id="skiReport"></p>
+<fieldset><legend>Choose a run</legend><div class="summit-options">
+<label><input type="radio" name="skiTrail" id="skiTrail0" checked><span><b class="green-run">●</b> Clover Glade<small>500 m · Easy</small></span></label>
+<label><input type="radio" name="skiTrail" id="skiTrail1"><span><b class="blue-run">■</b> Bluebird<small id="skiHint1"></small></span></label>
+<label><input type="radio" name="skiTrail" id="skiTrail2"><span><b>◆</b> Raven Ridge<small id="skiHint2"></small></span></label>
+</div></fieldset>
+<fieldset><legend>Choose a game style</legend><div class="summit-options">
+<label><input type="radio" name="skiMode" id="skiMode0" checked><span>Race<small>Beat the clock</small></span></label>
+<label><input type="radio" name="skiMode" id="skiMode1"><span>Freestyle<small>Score tricks</small></span></label>
+<label><input type="radio" name="skiMode" id="skiMode2"><span>Free ski<small>Explore the woods</small></span></label>
+</div></fieldset>
+<label id="skiGearLabel"><input id="skiGear" type="checkbox" checked> Wear unlocked gear</label>
+<details id="skiHelp"><summary>How to ski</summary>
+<p>Race between paired flags (+2 s per miss). Freestyle for points or free ski to explore.</p>
+<p>Steer with arrows, WASD or the stick. Up to tuck, down to brake. Hold Space or Jump and release to leap. Turn in the air to spin. Press Space again to grab, F to front flip, R to roll or B to back flip. Combine a flip, roll, spin and grab in one jump. Land forward or backward. Turning is gentler backward.</p>
+</details><footer><button id="skiStart">Start run</button> <button id="skiLeave">Return to village</button></footer></dialog>
+<div id="skiControls" hidden><button id="skiExit">Exit</button><button id="skiJump">Jump</button><div id="skiTricks" hidden><button id="skiFront">Front flip</button><button id="skiRoll">Roll</button><button id="skiBack">Back flip</button></div></div>
+<script src="downhill.js"></script><script src="village.js"></script><script src="neighbors.js"></script><script src="app.js"></script></body></html>

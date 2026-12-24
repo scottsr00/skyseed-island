@@ -107,6 +107,7 @@ function replantVillage(){
   toast('The pines are back in their original spots!');
 }
 function restoreVillage(resize=true){
+  if(snow?.ski)leaveSlope();
   const wasHere=!!snow;
   const p=state.village;
   snow=null;
@@ -117,7 +118,7 @@ function restoreVillage(resize=true){
       const moved=currentProfile().plowedTrees[tree.id];
       if(Array.isArray(moved)&&villageGround(...moved)) [tree.x,tree.y]=moved;
     }
-    snow={view:WORLD,snowfall:0,plows:null,wipeout:null,imprints:[],climbing:false,gliding:false,ride:'skis',jumps:restoreMeadowJumps(currentProfile()),shovel:null,fallenShovels:new Map(),toss:null,dx:0,dy:1,stride:0,depth:0,moving:false,trail:[],target:null,brushes:new Map(),fallen:new Map(),brokenRails:new Map(),fallenLamps:new Map(),raised:false,pushing:new Set(),cut:null};
+    snow={view:WORLD,liftProgress:0,snowfall:0,plows:null,wipeout:null,imprints:[],climbing:false,gliding:false,ride:'skis',jumps:restoreMeadowJumps(currentProfile()),shovel:null,fallenShovels:new Map(),toss:null,dx:0,dy:1,stride:0,depth:0,moving:false,trail:[],target:null,brushes:new Map(),fallen:new Map(),brokenRails:new Map(),fallenLamps:new Map(),raised:false,pushing:new Set(),cut:null};
     if(![p.x,p.y].every(Number.isFinite)||!villageWalkable(p.x,p.y,true))state.village={...VILLAGE.landing};
     // A reload can put the skier directly on a previously knocked-down snowman.
     knockOverSnowmen(1,0,800);
@@ -154,10 +155,14 @@ function enterVillage(){
   state.village={...VILLAGE.landing};
   restoreVillage();update();canvas.focus({preventScroll:true});
 }
+function nearLift(){
+  return Math.hypot(state.village.x-312,state.village.y-327)<43;
+}
 function villageNearby(){
-  if(!snow)return -1;
+  if(!snow||snow.ski)return -1;
   const p=state.village;
   if(shovelAction())return villageSites.length;
+  if(nearLift())return villageSites.findIndex(s=>s.kind==='slope');
   return villageSites.findIndex(s=>s.w?
     Math.abs(s.x-p.x)<=s.w+28&&Math.abs(s.y-p.y)<=s.h+28:
     Math.hypot(s.x-p.x,s.y+12-p.y)<54);
@@ -225,6 +230,7 @@ function drawPaintedSki(a,project){
   }
 }
 function villagePrompt(s){
+  if(s?.kind==='slope'&&nearLift())return 'E · Ride lift';
   if(s?.kind==='skis')return 'E · Design skis';
   if(!s)return shovelAction().label;
   if(s.kind==='weather')return 'E · Weather Station';
@@ -255,6 +261,7 @@ function villageQuestion(s=null){
   openDiscoverySite({name:'Frostpine Village',...s,ids});
 }
 function useVillageSite(){
+  if(snow.ski)return;
   const action=shovelAction();
   if(action){
     if(snow.shovel)shovelSnow();
@@ -285,10 +292,22 @@ function useVillageSite(){
   if(s.kind==='snowmobile'||s.kind==='snowcat'){
     villageRide(snow.ride===s.kind?'skis':s.kind);return;
   }
+  if(s.kind==='slope'&&nearLift())return boardLift();
   if(s.kind==='skis')return openSkiShack(s);
   villageQuestion(s);
 }
 function villageKey(e,k){
+  if(snow.ski){
+    if(k==='escape')return leaveSlope();
+    if(Object.hasOwn(skiTricks,k)){
+      e.preventDefault();
+      if(e.repeat)return;
+      if(snow.ski.y)skiTrick(snow.ski,k);
+      else if(k===' '&&!snow.ski.fall)keys.add(k);
+      return;
+    }
+    if(k==='e'||k==='x')return;
+  }
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
     e.preventDefault();keys.add(k);
   }else if(k===' '&&snow.shovel){
@@ -305,9 +324,11 @@ function villageKey(e,k){
   }
 }
 function villageClick(e){
+  if(snow.ski)return;
   const r=canvas.getBoundingClientRect();
   const x=camera.x+(e.clientX-r.left)*snow.view.viewWidth/r.width;
   const y=camera.y+(e.clientY-r.top)*snow.view.viewHeight/r.height;
+  if(nearLift()&&Math.hypot(x-312,y-321)<32)return useVillageSite();
   const sign=villageSigns.find(b=>Math.abs(b.x-x)<=b.half+4&&Math.abs(b.y-(villagePostHeight+5)*b.scale-y)<13);
   if(sign){guideVillage(sign.site);return;}
   const i=villageSites.findIndex(s=>Math.abs(s.x-x)<(s.w||58)&&y>s.y-(s.h||88)&&y<s.y+(s.h||28));
@@ -322,7 +343,7 @@ function guideVillage(s){
 }
 function villageJournal(){
   $('#journalList').innerHTML=villageSites.map((s,i)=>{
-    const info=s.sport?s.sport+' coming soon · Quiz open':s.kind==='ferry'?'Free trip back to Skyseed Island':
+    const info=s.kind==='slope'?'Quiz at lodge · Ride lift to the right':s.sport?s.sport+' coming soon · Quiz open':s.kind==='ferry'?'Free trip back to Skyseed Island':
       s.kind==='skis'?'Design your skis · Quiz':
       s.kind==='weather'?'Request snowfall to clear plow tracks · Quiz · up to 20 energy':
       s.kind==='forest'?'Return all pines to their original spots':
@@ -1071,6 +1092,8 @@ function startVillageWipeout(height){
 }
 const wipeoutRest=360,wipeoutRise=520,faceplantRecovery=2080;
 function advanceVillage(dt,dx,dy,courseError=null){
+  if(snow.ski)return advanceSlope(snow.ski,dt/1000,dx,dy);
+  snow.liftProgress=(snow.liftProgress+dt/6000)%1;
   advanceVillageWeather(dt);
   for(const hit of snow.fallenLamps.values())hit.age=Math.min(500,hit.age+dt);
   for(const hit of snow.brokenRails.values())hit.age=Math.min(500,hit.age+dt);
@@ -1339,7 +1362,7 @@ function snowPine(x,y,size,age=800){
   }
   ctx.restore();
 }
-function villagePeaks(){
+function villagePeaks(atDepth){
   rect(VILLAGE.west,-900,VILLAGE.width,1080,seaGradient(0,180,['#5fa4de','#b8e8f9','#fff3c8']));
   for(let i=Math.floor(VILLAGE.west/159);i<=10;i++){
     const x=i*159,h=110+seaNoise(i)*77;
@@ -1359,7 +1382,6 @@ function villagePeaks(){
     if(snowVisible(x,y))snowPine(x,y,.6+seaNoise(i)*.8);
   }
   // A groomed downhill run and working chairlift above the lodge.
-  const top=[152,48],base=[312,306];
   polygon([[125,62],[185,58],[239,117],[226,161],[310,224],[336,306],[149,306],[200,237],[154,180],[176,130]],seaGradient(60,306,['#fcffff','#c5e3f7','#deeffb']));
   characterLimb([[145,78],[201,123],[188,179],[234,231],[209,280]],'#f9fdff',4);
   rect(128,56,26,17,'#905135');rect(130,58,22,6,'#304b62');
@@ -1370,19 +1392,7 @@ function villagePeaks(){
       rect(x+side*19,y-12,1.5,13,'#34476c');rect(x+side*19,y-12,8,6,i%2?'#2384be':'#df423d');
     }
   }
-  for(const t of [0,.5,1]){
-    const x=top[0]+160*t,y=top[1]+258*t;
-    rect(x-2,y,4,33,'#425673');rect(x-14,y-2,28,4,'#2d4660');
-  }
-  for(const side of [-1,1]){
-    const x=top[0]+side*12;
-    characterLimb([[x,top[1]],[base[0]+side*12,base[1]]],'#395774',1);
-    for(let i=0;i<6;i++){
-      const t=(i+(side>0?frame*.002:1-frame*.002)%1+6)%6/6;
-      const a=x+160*t,b=top[1]+258*t;
-      rect(a-1,b,2,11,'#35577b');rect(a-7,b+8,14,7,'#ab3640');rect(a-7,b+8,14,2,'#feefdf');
-    }
-  }
+  queueVillageLift(atDepth);
 }
 function villageHarbour(){
   rect(VILLAGE.west,868,VILLAGE.width,1000,seaGradient(868,1000,['#579cc4','#266992','#174c79']));
@@ -2207,7 +2217,7 @@ function villageTerrain(atDepth){
     if(fall?.age===shovelFallTime)drawPlantedShovel(x,y,fall);
     else atDepth(y,()=>drawPlantedShovel(x,y,fall));
   }
-  if(camera.y<335)villagePeaks();
+  if(camera.y<350)villagePeaks(atDepth);
   if(camera.y+snow.view.viewHeight>847)villageHarbour();
   for(const tree of villageTrees){
     const {x,y,size}=tree;
@@ -2533,6 +2543,7 @@ function drawVillageWipeout(p,w){
   }
 }
 function drawVillage(){
+  if(snow.ski&&snow.ski.phase!=='lift')return drawSlope(snow.ski);
   if(snow.sled)updateSpeedGauge(snow.sled.speed,snowmobileTopSpeed);
   frame++;
   const p=state.village,air=snow.sled?.air;
@@ -2540,11 +2551,19 @@ function drawVillage(){
   const lift=air?sledAirLift(air):0;
   const excess=air?Math.max(0,lift+64-WORLD.viewHeight/2):0;
   const extra=excess<24?excess*excess/48:excess-12;
-  const h=WORLD.viewHeight+1.5*extra,scale=WORLD.viewHeight/h,w=WORLD.viewWidth/scale;
+  const rideZoom=snow.ski?1+.58*skiEase(snow.ski.lift*5):1;
+  const h=(WORLD.viewHeight+1.5*extra)/rideZoom,scale=WORLD.viewHeight/h,w=WORLD.viewWidth/scale;
   snow.view={viewWidth:w,viewHeight:h};
   camera.x=Math.max(VILLAGE.west,Math.min(VILLAGE.west+VILLAGE.width-w,p.x-w/2));
+
   const lookNorth=seaClamp((395-p.y)/180,0,1)*h*.25;
   camera.y=Math.max(0,Math.min(VILLAGE.height-h,p.y-h/2-lookNorth));
+  if(snow.ski){
+    const [x,y]=liftPoint(snow.ski.lift);
+    const follow=skiEase(snow.ski.lift*8);
+    camera.x+=(x-w/2-camera.x)*follow;
+    camera.y+=(y+16-h*.54-camera.y)*follow;
+  }
   // Northern ramps can carry the rider above the map boundary.
   if(air)camera.y=Math.min(camera.y-extra*.5,p.y-lift-48-extra*.25);
   ctx.save();ctx.scale(scale,scale);ctx.translate(-camera.x,-camera.y);
@@ -2587,13 +2606,13 @@ function drawVillage(){
   }
   const farFall=snow.wipeout?.side===-1&&!snow.wipeout.rollover;
   const headY=p.y-(air?lift:meadowSurface(p.x,p.y)?.lift??0)-(snow.sled?25:snow.ride==='snowcat'?22:16);
-  if(!farFall)atDepth(p.y,()=>{
+  if(!snow.ski&&!farFall)atDepth(p.y,()=>{
     if(snow.wipeout)return drawVillageWipeout(p,snow.wipeout);
     drawVillageExplorer(p);
   },snow.wipeout?null:{x:p.x,y:headY});
   paint();
   if(farFall)drawExplorerPointer(p.x,headY);
-  if(snow.target){
+  if(!snow.ski&&snow.target){
     ctx.save();ctx.translate(p.x,p.y-12);ctx.rotate(Math.atan2(snow.target.y-p.y+12,snow.target.x-p.x));
     polygon([[48,0],[33,-9],[36,0],[33,9]],'#704c24');
     polygon([[45,0],[35,-6],[38,0],[35,6]],'#ffce41');ctx.restore();
@@ -2611,7 +2630,7 @@ function drawVillage(){
     const r=i<85?1:1.2+seaNoise(i+3);
     ellipse(x,y,r,r*.9,'#ffffffbd');
   }
-  villageMap();
+  if(!snow.ski)villageMap();
 }
 function villageSnowman(x,y,hit){
   ctx.save();ctx.translate(x,y);ellipse(5,0,15,4,'#6899c34f');

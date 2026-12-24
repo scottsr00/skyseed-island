@@ -167,6 +167,7 @@ if(boatUnderConstruction('yacht'))return;
 const p=boatExplosions.get('yacht')||yachtPose(yachtSession?.clock||0);
 if(p.x<camera.x-180||p.x>camera.x+WORLD.viewWidth+180||p.y<camera.y-110||p.y>camera.y+WORLD.viewHeight+110)return;
 if(yachtSession)drawYachtJetWash(yachtSession.clock);
+else if(!boatExplosions.has('yacht'))drawIdleBoatRipples(p.x,p.y,p.heading,75,-69,33,1);
 drawYachtHull(p);
 }
 function drawYachtDeck(step){

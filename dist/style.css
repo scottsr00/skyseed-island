@@ -1057,3 +1057,44 @@ button{border-radius:var(--action-button-radius)!important}
 #skiBench button:is(:hover,:focus-visible) {outline:3px dashed white;outline-offset:-4px;box-shadow:inset 0 0 0 5px #163b57}
 .ski-deck span {margin:4px 0;border-block:3px solid #55718b;background:linear-gradient(90deg,#f6f6de 15%,#344e62 15% 72%,#f6f6de 72% 90%,#344e62 90%)}
 .ski-actions {margin:16px 0 2px;font-size:13px}
+
+#summit{width:min(560px,94vw);max-width:94vw;max-height:94dvh;overflow:auto;color:#133754;background:linear-gradient(#e1f5ff,#fff);border:3px solid white;border-radius:22px;padding:20px;box-shadow:0 16px 54px #12335066}
+body:has(#skiControls:not([hidden]) #skiJump[hidden]) .joystick,body:has(#summit[open]) #skiExit{visibility:hidden}
+#summit::backdrop{background:#10355550}
+#summit h2{margin:0;text-align:center;color:#143b5b;font-size:26px}
+#summit fieldset{padding:0;border:0;margin:12px 0;min-width:0}
+#summit legend{font-size:14px;font-weight:800;margin-bottom:5px}
+.summit-options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.summit-options label{position:relative;cursor:pointer}
+.summit-options input{position:absolute;opacity:0;width:1px;height:1px}
+.summit-options span{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:74px;text-align:center;background:white;border:2px solid #a4c4dc;border-radius:12px;font-size:16px;font-weight:800;box-shadow:0 3px #bad2e1}
+.summit-options small{font-size:12px;font-weight:500;margin-top:3px}
+.summit-options label:hover span{border-color:#287aa9}
+.summit-options input:checked+span{background:#164e76;color:white;border-color:#164e76;box-shadow:0 3px #093556}
+.summit-options input:disabled+span{cursor:default;background:#e3ecf2;color:#53687c;border-color:#cfdee8}
+.summit-options input:focus-visible+span{outline:3px solid #efab24;outline-offset:2px}
+.green-run{color:#32cc82}.blue-run{color:#237adb}
+#skiReport{white-space:pre-line;text-align:center;font-size:14px;line-height:1.35;margin:6px 0}
+#skiReport:empty{display:none}
+#skiHelp,#skiGearLabel{font-size:14px}
+#skiHelp summary{cursor:pointer;margin:9px 0;color:#205f87}
+#summit footer{display:flex;gap:10px}
+#summit footer button{flex:1;padding:10px 3px;font-size:15px}
+#summit #skiStart{background:#ffbd44;color:#19314c}
+@media(max-width:520px),(max-height:500px){
+  #summit{padding:10px 14px;font-size:13px;line-height:1.2}
+  #summit h2{font-size:19px}
+  #summit fieldset{margin:6px 0}
+  #summit legend,#skiReport,#skiHelp,#skiGearLabel{font-size:12px}
+  .summit-options{gap:5px}
+  .summit-options span{font-size:13px;min-height:50px;line-height:1.2;padding:2px;height:100%}
+  .summit-options small{font-size:11px}
+  #summit footer button{font-size:13px;padding:6px 2px}
+}
+#skiControls button{position:fixed;left:3%;bottom:32%;z-index:50;touch-action:none;user-select:none}
+#skiControls #skiJump{bottom:10%;border-radius:50%;width:72px;height:72px;background:#ffbd44;color:#172e48}
+body:has(#skiControls:not([hidden])) :is(.map-corner-icons,.map-hud,.map-control-panel,.map-icon-rail){visibility:hidden}
+#skiControls #skiExit{bottom:calc(10% + 86px);min-height:40px;min-width:60px}
+#skiTricks{position:fixed;left:calc(3% + 78px);bottom:10%;z-index:50}
+#skiTricks button{position:static;min-height:44px;margin-right:4px}
+@media(max-width:600px){#skiTricks button{display:block;font-size:12px;min-height:38px;margin:3px}}

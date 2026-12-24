@@ -15,6 +15,7 @@
 | `dist/crossing.js` | [West Passage](activities.md#west-passage) channel, ferry crossing, chase camera and controls |
 | `dist/surfing.js` | Surf rental/session, coastal waves, surfing physics and rendering |
 | `dist/neighbors.js` | Resident requests, route games, skill selection and friendship rewards |
+| `dist/downhill.js` | [Chairlift and downhill skiing](world-and-travel.md#downhill-skiing) within the village session |
 | `dist/village.js` | [Frostpine Village](world-and-travel.md#frostpine-village) travel, equipment, sites, trails and rendering |
 | `dist/scenery.js` | Island terrain, destination landmarks, map labels and discovery badges |
 | `tests/game.test.cjs` | Node test suite and VM/DOM substitute |

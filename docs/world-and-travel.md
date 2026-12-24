@@ -264,9 +264,67 @@ pine positions across math levels. Replanting leaves groomed trails intact.
 Both machines use energy while occupied, including while stationary. At zero the explorer switches to skis after stopping. The field journal can point to any stop with a gold arrow.
 
 `dist/village.js` defines `villageSites`, `villageNearby()`, `useVillageSite()` and
-`advanceVillage()`. The ski lift at Summit Lodge, skating rink with hockey goals and curling
-club offer [village quizzes](learning-and-rewards.md#discoveries-and-upgrades) while
-their sports games are pending. Use the site kind to route future activities.
+`advanceVillage()`. Summit Lodge, the skating rink and curling club offer [village quizzes](learning-and-rewards.md#discoveries-and-upgrades) at their doors.
+
+### Downhill skiing
+
+Press E or tap Ride lift beside the lower tower to the right of Summit Lodge.
+The chair takes six seconds to reach the summit. `liftPoint()` anchors the
+camera, cables and chairs to the same path. `queueVillageLift()` sorts the
+uphill chairs in front of the supports and the return chairs behind them. The camera zooms from a wide
+view of the slope to the skier before the summit menu opens. Select a run and
+a game style (Race, Freestyle or Free ski), then choose Start run. Timing and
+energy use begin when the run starts. Expand How to ski to review controls.
+Steer with WASD, arrows or the stick. Push forward to tuck or back to brake.
+Hold left or right to load the ski edges and carve an arc. Start the next turn
+before reaching the gate to allow time for the weight transfer. Release to
+gradually return downhill. `carveSlope()` uses speed, edge pressure and snow
+conditions to bend the path. `skiEdgePoint()` locates each track and spray plume.
+Hold Space or Jump and release to jump. Steer in flight to build rotation.
+Release a little early to coast through the end of the spin. Land facing either
+direction. A half-turn switches stance, and another half-turn switches back.
+Backward skiing keeps left and right controls but reduces steering and lean.
+Press Space again for a grab, F for a front flip, R for a roll or B for a back
+flip. Touch players use Grab and the airborne trick buttons. Combine a grab, a roll, a steering spin and either flip on one jump.
+Each trick runs on its own timer. Front and back flips share one timer. Start early enough to finish before touchdown. Clean landings award
+50 points plus 125 per half-turn, 100 per grab and 250 per flip or roll.
+`racerPose()` bends the knees and elbows around the boots and grips, tucks the
+skis toward the body at the apex and extends the legs for touchdown. `racerMesh()`
+projects the clothing and equipment from the same joints through spins and falls.
+`drawRacerShadow()` casts the posed skier, skis and poles onto the snow before
+drawing spray. The shadow softens with height and follows the curved jumps.
+Paired pennants mark sculpted snow jumps. The packed centre gives full lift
+and the rounded shoulders give smaller hops. `jumpSurface()` supplies the
+same curved profile for rendering and takeoff. `skiDrop()` combines the sustained
+grade of each trail with rolling terrain. Clover Glade, Bluebird and Raven Ridge
+drop 68, 78 and 88 metres per 100 horizontal metres on average, respectively.
+The local grade drives the chase camera and acceleration.
+Carving and braking throw powder from the edges. A clean landing compresses the
+skier’s legs. All three modes allow skiing through the glades on either side.
+`powderDepth()` blends to deeper snow over six metres. The steeper trails
+keep the skier moving through powder, where drag is higher, edge grip is lower
+and tracks are deeper than on the groomed run. An arrow shows the direction and distance
+back to the nearest trail edge. The same downhill distance finishes a run in
+the forest, and missed race gates still count.
+
+`forestRow()` places the same firs and cabins for rendering and collision checks.
+Hitting a fir nudges the skier back and to the side while snow shakes loose
+from the branches. The skier stays upright and resumes gliding after 0.22 seconds.
+Hitting a cabin or landing sideways starts a 1.65-second wipeout. `startSkiFall()`
+captures impact speed and direction. `tumble()` carries the skier into a shoulder
+slide with a second burst of powder on contact. Deep snow shortens the slide.
+The skier braces, gathers the skis and glides toward the trail. Race time
+continues during recovery.
+
+Race adds two seconds per missed flag pair. Beat an average of 15 m/s for a bonus.
+Freestyle gives one bonus crystal per 300 points up to three. Every finish pays
+one, two or three crystals by trail difficulty. Clover Glade unlocks gold skis and
+Bluebird, which unlocks a glacier jacket and Raven Ridge. Uncheck Wear unlocked gear
+to use the explorer's usual clothing and ski design.
+
+`boardLift()`, `advanceSlope()` and `drawSlope()` in `dist/downhill.js` own the
+temporary `snow.ski` session. Runs use shared energy and can finish at zero.
+Escape or Exit returns to the boarding spot. Reloading does the same.
 
 ## Energy
 

@@ -299,6 +299,7 @@ player.x=shore.x;player.y=shore.y;if(dragonFlight)dismountPetDragon();recordIsla
 toast('Out of energy! You are safely back on land. Rest or help a neighbor.');
 }
 function currentEnergyActivity(){
+if(snow?.ski)return snow.ski.phase==='run'?'downhill':null;
 if(snow)return snow.ride==='skis'||snow.ride==='walking'?null:snow.ride;
 if(ferryCrossing)return ferryCrossing.phase==='sailing'?'crossing':null;
 if(skydive)return skydiveEnergyActivity();
@@ -343,7 +344,7 @@ keys.clear();save();updateFishing();toast('Out of energy! Walk to recharge or he
 // Let a round resolve, or a driver stop, before enforcing the entry gate.
 function finishingTurn(activity){
   switch(activity){
-    case 'quad':case 'motocross':case 'volleyball':case 'surfing':case 'crossing':return true;
+    case 'downhill':case 'quad':case 'motocross':case 'volleyball':case 'surfing':case 'crossing':return true;
     case 'snowmobile':case 'snowcat':return snow.moving||snow.sled?.air||Math.abs(snow.sled?.speed||0)>.01;
     case 'plane':return planeSession.phase!=='taxi'||Math.abs(planeSession.speed)>.01;
     case 'frisbee':return !!frisbeeGame.disc;
@@ -7761,14 +7762,35 @@ ctx.transform(1,0,-Math.sin(heading)*sr/.85,cr-Math.cos(heading)*sr/.85,0,0);
 cavernFlag(0,0,31,travelHeading,boatBuildPart(rebuilding,'pole'),boatBuildPart(rebuilding,'flag'));
 ctx.restore();
 }
+function drawIdleBoatRipples(x,y,heading,bow,stern,beam,strength){
+const phase=frame/144+x*.013+y*.017;
+ctx.save();ctx.translate(x,y+2);ctx.rotate(heading);
+ctx.lineCap='round';ctx.strokeStyle='#dcfff7';
+for(let ring=0;ring<2;ring++){
+const age=(phase+ring*.5)%1,spread=2+age*13;
+ctx.globalAlpha=strength*.53*Math.sin(Math.PI*age)*(1-age*.55);
+ctx.lineWidth=1.45-age*.7;
+for(let i=0;i<6;i++){
+const angle=i*Math.PI/3+.16*Math.sin(phase*2+i*4+ring);
+const span=i%3?.32:.48;
+ctx.beginPath();
+ctx.ellipse((bow+stern)/2,0,(bow-stern)/2+spread,beam+spread,0,angle-span,angle+span);
+ctx.stroke();
+}
+}
+ctx.restore();
+}
 // Sample the exposed side of the tapered hull as the southbound crest passes.
 // Wave phase drives the spray even on an unattended boat with no motion clock.
 function drawIdleBoatSplash(x,y,heading,vessel){
-if(y<beachShoreY(x)-SURF_SWELL_START-65||x<camera.x-60||x>camera.x+WORLD.viewWidth+60||y<camera.y-60||y>camera.y+WORLD.viewHeight+90)return;
+if(x<camera.x-60||x>camera.x+WORLD.viewWidth+60||y<camera.y-60||y>camera.y+WORLD.viewHeight+90)return;
 const motion=vessel==='tow'?wakeboardRide||wakeboardBoatTrip:vessel==='plane'?planeSession&&{velocity:planeSession.speed,waveHeight:planeSession.alt}:boating&&activeVessel===vessel?boatMotion:null;
 if(motion&&(Math.abs(motion.velocity)>=12||motion.waveHeight>0))return;
+const edge=BOAT_WAKE_HULLS[vessel].edge;
+if(vessel!=='plane')drawIdleBoatRipples(x,y,heading,edge[0][0],edge.at(-1)[0],Math.max(...edge.map(p=>p[1])),1-Math.abs(motion?.velocity||0)/12);
+if(y<beachShoreY(x)-SURF_SWELL_START-65)return;
 const time=state.surfRental?surfClock:frame*16.667;
-const edge=BOAT_WAKE_HULLS[vessel].edge,c=Math.cos(heading),s=Math.sin(heading);
+const c=Math.cos(heading),s=Math.sin(heading);
 const hull=[...edge.slice(1).reverse().map(([a,b])=>[a,-b]),...edge].map(([a,b])=>[x+a*c-b*s,y+a*s+b*c]);
 ctx.save();ctx.lineCap='round';
 for(let i=0;i<3;i++){

@@ -210,6 +210,10 @@ rooster tail stays full-sized under forward throttle even from a standstill. Low
 restores propulsion; spray fades after releasing the throttle. Holding Space does not repeat trim
 changes, and Space still casts while fishing.
 
+In calm water, `drawIdleBoatRipples()` draws expanding arcs around floating hulls,
+including unattended boats and the docked yacht. The arcs fade as boats accelerate
+and disappear at 12 units of speed or when the hull lifts clear of the water.
+
 Beach waves pass behind boat hulls. Below the 12-unit launch threshold,
 `drawIdleBoatSplash()` samples the wave-facing edges of the tapered hull and
 throws foam and droplets outward as the crest reaches each section. The wave
