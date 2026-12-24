@@ -125,7 +125,7 @@ g.run("switchAge('invalid')");assert.equal(g.run('ageLevel'),'9-10');
 });
 
 test('world has seventeen islands plus Mainland Beach, Baja Bonanza, and Redline Ridge and allows cavern access without a permanent pass',()=>{
-const g=game();assert.equal(g.run('WORLD.width*WORLD.height'),960*600*20);assert.equal(g.run('islandPolys.length'),20);
+const g=game();assert.equal(g.run('WORLD.width*WORLD.height'),960*600*24);assert.equal(g.run('islandPolys.length'),20);
 assert.equal(g.run('canWalk(740,483)'),true);g.run('state.ferryTicket=true');assert.equal(g.run('canWalk(740,483)'),true);
 assert.equal(g.run('canWalk(600,350)'),false);
 // Trace the eastern island walkways and the shorter southern ferry pier.
@@ -1245,7 +1245,7 @@ g.node('#profileName').value='Power Explorer';g.run('createProfile()');assert.eq
 });
 
 test('swimmers can land on all twelve outer islands and still pass underneath their piers',()=>{
-const g=game();assert.equal(g.run('boatIslands.length'),12);assert.equal(g.run('WORLD.width*WORLD.height'),960*600*20);
+const g=game();assert.equal(g.run('boatIslands.length'),12);assert.equal(g.run('WORLD.width*WORLD.height'),960*600*24);
 const start=g.run('JSON.stringify([player.x,player.y])');g.run('visit(5);visitBoatIsland(0)');assert.equal(g.run('JSON.stringify([player.x,player.y])'),start);
 for(let i=0;i<12;i++){
 g.run(`state.boatIsland=null;swimming=true;player.x=boatIslands[${i}].dock.x;player.y=boatIslands[${i}].dock.y+12`);
@@ -1506,6 +1506,21 @@ g.run('state.wakeboard=true;visitWatersportsDock();startWakeboarding()');g.node(
 g.run('state.wakeboard=true;visitWatersportsDock();startWakeboarding()');g.node('#resetBtn').onclick();g.node('#confirmReset').onclick();assert.equal(g.run('wakeboardRide'),null);assert.equal(g.run('state.wakeboard'),false);
 });
 
+test('tow course, return and pickup leave room for the rider and wake before the first beach swell',()=>{
+const g=straightWakeboardRun();
+g.run(`const clearance=p=>beachShoreY(p.x)-SURF_SWELL_START-p.y;
+let closestSwell=Infinity;
+for(let d=0;d<WAKEBOARD_COURSE.length;d+=3){
+ const pose=wakeboardCoursePose(d);
+ closestSwell=Math.min(closestSwell,clearance(pose));
+}
+// A fall on the beach side of the boat would send a full pickup circle into the break.
+player.y=ride.boat.y+115;
+beginWakeboardPickup(ride);
+for(let i=0;i<=192;i++)closestSwell=Math.min(closestSwell,clearance(pickupBoatPose(ride.pickup,i/192)))`);
+assert.ok(g.run('closestSwell>=200'));
+});
+
 test('programmed tow course and docking approach keep the whole boat clear of islands and timber',()=>{
 const g=game();
 for(let distance=0;distance<g.run('WAKEBOARD_COURSE.length');distance+=3){
@@ -1529,11 +1544,28 @@ for(let i=0;i<90;i++)g.run('advanceSwimming(40)');
 assert.equal(g.run(`wakeboardBoatTrip.wake.some(w=>w.serial===${first.serial})`),false);assert.equal(g.run('wakeboardBoatTrip.wake.every(w=>w.age<1800)&&wakeboardBoatTrip.wake.length<=112'),true);
 });
 
-test('long tow rope attaches at the stern and constrains the handle without pushing a slack rider',()=>{
+test('the rope starts at the ski bar pin through hull roll and pitch',()=>{
+const g=straightWakeboardRun();
+g.run(`let pin,origin;
+const limb=characterLimb;
+characterLimb=(points,color,...args)=>{
+ if(color==='#ff723b')pin=points.at(-1);
+ limb(points,color,...args);
+};
+for(const roll of [-.16,0,.16])for(const heading of [0,.9,Math.PI,4.8]){
+ Object.assign(ride,{roll,heading,velocity:roll?140:0});
+ drawWatersportsBoat();
+ ctx.moveTo=(x,y)=>{origin=[x,y]};
+ drawTowRope(ride,wakeboardHandle(ride));
+ if(!pin||pin.some((v,i)=>Math.abs(v-origin[i])>1e-6))throw Error('rope detached from tower');
+}`);
+});
+
+test('long tow rope attaches at the raised ski bar and constrains the handle without pushing a slack rider',()=>{
 const g=game();g.run('state.wakeboard=true;visitWatersportsDock();startWakeboarding()');
 assert.ok(g.run('WAKEBOARD_ROPE')>70);
-assert.equal(g.run('wakeboardTowPoint(wakeboardRide.boat,0).x'),g.run('wakeboardRide.boat.x-TOW_TRANSOM-2'));
-assert.ok(Math.abs(g.run('(()=>{const a=wakeboardTowPoint(wakeboardRide.boat,wakeboardRide.heading),h=wakeboardHandle(wakeboardRide);return Math.hypot(h.x-a.x,h.y+6-a.y);})()')-g.run('WAKEBOARD_ROPE'))<1e-6);
+assert.equal(g.run('wakeboardTowPoint(wakeboardRide.boat,0).x'),g.run('wakeboardRide.boat.x+TOW_BAR'));
+assert.ok(Math.abs(g.run('(()=>{const a=wakeboardTowPoint(wakeboardRide.boat,wakeboardRide.heading),h=wakeboardHandle(wakeboardRide);return Math.hypot(h.x-a.x,h.y+6-a.y,TOW_PIN-6);})()')-g.run('WAKEBOARD_ROPE'))<1e-6);
 const slack=JSON.parse(g.run(`(()=>{const boat={x:500,y:800},rider=initialWakeboardRider(boat,0),next=predictWakeboardRider(rider,boat,boat,0,0,16),anchor=wakeboardTowPoint(boat,0);return JSON.stringify({forward:next.x-rider.x,reach:Math.hypot(next.x-anchor.x,next.y-anchor.y)});})()`));
 assert.ok(slack.forward>0);assert.ok(slack.reach<g.run('WAKEBOARD_ROPE+WAKEBOARD_HANDLE'));
 });
@@ -1544,7 +1576,7 @@ for(const heading of [0,Math.PI/2,Math.PI,-.73]){
 g.run(`(()=>{
  const heading=${heading},c=Math.cos(heading),s=Math.sin(heading);
  const boat={x:500,y:800},eye=wakeboardTowPoint(boat,heading);
- const reach=WAKEBOARD_ROPE+WAKEBOARD_HANDLE;
+ const reach=towSpan()+WAKEBOARD_HANDLE;
  const ride={boat,heading,lift:0,taut:true};
  const step=(along,travel)=>{
   const from={x:eye.x+c*along,y:eye.y+s*along,vx:c*150,vy:s*150};
@@ -1677,13 +1709,13 @@ const g=game(null,{'skyseed-profiles-v1':JSON.stringify({active:'legacy',profile
 assert.equal(g.run('state.beachPass'),true);g.run('state.crystals=60;buyBeachPass()');assert.equal(g.run('state.crystals'),60);
 const restored=game(null,g.snapshot());assert.equal(restored.run('currentProfile().beachPass'),true);assert.equal(restored.run('"anchor" in state'),false);
 });
-test('five lifeguard stations cover the whole beach at even intervals',()=>{
+test('six lifeguard stations cover the whole beach at even intervals',()=>{
 const g=game();const stations=JSON.parse(g.run('JSON.stringify(BEACH_LIFEGUARDS)'));
-assert.equal(stations.length,5);
-const spacing=g.run('WORLD.width/5');
+assert.equal(stations.length,6);
+const spacing=g.run('WORLD.width/6');
 for(let i=0;i<stations.length;i++){
 assert.equal(stations[i].y,g.run(`beachShoreY(${stations[i].x})+65`));
-assert.equal(stations[i].x,g.run(`WORLD.left+WORLD.width*(${i}+.5)/5`));
+assert.equal(stations[i].x,g.run(`WORLD.left+WORLD.width*(${i}+.5)/6`));
 if(i)assert.equal(stations[i].x-stations[i-1].x,spacing);
 }
 g.run('player.x=BEACH_LIFEGUARDS[2].x;player.y=1750;draw()');
@@ -2410,48 +2442,371 @@ g.run('for(let i=0;i<60&&!ride.taut;i++)advanceWakeboarding(16)');
 assert.ok(g.run('ride.taut&&ride.sink<.1'));
 });
 
-test('Space gives a small flat-water hop and a taut arc toward the boat',()=>{
+test('Space gives a small flat-water hop and a taut arc under the raised ski bar',()=>{
 const g=straightWakeboardRun();
 g.run(`const pressSpace=repeat=>window.listeners.keydown.find(l=>!l.capture).handler({key:' ',repeat,target:canvas,preventDefault(){}});
 const reach=()=>{const a=wakeboardTowPoint(ride.boat,ride.heading);return Math.hypot(player.x-a.x,player.y-a.y)};
 const initial=reach();
 pressSpace(true)`);
 assert.ok(!g.run('ride.airborne'));
-g.run('pressSpace(false);advanceWakeboarding(128);const speed=ride.verticalSpeed;pressSpace(true)');
+g.run('pressSpace(false);const launchSpeed=ride.verticalSpeed;advanceWakeboarding(128);const speed=ride.verticalSpeed;pressSpace(true)');
 assert.ok(g.run('!ride.spin'));
-g.run('pressSpace(false)');
-assert.ok(g.run('ride.spin?.progress===0'));
-assert.ok(g.run('ride.airborne&&ride.verticalSpeed===speed&&ride.lift>5&&ride.lift<10&&reach()<initial'));
+
+assert.ok(g.run('launchSpeed>65&&ride.airborne&&ride.verticalSpeed===speed&&ride.lift>5&&ride.lift<10&&reach()>initial'));
 assert.ok(g.run(`(()=>{
- for(let i=0;i<24&&ride.airborne;i++){
+ for(let i=0;i<28&&ride.airborne;i++){
   advanceWakeboarding(16);
-  if(Math.abs(Math.hypot(reach(),ride.lift)-initial)>1e-6)return false;
+  const length=Math.hypot(reach()-WAKEBOARD_HANDLE,TOW_PIN-6-ride.lift);
+  if(length>WAKEBOARD_ROPE+1e-6||WAKEBOARD_ROPE-length>(ride.airborne?1e-6:.5))return false;
  }
  return !ride.airborne&&!ride.spin&&ride.landing>0;
 })()`));
 });
 
+test('a clean wake launch adds hang time for a late roll at the same peak height',()=>{
+const g=straightWakeboardRun();
+g.run(`ride.wave={crest:10,offset:0};jumpWakeboard();
+advanceWakeboarding(672);jumpWakeboard('f');advanceWakeboarding(400)`);
+assert.ok(g.run('ride.airborne&&ride.spin.progress>=.96'));
+assert.ok(g.run('Math.abs(ride.peak-29)<.5'));
+g.run('advanceWakeboarding(80)');
+assert.ok(g.run('!ride.airborne&&!ride.pickup&&ride.heat.tricks===150'));
+});
+
 test('airborne 360 passes the taut handle behind the back once and resets on landing',()=>{
 const g=straightWakeboardRun();
-g.run(`jumpWakeboard();advanceWakeboarding(32)`);
+g.run(`ride.wave={crest:10,offset:0};jumpWakeboard();advanceWakeboarding(32)`);
 const button=g.node('#mapWakeboardJump');
 assert.match(button.textContent,/360/);
 button.onclick();
 g.run(`const spin=ride.spin,quarter=spin.duration/4;
 const spinPose=()=>watersportsRiderPose(ride);
-advanceWakeboarding(quarter);jumpWakeboard()`);
+advanceWakeboarding(quarter)`);
 assert.ok(g.run('ride.spin===spin&&spinPose().release.join()==="0,1"'));
 g.run('advanceWakeboarding(quarter);const back=spinPose(),bar=wakeboardHandle(ride)');
 assert.ok(g.run('back.release.every(x=>x===0)&&back.facing[0]*bar.dx+back.facing[1]*bar.dy<-.99'));
 assert.ok(g.run('(bar.x-back.chest[0])*back.facing[0]+(bar.y-back.chest[1])*back.facing[1]<0'));
 g.run('advanceWakeboarding(quarter)');
 assert.ok(g.run('spinPose().release.join()==="1,0"'));
-g.run('advanceWakeboarding(quarter);jumpWakeboard()');
+g.run('advanceWakeboarding(quarter)');
 assert.ok(g.run('ride.spin===spin&&spin.progress===1&&spinPose().release.every(x=>x===0)'));
-g.run('advanceWakeboarding(80)');
-assert.ok(g.run('!ride.airborne&&!ride.spin'));
+g.run('advanceWakeboarding(100)');
+assert.ok(g.run('ride.airborne&&ride.spin.progress===1'));
+g.run('advanceWakeboarding(100)');
+assert.ok(g.run('!ride.airborne&&!ride.spin&&!ride.pickup'));
 assert.match(button.textContent,/Jump/);
 assert.equal(button.disabled,false);
+});
+
+function wakeboardKeys(){
+const g=straightWakeboardRun();
+g.run(`const press=(key,repeat=false)=>window.listeners.keydown.find(l=>!l.capture).handler({key,repeat,target:canvas,preventDefault(){}});
+const release=key=>window.listeners.keyup[0].handler({key});
+const lowJump=key=>{press(' ');advanceWakeboarding(64);press(key);advanceWakeboarding(480);};`);
+return g;
+}
+
+function wakeboardTrickRun(cut=640){
+const g=wakeboardKeys();
+g.run(`keys.add('up');advanceWakeboarding(${cut});keys.clear();keys.add('down');
+for(let i=0;i<90;i++){
+ advanceWakeboarding(16);
+ if(ride.wave?.offset<=0){press(' ');break;}
+}
+keys.clear();
+const land=()=>{for(let i=0;i<110&&ride.airborne;i++)advanceWakeboarding(16);};`);
+assert.ok(g.run('ride.airborne'));
+return g;
+}
+
+test('wakeboard Space taps extend a continuous 360 to 540 or 720 and score only the final spin',()=>{
+for(const taps of [1,2,3]){
+const g=wakeboardTrickRun();
+g.run("press(' ');advanceWakeboarding(96);press(' ',true)");
+assert.equal(g.run('ride.spin.trick'),'360');
+for(let i=1;i<taps;i++){
+ const button=g.node('#mapWakeboardJump');
+ assert.match(button.textContent,i===1?/540/:/720/);
+ const heading=g.run('watersportsRiderPose(ride).heading');
+ if(taps===2)button.onclick();else g.run("press(' ')");
+ assert.ok(Math.abs(g.run('watersportsRiderPose(ride).heading')-heading)<1e-8);
+ g.run('advanceWakeboarding(96);drawWatersports()');
+}
+if(taps===3)g.run("press(' ')");
+g.run('land()');
+assert.ok(g.run('!ride.pickup&&!ride.spin&&!ride.combo&&ride.heat.falls===0'));
+assert.equal(g.run('ride.heat.lastTrick'),String(180+taps*180));
+assert.equal(g.run('ride.heat.tricks'),100*taps);
+assert.equal(g.run('!!ride.switchStance'),taps===2);
+}
+});
+
+test('wakeboard combinations play in order and award both tricks on one landing',()=>{
+const g=wakeboardTrickRun();
+g.run("press(' ');advanceWakeboarding(128);press('f');advanceWakeboarding(420)");
+assert.ok(g.run("ride.spin.trick==='f'&&ride.heat.score===0"));
+g.run('land()');
+assert.equal(g.run('ride.heat.lastTrick'),'360 + Front roll');
+assert.ok(g.run('ride.heat.tricks===250&&ride.heat.height===Math.round(ride.peak*4)&&!ride.pickup'));
+const held=wakeboardTrickRun();
+held.run("press('b');press('r');release('r');land()");
+assert.equal(held.run('ride.heat.lastTrick'),'Back roll + Superman');
+});
+
+test('wakeboard spins and combinations require both enough height and enough time',()=>{
+const medium=wakeboardTrickRun(528);
+medium.run("press(' ');press(' ');land()");
+assert.equal(medium.run('ride.heat.lastTrick'),'540');
+for(const moves of ["press(' ');press(' ');press(' ')","press(' ');press('f')","advanceWakeboarding(860);press(' ');press(' ');press(' ')"]){
+const g=wakeboardTrickRun(moves.startsWith('advance')?640:528);
+g.run(moves+';land()');
+assert.ok(g.run('ride.pickup&&ride.heat.falls===1&&ride.heat.score===0&&!ride.combo'));
+}
+});
+
+test('wakeboard jumps get full lip boost slightly early or late, tapering to a flat hop',()=>{
+const g=straightWakeboardRun();
+g.run(`const approach={...ride.rider};
+const launch=offset=>{
+ ride.rider={...approach};ride.airborne=false;
+ ride.wave=offset===null?null:{crest:10,offset};
+ jumpWakeboard();
+ return ride.verticalSpeed**2/(2*ride.jumpGravity);
+};
+const full=launch(0),flat=launch(null)`);
+for(const side of [-1,1]){
+ assert.equal(g.run(`launch(${side*3})`),g.run('full'));
+ assert.ok(g.run(`launch(${side*8})<full&&launch(${side*8})>flat`));
+ assert.equal(g.run(`launch(${side*15})`),g.run('flat'));
+}
+});
+
+test('wakeboard heat scores a real cross-wake 360 once and saves the age record',()=>{
+const g=wakeboardTrickRun(624);
+g.run(`press(' ');land();
+const heat=ride.heat,points=heat.score;
+advanceSwimming(80)`);
+assert.ok(g.run('heat.height===Math.round(ride.peak*4)&&heat.tricks===100&&heat.landings>150'));
+assert.ok(g.run('points===heat.height+heat.tricks+heat.landings&&heat.score===points'));
+assert.match(g.node('#wakeBonus').textContent,/PERFECT CREST/);
+const restored=game(null,g.snapshot());
+assert.equal(restored.run('state.wakeboardBest'),g.run('points'));
+assert.equal(restored.run('wakeboardRide'),null);
+assert.equal(restored.run("switchAge('7-8');state.wakeboardBest"),0);
+});
+
+test('wakeboard heat rewards difficulty, softer impact and the opposite crest most',()=>{
+const g=straightWakeboardRun();
+g.run(`function award(trick,speed,side,height){
+ const sample={peak:40,launchSide:1,wave:{side,crest:10,height},touchdown:{},heat:{score:0,height:0,tricks:0,landings:0}};
+ scoreWakeboardJump(sample,{combo:trick?[{trick}]:[],speed});
+ return sample.heat.score;
+}`);
+assert.ok(g.run("award('r',120,1,10)>award('b',120,1,10)&&award('f',120,1,10)>award('360',120,1,10)"));
+assert.ok(g.run('award(null,80,1,10)>award(null,140,1,10)'));
+assert.ok(g.run('award(null,140,-1,10)>award(null,140,-1,5)&&award(null,140,-1,5)>award(null,140,1,10)'));
+});
+
+test('wakeboard heat ignores missed pickups and ends on the fifth wipeout',()=>{
+const g=wakeboardKeys();
+g.run("lowJump('f');advanceSwimming(ride.pickup.duration+100)");
+assert.ok(g.run('ride.pickup.missed&&ride.heat.falls===1&&ride.heat.score===0'));
+assert.equal(g.node('#wakeFalls').textContent,'4 wipeouts left');
+for(let fall=2;fall<=5;fall++){
+g.run(`for(let i=0;i<1200&&ride.pickup;i++){
+ advanceWakeboarding(16);
+ if(ride.pickup&&!ride.pickup.grabbed&&pickupLine(ride).close)press('e');
+}
+advanceWakeboarding(400);lowJump('f')`);
+assert.equal(g.run('ride.heat.falls'),fall);
+if(fall===4)assert.equal(g.node('#wakeFalls').textContent,'1 wipeout left');
+}
+assert.ok(g.run('ride.heat.falls===5&&!wakeboardRide&&!wakeboardBoatTrip&&nearWatersportsDock()'));
+assert.equal(g.node('#wakeResults').open,true);
+assert.equal(g.node('#wakeReason').textContent,'5 wipeouts!');
+g.node('#wakeAgain').onclick();
+assert.ok(g.run('!wakeboardRide.heat.falls&&!wakeboardRide.heat.score'));
+assert.equal(g.node('#wakeFalls').textContent,'5 wipeouts left');
+});
+
+test('waterskis leave the wakeboard scoreboard hidden',()=>{
+const g=game();
+g.run('visitWatersportsDock()');
+g.run("state.waterskis=true;startWakeboarding('waterskis')");
+assert.ok(g.run('wakeboardRide&&!wakeboardRide.heat'));
+assert.equal(g.node('#wakeHeat').hidden,true);
+});
+
+test('front roll, back roll and Superman need air, accept a single press and land from a high wake',()=>{
+for(const key of ['f','b','r']){
+const g=wakeboardKeys();
+g.run(`press('${key}');ride.wave={crest:10,offset:0};press(' ');advanceWakeboarding(64);press('${key}',true)`);
+assert.ok(g.run('ride.airborne&&!ride.spin'));
+g.run(`press('${key}');release('${key}');advanceWakeboarding(400);drawWatersports()`);
+assert.equal(g.run('ride.spin.trick'),key);
+g.run('advanceWakeboarding(700)');
+assert.ok(g.run('ride.landing>0&&!ride.pickup&&!ride.airborne'));
+}
+});
+
+test('holding Superman pauses extension but leaves a fixed recovery before touchdown',()=>{
+for(const held of [480,700,760,1000]){
+const g=wakeboardKeys();
+g.run(`ride.wave={crest:10,offset:0};press(' ');advanceWakeboarding(64);press('r');
+advanceWakeboarding(360);const apexPose=ride.spin.progress;
+press('r',true);advanceWakeboarding(120);`);
+assert.ok(g.run('apexPose===.5&&ride.spin.progress===.5'));
+g.run(`advanceWakeboarding(${held}-480);release('r');advanceWakeboarding(1120-${held})`);
+assert.equal(g.run('!!ride.pickup'),held>700);
+assert.ok(g.run('!ride.spin&&!ride.airborne'));
+}
+});
+
+test('pickup holds a straight offshore heading before the first U-turn',()=>{
+const g=wakeboardKeys();
+g.run(`lowJump('b');const p=ride.pickup;
+const straight=pickupBoatPose(p,160/p.length)`);
+assert.ok(g.run('p.circle&&p.run>=160&&deepWater(straight.x,straight.y)'));
+assert.ok(g.run('straight.heading===p.heading&&Math.abs(straight.y-p.origin.y)<1e-6'));
+assert.ok(g.run('Math.abs(straight.x-p.origin.x+160)<1e-6'));
+});
+
+test('the swimmer is inside the return turn when the rope sweeps within reach',()=>{
+for(const bank of [-1,1]){
+const g=wakeboardKeys();
+g.run(`lowJump('b');const p=ride.pickup;p.bank=${bank};
+advanceWakeboarding(.75*p.duration-p.elapsed);
+const line=pickupLine(ride),dx=player.x-ride.boat.x,dy=player.y-ride.boat.y;
+const insideTurn=(x,y)=>p.bank*(y*Math.cos(ride.heading)-x*Math.sin(ride.heading));
+const mid=line.points[12];`);
+assert.ok(g.run('p.circle&&line.close&&!line.handle'));
+assert.ok(g.run('Math.abs(insideTurn(dx,dy)-p.radius)<.01'));
+assert.ok(g.run('insideTurn(mid.x-line.a.x,mid.y-line.a.y)>30'));
+}
+});
+
+test('pickup rope trails both turns, reaches the hand and straightens under pull',()=>{
+for(const bank of [-1,1]){
+const g=wakeboardKeys();
+g.run(`lowJump('f');const p=ride.pickup;p.bank=${bank};
+const curve=()=>{
+ const {points}=pickupLine(ride),a=points[0],m=points[12],b=points.at(-1);
+ return Math.hypot(m.x-(a.x+b.x)/2,m.y-(a.y+b.y)/2);
+};
+advanceWakeboarding(.24*p.duration-p.elapsed);
+const arc=pickupLine(ride),length=arc.points.slice(1).reduce((sum,q,i)=>sum+Math.hypot(q.x-arc.points[i].x,q.y-arc.points[i].y),0);`);
+assert.ok(g.run('curve()>10&&Math.abs(length-WAKEBOARD_ROPE)<.1'));
+g.run("advanceWakeboarding(.62*p.duration);press('e');const loose=curve()");
+assert.ok(g.run('p.grabbed&&!p.held&&loose>5'));
+g.run('advanceWakeboarding(.09*p.duration)');
+assert.ok(g.run('curve()<loose&&pickupLine(ride).points.some(q=>Math.hypot(q.x-player.x,q.y-player.y)<3)'));
+}
+});
+
+test('low tricks wipe out, circle safely and offer the rope again after a missed pass',()=>{
+for(const key of ['f','b','r',' ']){
+const g=wakeboardKeys();
+g.run(`lowJump('${key}');const p=ride.pickup,at={x:player.x,y:player.y};press('e');drawWatersports()`);
+assert.ok(g.run('p.radius>0&&!p.grabbed'));
+g.node('#challenge').showModal();
+const paused=g.run('p.elapsed');
+g.run("advanceWakeboarding(500);press('e')");
+assert.equal(g.run('p.elapsed'),paused);
+g.node('#challenge').close();
+g.run(`for(let i=0;i<2*p.duration;i+=16){
+ advanceWakeboarding(16);
+ if(!wakeboardHullClear(ride.boat,ride.heading)||Math.hypot(player.x-ride.boat.x,player.y-ride.boat.y)<55)throw Error('unsafe circle');
+ if(p.missed&&pickupLine(ride).close)break;
+}
+drawWatersports();press('e',true)`);
+assert.ok(g.run('p.missed&&!p.grabbed&&pickupLine(ride).close&&!pickupLine(ride).handle'));
+g.run("press('e');const startDistance=pickupLine(ride).d;advanceWakeboarding(480);drawWatersports()");
+assert.ok(g.run('p.grabbed&&!p.held&&pickupLine(ride).d>startDistance&&player.x===at.x&&player.y===at.y'));
+g.run('advanceWakeboarding(p.duration-p.elapsed+300)');
+assert.ok(g.run('p.held&&!ride.pickup&&wakeboardRide===ride&&ride.taut&&!wakeboardBoatTrip'));
+}
+});
+
+test('loose tow handle skips, splashes and settles on grab without moving the pickup target',()=>{
+const g=wakeboardKeys();
+g.run(`lowJump('b');const p=ride.pickup;
+let airborneTip=false,impact=false;
+for(let i=0;i<100;i++){
+ advanceWakeboarding(16);
+ airborneTip||=p.skip?.height>0;
+ impact||=!!p.skip?.splash;
+}
+const beforeDraw=JSON.stringify(p.skip),target=JSON.stringify(pickupLine(ride));
+drawWatersports();drawWatersports();`);
+assert.ok(g.run('airborneTip&&impact&&JSON.stringify(p.skip)===beforeDraw'));
+assert.ok(g.run('JSON.stringify(pickupLine(ride))===target'));
+g.run("advanceWakeboarding(.75*p.duration-p.elapsed);press('e')");
+assert.ok(g.run('p.grabbed&&!p.skip'));
+});
+
+test('the returning boat drags a bouncing handle until docking',()=>{
+const g=straightWakeboardRun();
+g.run(`finishWakeboarding();const trip=wakeboardBoatTrip,h=trip.loose;
+let landed=false,bounced=false;
+for(let i=0;i<120;i++){
+ advanceReturningWakeboardBoat(16);
+ if(h.splash)landed=true;
+ if(landed&&h.height>0)bounced=true;
+ const a=wakeboardTowPoint(trip.boat,trip.heading);
+ if(h.height<0||Math.hypot(h.x-a.x,h.y-a.y)>WAKEBOARD_ROPE+.001)throw Error('loose handle escaped line');
+}
+drawWatersports();`);
+assert.ok(g.run('landed&&bounced'));
+g.node('#challenge').showModal();
+g.run('const pausedHandle=JSON.stringify(h);advanceReturningWakeboardBoat(300)');
+assert.ok(g.run('JSON.stringify(h)===pausedHandle'));
+g.node('#challenge').close();
+g.run('advanceReturningWakeboardBoat(70000)');
+assert.ok(g.run('!wakeboardBoatTrip'));
+});
+
+test('a late handle grab resumes towing without launching the rider into the boat',()=>{
+const g=wakeboardKeys();
+g.run(`lowJump('b');const p=ride.pickup;
+advanceWakeboarding(p.duration-p.elapsed);
+press('e');`);
+assert.ok(g.run('p.held'));
+g.run(`for(let i=0;i<90;i++){
+ const x=player.x,y=player.y;
+ // A short remainder after the fixed 16 ms step must not amplify pickup corrections.
+ advanceWakeboarding(16.1);
+ if(Math.hypot(player.x-x,player.y-y)>3||Math.hypot(ride.rider.vx,ride.rider.vy)>160)throw Error('pickup speed spike');
+ if(Math.hypot(player.x-ride.boat.x,player.y-ride.boat.y)<WAKEBOARD_ROPE)throw Error('rider rushed the stern');
+}`);
+assert.ok(g.run('wakeboardRide===ride&&!ride.pickup&&ride.taut&&ride.velocity>60'));
+});
+
+test('a clear water fall cancels the trick and offers a pickup after a wide cut',()=>{
+const g=wakeboardKeys();
+g.run(`const eye=wakeboardTowPoint(ride.boat,ride.heading),angle=ride.heading+.58;
+const from={x:eye.x-(towSpan()+WAKEBOARD_HANDLE)*Math.cos(angle),y:eye.y-(towSpan()+WAKEBOARD_HANDLE)*Math.sin(angle),vx:-110,vy:100};
+press(' ');press('f');crashWakeboarder(ride,{kind:'boat'},from,from);
+const path=ride.pickup;
+advanceWakeboarding(path.duration-260);drawWatersports()`);
+assert.ok(g.run('!ride.airborne&&!ride.spin&&pickupLine(ride).close'));
+g.run("press('e');advanceWakeboarding(1400)");
+assert.ok(g.run('wakeboardRide===ride&&!ride.pickup&&ride.taut'));
+});
+
+test('pickup accepts the passing handle directly and X can abandon the circle',()=>{
+const g=wakeboardKeys();
+g.run(`lowJump('b');const p=ride.pickup;
+for(let i=0;i<p.duration;i+=16){advanceWakeboarding(16);const l=pickupLine(ride);if(l.close&&l.handle)break;}
+updateWaterControls()`);
+assert.equal(g.node('#wakeGrab').disabled,false);
+g.node('#wakeGrab').onclick();
+assert.ok(g.run('p.held'));
+g.run('advanceWakeboarding(1400)');
+assert.ok(g.run('!ride.pickup&&ride.taut'));
+g.run("lowJump('r');advanceWakeboarding(850);press('x')");
+assert.ok(g.run('swimming&&!wakeboardRide&&wakeboardBoatTrip'));
+g.run('advanceReturningWakeboardBoat(70000)');
+assert.ok(g.run('!wakeboardBoatTrip'));
 });
 
 test('wakeboard cuts load either ramp, clear the wash and land with a new trail',()=>{
@@ -2473,7 +2828,7 @@ g.run('const launchY=player.y,lastSpray=watersportsRiderWake.wakeSerial;advanceW
 assert.ok(g.run('ride.lift>25&&ride.airborne'));
 assert.equal(g.run('watersportsRiderWake.wakeSerial'),g.run('lastSpray'));
 assert.ok(g.run(`(()=>{const a=wakeboardTowPoint(ride.boat,ride.heading),h=wakeboardHandle(ride);
-return Math.abs(Math.hypot(h.x-a.x,h.y+6+ride.lift-a.y,ride.lift)-WAKEBOARD_ROPE)<1e-6})()`));
+return Math.abs(Math.hypot(h.x-a.x,h.y+6+ride.lift-a.y,TOW_PIN-6-ride.lift)-WAKEBOARD_ROPE)<1e-6})()`));
 const frozen=g.run('JSON.stringify(ride)');
 g.node('#challenge').showModal();g.run('advanceSwimming(400);drawWakeboardWake();drawWatersports()');g.node('#challenge').close();
 assert.equal(g.run('JSON.stringify(ride)'),frozen);
@@ -2486,10 +2841,32 @@ assert.ok(g.run('watersportsRiderWake.wakeSerial>lastSpray&&watersportsRiderWake
 }
 });
 
+test('wakeboard can carve back immediately after landing and jump the return wake',()=>{
+for(const direction of ['up','down']){
+const g=straightWakeboardRun();
+g.run(`const out='${direction}',back=out==='up'?'down':'up';
+keys.add(out);advanceWakeboarding(640);keys.clear();keys.add(back);
+for(let i=0;i<90;i++){
+ advanceWakeboarding(16);
+ if(ride.wave?.offset<=0){jumpWakeboard();break;}
+}
+jumpWakeboard();
+for(let i=0;i<110&&ride.airborne;i++)advanceWakeboarding(16);
+const side=Math.sign(player.y-ride.boat.y);
+keys.clear();keys.add(out);advanceWakeboarding(96)`);
+assert.ok(g.run('ride.landing>0&&ride.rider.vy*side < -20'));
+g.run(`for(let i=0;i<40;i++){
+ advanceWakeboarding(16);
+ if(ride.wave?.offset<=0&&ride.taut){jumpWakeboard();break;}
+}`);
+assert.ok(g.run('ride.airborne&&ride.verticalSpeed>120&&ride.heat.falls===0'));
+}
+});
+
 test('wakeboard steers across two long straights and through the turns without overtaking the tow boat',()=>{
 const g=straightWakeboardRun();
 g.run(`let closest=Infinity,longest=[0,0],straight=0,jumps=0;
-for(let i=0;i<1450&&wakeboardRide;i++){
+for(let i=0;i<2400&&wakeboardRide;i++){
  keys.clear();keys.add(Math.floor(i/60)%2?'up':'down');
  const flying=ride.airborne;
  advanceWakeboarding(16);
@@ -2500,8 +2877,8 @@ for(let i=0;i<1450&&wakeboardRide;i++){
  longest[side]=Math.max(straight,longest[side]);
 }`);
 assert.ok(g.run('wakeboardRide===ride&&closest>60'));
-assert.ok(g.run('jumps===0&&longest.every(ms=>ms>4000)'));
-g.run('finishWakeboarding();advanceReturningWakeboardBoat(50000)');
+assert.ok(g.run('jumps===0&&longest.every(ms=>ms>13000)'));
+g.run('finishWakeboarding();advanceReturningWakeboardBoat(60000)');
 assert.equal(g.run('wakeboardBoatTrip'),null);
 });
 
@@ -2529,13 +2906,13 @@ g.run('advanceSwimming(450)');assert.equal(g.run('shoreRecovery'),null);assert.e
 });
 
 
-test('wakeboard transit bisects the island channel and the repeating circuit stays offshore',()=>{
+test('wakeboard transit bisects the channel and the offshore heat continues past 90 seconds',()=>{
 const g=game();
 for(let y=340;y<=610;y+=10){
 assert.ok(g.run(`(()=>{const x=wakeboardChannelX(${y});return Math.abs(islandShoreDistance(x,${y},islandPolys[3])-islandShoreDistance(x,${y},islandPolys[4]));})()`)<.001);
 }
 assert.ok(g.run(`(()=>{let room=Infinity;for(let d=WAKEBOARD_COURSE.loopStart;d<=WAKEBOARD_COURSE.loopEnd;d+=4){const p=wakeboardCoursePose(d);for(const poly of islandPolys)room=Math.min(room,islandShoreDistance(p.x,p.y,poly));}return room;})()`)>200);
-g.run('state.wakeboard=true;visitWatersportsDock();startWakeboarding();for(let i=0;i<2000;i++)advanceSwimming(40)');
+g.run('state.wakeboard=true;visitWatersportsDock();startWakeboarding();for(let i=0;i<2400;i++)advanceSwimming(40)');
 assert.equal(g.run('!!wakeboardRide'),true);assert.equal(g.run('wakeboardCrash'),null);
 assert.ok(g.run('wakeboardRide.courseDistance>=WAKEBOARD_COURSE.loopStart&&wakeboardRide.courseDistance<WAKEBOARD_COURSE.loopEnd'));
 });
@@ -2970,10 +3347,13 @@ g.run(`boatMotion.trimStep=5;angles=[];legHeights=[];drawOutboardMotors(${JSON.s
 }
 });
 
-test('islands have equal ocean margins and western ocean supports travel and the minimap',()=>{
+test('the wider western ocean supports travel and the minimap with Baja and buoys at its edge',()=>{
 const g=game();
 const margins=JSON.parse(g.run(`JSON.stringify((()=>{const xs=islandPolys.filter((_,i)=>!allIslands[i].mainland&&allIslands[i]!==bajaLand&&allIslands[i]!==redlineLand).flatMap(p=>p.map(v=>v[0]));return {west:Math.min(...xs)-WORLD.left,east:WORLD.right-Math.max(...xs)};})())`));
-assert.equal(margins.west,margins.east);
+assert.equal(margins.west,margins.east+1280);
+assert.ok(g.run('WORLD.right===4728&&WORLD.width===WORLD.right-WORLD.left&&WORLD.width===7680'));
+assert.ok(g.run('bajaCoast[0][0]===WORLD.left&&bajaCoast.at(-1)[0]===WORLD.left&&bajaLand.x===WORLD.left+112'));
+assert.ok(g.run('channelBlocked(boatHull(WORLD.left+150,WEST_CHANNEL.y,0,"tow"),"tow")'));
 g.run('swimming=true;player.x=-1000;player.y=900;draw()');assert.equal(g.run('sharkWater(player.x,player.y)'),true);
 assert.equal(g.run("boatPoseClear(-1000,900,0,'fishing')"),false);g.run('moveExplorer(-2,0)');assert.equal(g.run('player.x'),-1002);
 g.run('player.x=WORLD.left+20;draw()');assert.equal(g.run('camera.x'),g.run('WORLD.left'));
@@ -4670,7 +5050,7 @@ for(const [setup,expected] of [
 g.run(setup);assert.deepEqual(JSON.parse(g.run('JSON.stringify(fishingTargets().map(f=>f.id))')),expected);
 }
 for(const x of [-1200,4500])for(const vessel of ['ferry','fishing','speedboat','jetski','tow'])assert.equal(g.run(`boatPoseClear(${x},900,0,'${vessel}')`),vessel!=='fishing');
-g.run('activeVessel="fishing";player.x=WORLD.left+WORLD.width*.14+40;player.y=900;state.ferryRemaining=0;boating=true;resetBoatMotion();moveExplorer(-200,0)');assert.ok(g.run('player.x')>g.run('WORLD.left+WORLD.width*.14'));
+g.run('activeVessel="fishing";player.x=DEEP_WATER.west+40;player.y=900;state.ferryRemaining=0;boating=true;resetBoatMotion();moveExplorer(-200,0)');assert.ok(g.run('player.x')>g.run('DEEP_WATER.west'));
 });
 
 test('lifetime fish counts migrate once, survive ages and resets, and remain per explorer',()=>{
@@ -4740,13 +5120,13 @@ const poor=game();poor.run('state.crystals=24;openFerry();confirmFerryBoarding()
 
 test('the fishing boat warns once per deep-water approach on either coast',()=>{
 for(const side of [-1,1]){
-const g=game();g.run(`boating=true;activeVessel='fishing';player.x=${side<0?'WORLD.left+WORLD.width*.14+90':'WORLD.left+WORLD.width*.86-90'};player.y=900;boatPosition={x:player.x,y:player.y};resetBoatMotion();moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);
+const g=game();g.run(`boating=true;activeVessel='fishing';player.x=${side<0?'DEEP_WATER.west+90':'DEEP_WATER.east-90'};player.y=900;boatPosition={x:player.x,y:player.y};resetBoatMotion();moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);
 assert.match(g.node('#toast').textContent,/small fishing boat/);
 g.node('#toast').textContent='Another hint';g.run(`moveBoat(${side*2},0,${side<0?'Math.PI':'0'})`);assert.equal(g.node('#toast').textContent,'Another hint');
-g.run(`player.x=0;moveBoat(2,0,0);player.x=${side<0?'WORLD.left+WORLD.width*.14+90':'WORLD.left+WORLD.width*.86-90'};moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);assert.match(g.node('#toast').textContent,/small fishing boat/);
+g.run(`player.x=0;moveBoat(2,0,0);player.x=${side<0?'DEEP_WATER.west+90':'DEEP_WATER.east-90'};moveBoat(${side*10},0,${side<0?'Math.PI':'0'})`);assert.match(g.node('#toast').textContent,/small fishing boat/);
 }
 for(const vessel of ['ferry','speedboat','jetski']){
-const g=game();g.run(`boating=true;activeVessel='${vessel}';state.ferryRemaining=FERRY_RIDE_DURATION;player.x=WORLD.left+WORLD.width*.14+80;player.y=900;resetBoatMotion();boatMotion.heading=Math.PI;moveBoat(-160,0,Math.PI)`);
+const g=game();g.run(`boating=true;activeVessel='${vessel}';state.ferryRemaining=FERRY_RIDE_DURATION;player.x=DEEP_WATER.west+80;player.y=900;resetBoatMotion();boatMotion.heading=Math.PI;moveBoat(-160,0,Math.PI)`);
 assert.equal(g.run('deepWater(player.x,player.y)'),true,vessel);
 assert.doesNotMatch(g.node('#toast').textContent,/Deep water ahead/);
 }
@@ -5331,6 +5711,20 @@ g.run('fastTow.velocity=0;ageBoatWake(fastTow,300);let faces=0;const face=drawTo
 assert.ok(g.run('faces>0'),'already emitted waves keep breaking when the boat slows down');
 });
 
+test('tow wake curls and breaks about a hull length behind the transom',()=>{
+const g=game();
+g.run(`for(const velocity of [90,115,150]){
+ const motion={velocity};
+ recordHullWake(motion,{x:0,y:0},{x:6,y:0},0,'tow',0,0,1,()=>true);
+ for(const sample of motion.bowWake){
+  const section=aft=>towWakeSection({...sample,age:1000*(sample.x-6+TOW_TRANSOM+aft)/velocity});
+  if(section(0).curl||section(50).foam)throw Error('breaking at the hull');
+  const lip=section(62);
+  if(!(lip.curl>0&&lip.foam>0&&lip.foam<1&&section(80).foam===1))throw Error('misplaced lip');
+ }
+}`);
+});
+
 test('tow hull shares planing contact, wake spray, and fading samples through release and docking',()=>{
 const g=game();g.run("const towSlow=boatHullWake('tow',{velocity:20}),towFast=boatHullWake('tow',{velocity:140});");
 assert.ok(g.run('towFast.point(0)[0]')<g.run('towSlow.point(0)[0]'));
@@ -5671,7 +6065,7 @@ g.run('advancePetDragonFire(400000);drawBeachLifeguards()');assert.equal(g.run('
 
 test('lifeguard sandcastle construction sends an overlapping sunbather into the sea',()=>{
 const g=game();
-g.run(`const chair=burnableLifeguardChairs.get(3),bather=beachSunbathers().find(p=>p.i===19);
+g.run(`const chair=burnableLifeguardChairs.get(4),bather=beachSunbathers().find(p=>p.i===19);
 igniteLifeguardChair(chair);advanceBeachLifeguards(799)`);
 assert.equal(g.run('sunbatherReactions.size'),0);
 g.run('advanceBeachLifeguards(1)');
@@ -6114,8 +6508,13 @@ assert.notEqual(g.run('JSON.stringify(firstPose.chest)'),g.run('JSON.stringify(s
 g.run(`let riderDrawDepth=0;
 ctx.save=()=>{riderDrawDepth++};ctx.restore=()=>{riderDrawDepth--;if(riderDrawDepth<0)throw Error('unbalanced rider transform')};
 for(const method of ['translate','rotate','scale','moveTo','lineTo','quadraticCurveTo','bezierCurveTo','ellipse','fillRect'])ctx[method]=(...values)=>{if(values.some(v=>typeof v==='number'&&!Number.isFinite(v)))throw Error('invalid rider geometry: '+method)};
-for(const character of ['boy','girl'])for(const heading of [0,Math.PI/4,Math.PI/2,Math.PI,Math.PI*1.5]){
-currentProfile().character=character;wakeboardRide.heading=heading;wakeboardRide.rider.vx=Math.cos(heading)*110;wakeboardRide.rider.vy=Math.sin(heading)*110;
+for(const character of ['boy','girl'])for(let i=0;i<8;i++){
+const heading=i*Math.PI/4;
+wakeboardRide.heading=heading;
+wakeboardRide.boat={x:player.x+130*Math.cos(heading),y:player.y+130*Math.sin(heading)};
+const pose=watersportsRiderPose(wakeboardRide);
+if(pose.shoulders.some(s=>s[1]-pose.head[1]<5))throw Error('shoulder overlaps face');
+currentProfile().character=character;wakeboardRide.rider.vx=Math.cos(heading)*110;wakeboardRide.rider.vy=Math.sin(heading)*110;
 for(const lean of [-1,0,1]){wakeboardRide.riderLean=lean;const beforeDraw=JSON.stringify(wakeboardRide);drawWatersports();if(JSON.stringify(wakeboardRide)!==beforeDraw)throw Error('drawing changed rider state');}
 }`);
 assert.equal(g.run('riderDrawDepth'),0);
@@ -7512,7 +7911,7 @@ g.run('advanceWindsurfing(10000)');assert.equal(g.run('windsurfSession.crash'),n
 test('windsurfers sail across both deep-water boundaries, land and recover there while world edges stay blocked',()=>{
 for(const direction of [-1,1]){
 const g=game();g.run(`state.windsurfer=true;player.x=440;player.y=212;startWindsurfing();
-const direction=${direction},boundary=WORLD.left+WORLD.width*(direction<0?.14:.86),heading=direction<0?Math.PI:0,x=boundary-direction*30;
+const direction=${direction},boundary=direction<0?DEEP_WATER.west:DEEP_WATER.east,heading=direction<0?Math.PI:0,x=boundary-direction*30;
 globalThis.lane=null;
 for(let y=350;y<1600;y+=50)if(Array.from({length:12},(_,i)=>windsurferClear(x+direction*i*20,y,heading)).every(Boolean)){lane={x,y,heading};break;}
 if(!lane)throw Error('No clear deep-water crossing');
@@ -7724,6 +8123,18 @@ test('rocket patrol scores diving drones, saves a local best and continues after
   assert.equal(g.run('patrol.score'),200);assert.equal(g.run('currentProfile().rocketFuel'),1);
   g.run('patrolHit(patrol);patrolHit(patrol)');assert.equal(g.run('patrol.shields'),2);
   g.run('patrol.immune=0;patrolHit(patrol);patrol.immune=0;patrolHit(patrol)');assert.equal(g.run('rocketSession.phase'),'return');
+});
+
+test('legacy Baja landings and shoreline vehicles move west exactly once',()=>{
+const old={solved:[3],upgrades:[],x:-1560,y:97,parkedPlane:{x:-1560,y:206,heading:0,shore:{x:-1560,y:162}},parkedBoat:{x:-1550,y:215,heading:0,vessel:'speedboat'}};
+const g=game(old);
+for(const session of [g,game(null,g.snapshot())]){
+ assert.ok(session.run('nearBajaHut()&&state.solved.includes(3)'));
+ assert.ok(session.run('state.parkedPlane.shore.x===bajaLand.x&&state.parkedPlane.x===bajaLand.x'));
+ assert.equal(session.run('state.parkedBoat.x'),-2830);
+}
+const current=game({...old,worldLeft:-2952,x:230,y:176});
+assert.equal(current.run('state.parkedBoat.x'),-1550);
 });
 
 test('Baja hut sells a permanent quad, pays first place once, and returns exhausted racers to land',()=>{
@@ -8489,7 +8900,7 @@ test('floatplane propwash on the beach raises sand, topples visitors, launches u
   assert.ok(g.run('beachGust.dust.length>40&&beachGust.people.get("sun8")?.phase==="down"'));
   assert.ok(g.run('beachGust.props.get("umb1279,1743")?.kind==="umbrella"'));
   assert.ok(g.run('beachGust.props.get("umb1279,1743").z>14'),'umbrella lifts off');
-  assert.ok(g.run('!beachGust.people.has("sun1")&&beachGust.complaint.guard===2'),'only nearby visitors and the nearest guard react');
+  assert.ok(g.run('!beachGust.people.has("sun1")&&beachGust.complaint.guard===3'),'only nearby visitors and the nearest guard react');
   const drawn=[];
   g.run('const sunArt=drawSunbather;drawSunbather=(p,...rest)=>{globalThis.sunDrawn.push(p.i);sunArt(p,...rest);};globalThis.sunDrawn=[];camera.x=1100;camera.y=1500;drawMainlandBeach();drawBeachGust()');
   assert.ok(!g.run('sunDrawn.includes(8)'),'the fallen sunbather leaves the towel');
@@ -8510,20 +8921,20 @@ test('floatplane propwash sends the lifeguard into the headwind to yell and blow
   assert.ok(g.run('beachGust.props.has("ball1")&&[...beachGust.people.keys()].some(k=>k.startsWith("court1:"))'));
   assert.ok(g.run('beachCourtBlown(1)&&nearbyVolleyballCourt()<0'));
   // The guard runs to the plane's tail but is slowed, and sometimes pushed back, by the blast.
-  g.run(`globalThis.guardSteps=[];for(let i=0;i<150&&beachLifeguards[2].phase!=='waving';i++){
-    const before=beachLifeguards[2].x;blast(40);
-    if(beachLifeguards[2].phase==='running'&&beachLifeguards[2].windStrength>.5)guardSteps.push(beachLifeguards[2].x-before);
+  g.run(`globalThis.guardSteps=[];for(let i=0;i<150&&beachLifeguards[3].phase!=='waving';i++){
+    const before=beachLifeguards[3].x;blast(40);
+    if(beachLifeguards[3].phase==='running'&&beachLifeguards[3].windStrength>.5)guardSteps.push(beachLifeguards[3].x-before);
   }`);
-  assert.equal(g.run('beachLifeguards[2].phase'),'waving');
+  assert.equal(g.run('beachLifeguards[3].phase'),'waving');
   assert.ok(g.run('guardSteps.length>5&&guardSteps.every(step=>Math.abs(step)<170*.04*.5)'),'headwind slows the guard');
   assert.match(g.run('$("#toast").textContent'),/Stop blasting sand/);
   g.run('draw()');
   g.run('blast(400)');
-  assert.ok(g.run('beachLifeguards[2].phase==="waving"&&Math.abs(beachLifeguards[2].windLean)>0'));
+  assert.ok(g.run('beachLifeguards[3].phase==="waving"&&Math.abs(beachLifeguards[3].windLean)>0'));
   g.run('stepFromPlane()');
-  assert.ok(g.run('!planeSession&&!lifeguardComplaining(2)&&beachGust.props.has("ball1")'),'parking ends the complaint but the aftermath stays');
+  assert.ok(g.run('!planeSession&&!lifeguardComplaining(3)&&beachGust.props.has("ball1")'),'parking ends the complaint but the aftermath stays');
   g.run('for(let i=0;i<100;i++)advanceSwimming(40)');
-  assert.ok(g.run('beachLifeguards[2].phase!=="waving"'));
+  assert.ok(g.run('beachLifeguards[3].phase!=="waving"'));
   g.run('switchAge("9-10")');
   assert.ok(g.run('!beachGust.props.size&&!beachGust.people.size'));
 });

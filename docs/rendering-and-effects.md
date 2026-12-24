@@ -255,7 +255,9 @@ with speed. The hull sides, deck, tower, and captain follow that slope.
 `drawTowSternFoam()` washes over the low rail in a bank. At full tow speed the
 crest width and prop wash scale reach 2.55 times their base values.
 `towWakeSection()` uses the speed load saved with each hull sample to spread
-two crests outward as they age. `drawTowWakeFace()` shades the dark inner trough,
+two crests outward as they age. The tow wake builds smoothly beside the hull.
+The lip curls and starts spilling about 60 pixels (roughly twenty feet) aft of the
+transom, using the original contact offset and speed. Motor wash remains at the propeller. `drawTowWakeFace()` shades the dark inner trough,
 white lip and longer outer ramp. `towWakeAt()` interpolates between the same
 sections for the board, so turns and speed changes leave earlier waves intact.
 
@@ -434,7 +436,7 @@ Timing and recovery policy are detailed in [boats and fishing](boats-and-fishing
 
 ## Beach lifeguards
 
-`BEACH_LIFEGUARDS` places five evenly spaced elevated chairs with red-and-white sunshades
+`BEACH_LIFEGUARDS` places six elevated chairs at 1,280-pixel intervals with red-and-white sunshades
 along the full coast. `advanceBeachLifeguards()` controls descending, running, waving, returning,
 and climbing back up. `drawBeachLifeguards()` draws the chairs, guards, and waving reminder
 inside `drawMainlandBeach()`. `drawLifeguardSprite()` supplies distinct front, back, left, and
@@ -450,7 +452,7 @@ even when the boater owns a beach pass. The reaction lasts up to
 12 seconds and ends early when the boater leaves the coast or vessel. Repeated spray does not
 restart it. Spray checks use their own per-droplet cursor so other beach reactions still work.
 `resetBeachLifeguards()` clears reactions and approach reminders on profile/age/adventure changes.
-Dragon fire checks all five `burnableLifeguardChairs` using the shared plume hit test, including
+Dragon fire checks all six `burnableLifeguardChairs` using the shared plume hit test, including
 stations outside the camera view. A chair burns to permanent session ash over 4.2 seconds.
 `igniteLifeguardChair()` interrupts the guard's current action; they jump clear over 0.8 seconds,
 then dig and shovel sand into a growing castle for 20 seconds of active play.
@@ -472,9 +474,25 @@ See [boats and fishing](boats-and-fishing.md) for pass access and approach behav
 
 `drawWakeboardDeck()` draws the twin tips, deck graphics, and angled bindings.
 It shares `WAKEBOARD_STANCE` and `WAKEBOARD_BOOT_ANGLE` with `watersportsRiderPose()`
-so the feet turn with the board throughout a 360. As the rider slows,
+so the feet turn with the board through 360, 540 and 720 spins. Each full
+rotation includes a handle pass. A 540 opens the shoulders toward the rope
+and lands with the other foot leading. As the rider slows,
 `drawWatersportsRider()` pitches the nose up and moves the waterline from
 the tail toward the middle of the deck in board coordinates.
+`drawWakeboardShadow()` projects the deck outline and rider pose onto the water
+with a fixed light direction. The shadow softens and fades as the board rises.
+`towPinScreen()` projects the ski bar fitting with the same deck height and roll
+as `drawTowTower()`. The active boat draws before the rope so the connection
+stays visible during towing, release, and recovery.
+During recovery, `pickupLine()` supplies the same curved path for drawing and
+grab detection. `drawWakeboardPickup()` eases the line down from the ski bar
+and joins the projected samples with smooth curves at their midpoints.
+The handle follows the tangent at the free end as the line
+trails inside the turn and straightens under load. `advanceHandleSkip()` varies
+the loose handle’s bounce height, tilt and time between impacts. Only the drawn
+rope end lifts, keeping pickup range stable. After release, `advanceLooseHandle()`
+lets water drag hold the handle back until the line tightens, then reels it in
+during docking.
 
 Waterskis and wakeboards also use `recordHullWake()` and `drawBoatWake()` for their own
 world-space whitewater arms, central churn, and speed-driven airborne spray. They
@@ -488,6 +506,9 @@ clear the residual samples.
 
 `watersportsRiderPose()` and `drawWatersportsRider()` use fractional character primitives
 for detailed heads, life vests, jointed knees/elbows, and hands gripping the tow handle.
+The shoulders follow the tow direction and spin, with less visible width in profile.
+The vest follows the spine, sleeves extend toward the elbows, and the head draws
+over the arms and grip. Rear views place the grip behind the vest.
 Skis use a parallel stance; board bindings use a sideways stance. Feet stay on the equipment
 while distance-driven knee compression and body bob absorb water chatter. A damped lateral
 lean follows rider velocity relative to the boat. `advanceWakeboarding()` owns the transient
@@ -498,7 +519,8 @@ Watersports riders use a low hip and compact knee bend; the tow grip follows the
 at a short bent-arm reach, keeping limb proportions compact through turns and body bob.
 During a jump the board pitches with vertical speed, the knees tuck and the grip
 rises with the torso. A shadow marks the board's position on the water. Touchdown
-compresses the legs and sends spray out from the landing point.
+compresses the legs and sends spray out from the landing point. A cushioned
+landing on the opposite wake reduces knee compression and spray height.
 
 ## Action buttons
 

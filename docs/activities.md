@@ -125,34 +125,83 @@ at the dock. The button and keyboard command bring it straight back to its berth
 ride, without spending energy or crystals. A blocked berth must be cleared first. The call
 is unavailable during a ride, recovery, dialogs, or boat destruction/repairs. When the Woodland Bridge crosses the
 usual launch position, the rider starts closer to the tow boat with slack in the rope.
-Wakeboards and waterskis share the 120-pixel tow line set by `WAKEBOARD_ROPE`.
+Wakeboards and waterskis share the 140-pixel tow line set by `WAKEBOARD_ROPE`.
 Waterskis appear as twin skis. Both purchases save per explorer and age level.
 `buildWakeboardCourse()` leads the boat down the island channel and west into
-open water. Two 900-pixel straights and broad turns keep the circuit north of the
-beach breakers and over 200 pixels from shore.
+open water. The western loop has two 2,300-pixel straights (about 15 seconds each) and two 140-pixel-radius
+U-turns, over 200 pixels from shore. The course, return lane and pickup maneuvers
+keep the boat at least 200 pixels north of the first beach swell
+(`beachShoreY(x) - SURF_SWELL_START`) to leave room for the rider and spreading wake.
+
+Wakeboarding heats have no time limit. Each failed trick or collision that
+starts pickup counts as one wipeout. Missing the rope costs no extra wipeouts.
+The fifth wipeout returns the rider and boat to the dock with a score breakdown
+and an **Another heat** button. Waterskiing stays unscored.
+
+`scoreWakeboardJump()` awards points only after a safe touchdown. Peak height
+earns four points per pixel. A 360 adds 100, a 540 adds 200, and a 720 adds 300.
+Only the final spin counts. Either roll adds 150 and Superman adds 200.
+A combination earns the sum of its tricks, with height and landing scored once. A soft landing earns up to 100 points based on downward speed.
+Taking off from one wake and landing on the other cushions that speed and adds
+up to 150 more points at the very top. The scoreboard shares surfing’s points
+and wipeouts display. It shows the latest jump and the best score
+for this explorer and age. Reloading keeps the record and ends the heat.
 
 WASD/arrows steer the rider. On a wakeboard, steer across the boat's path to carve.
 Press Space or tap Jump once the tow line tightens. Crossing a wake alone keeps
 the board on the surface. `jumpWakeboard()` gives a small flat-water hop and
-more height the closer the board is to the white lip, especially on a fast carve.
-Press Space again or tap 360 in the air for one full turn per jump. The rider
-passes the handle between hands behind their back halfway through the turn.
-The turn takes up to 0.92 seconds and fits the remaining airtime without adding lift. Holding Space does
-not trigger the trick.
+more height near the white lip, especially on a fast carve. Jump within three
+pixels of either side of the crest for the full boost. It tapers to zero at 15 pixels.
+A clean lip launch stretches airtime by up to 16%. Takeoff speed and gravity
+scale together to preserve peak height, and reduced sideways speed keeps the
+opposite crest within reach. Flat-water hops keep their usual timing.
+After takeoff, press Space once for a 360, twice for a 540 or three times for
+a 720. The jump press does not count. The touch button shows the next spin.
+Press F for a front roll, B for a back roll or R for Superman. Each trick
+requires a fresh press. Queue one follow-up while the current move plays.
+For example, press Space then F in the air for a 360 into a front roll.
+Tap R or Superman for an automatic extension and return. Holding either pauses
+the pose at full extension while the jump continues. Release early enough for
+the board to swing back under the rider (up to 320 ms). A late release or
+holding through touchdown causes a wipeout.
+A trick needs a peak of 22 pixels. A 540 requires 10 more pixels and a 720
+requires 20 more. Each additional trick in a combination adds 16 pixels to
+the required peak. Insufficient height or an unfinished trick at touchdown
+wipes out the whole jump.
+The unheld animation takes 0.38–0.92 seconds. Holding adds no lift.
+
+On the first four falls, `beginWakeboardPickup()` sends the boat back for the rider. The boat holds its heading for
+up to 180 pixels before a U-turn and a parallel return. The second turn circles
+the swimmer, sweeping the rope within reach on the inside before the boat
+curves back onto its course. It checks both banks and shorter runs near obstacles.
+If the circle is blocked, it tries a smaller loop or a short pass. Press E or tap Grab when the line highlights. A rope grab lets the
+line slide through the hand until the handle arrives. A handle grab secures it
+immediately. The rider stays in place until the boat resumes the tow.
+`advanceWakeboardPickup()` takes up any excess distance at bounded speed
+before normal towing resumes, so it cannot become a burst of rider velocity.
+Missed passes repeat. X leaves the rider swimming and sends the boat home.
+Water collisions also offer pickup if the previous rider position remains clear
+of obstacles and safely away from the propeller.
+
 `advanceWakeboardJump()` tracks the wake surface for landing.
 `tensionWakeboardLine()` lets the board glide with its exit velocity after a hard
 cut or boat turn. As slack grows, water drag slows the rider and steering weakens.
 Below planing speed the board settles into the water, then rises as speed returns.
 A taut line draws the board toward the boat as the rider rises.
+Steering back toward the wake during the first 320 ms after landing sets the
+inside edge immediately, even on a slack line. With no steering the rider
+continues to glide. The line must tighten again before another jump.
 The rope draws above the board during towing and release.
 Waterskis keep their surface steering.
 X / Finish wakeboarding drops the rope and settles the rider into the water, then resumes swimming
-at your current position while the empty boat returns to the dock. Hitting an obstacle releases the
-rider while the empty boat finishes its programmed route and docks. A release
+at your current position while the empty boat returns to the dock. If a collision leaves no safe pickup, the
+rider is released while the empty boat finishes its programmed route and docks. A release
 before the circuit lets the boat take the return branch on arrival. Land crashes use the shark
 tumble, prone pause, head shake, and get-up animation. The tow boat moors parallel to
 the pier so its extended stern and single outboard clear the timber. `TOW_TRANSOM`
-locates the back of the hull, with the rope eye and propeller farther aft.
+locates the back of the hull, with the propeller farther aft. The rope attaches
+to the raised center pin on the ski bar. `towSpan()` accounts for the height
+difference between pin and grip. A taut line adds a small upward impulse at takeoff.
 The boat shares acceleration, roll, and steering with the owned boats. Its stern
 rides low and its [wake widens under power](rendering-and-effects.md#boat-motors-and-spray). Its
 own motion and wake samples stay independent of the player's parked vessel. Course lookahead

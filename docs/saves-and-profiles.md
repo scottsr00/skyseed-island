@@ -20,7 +20,7 @@ origin retains access to saves; a different origin has separate storage. Failed 
 | Other explorer age saves | `skyseed-profile-${id}-${age}` |
 | Legacy age preference | `skyseed-age`; selected age is also kept in each profile |
 | Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, floatplane gas, permanent rocket ticket, earned launch fuel, free Frostpine travel, pine positions and jump shapes |
-| Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, island visits, Flight School lesson, parked floatplane and boarding point, space museum exhibit cursor, and saved travel state |
+| Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, wakeboarding best score (`wakeboardBest`), island visits, Flight School lesson, parked floatplane and boarding point, space museum exhibit cursor, and saved travel state |
 | Session only | Active mini-game simulation, creature rides, effects, admin mode with unlimited energy and boat gas |
 
 The age save holds `friends` (completed favors by venue name) and `practice` (skill scores from −2 to 3). Missing maps start empty. Adventure resets clear both. Flags, Parcel Run and vehicle trim derive from the favor counts. Incomplete requests are session-only.
@@ -77,6 +77,10 @@ Start again option still resets only the current adventure.
 `confirmProfileAction()` snapshots storage and attempts rollback if persistence fails.
 
 ## Compatibility rules
+
+- `worldLeft` records the map edge in each age save. For older saves without it,
+  `loadProgress()` moves explorers on Baja, planes parked on its shore and nearby
+  parked boats 1,280 pixels west. Other islands and open-water ferry positions stay fixed.
 
 - On startup, selected ages 5–6 and 7–8 migrate to 9–10 for every saved profile, including
   inactive players and the legacy `skyseed-age` preference. The next save persists the upgraded

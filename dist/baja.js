@@ -1,6 +1,14 @@
 // Baja Bonanza uses a flat driving plane. The camera compresses depth and lifts airborne riders.
-const bajaLand={id:'baja',name:'Baja Bonanza',x:-1560,y:85,color:'#d6ae74'};
-const bajaCoast=[[-1672,0],[-1410,0],[-1425,42],[-1440,56],[-1455,96],[-1490,127],[-1508,161],[-1560,174],[-1592,160],[-1630,180],[-1672,193]];
+function makeBajaSites(left){
+  const bajaLand={id:'baja',name:'Baja Bonanza',x:left+112,y:85,color:'#d6ae74'};
+  const bajaCoast=[[0,0],[262,0],[247,42],[232,56],[217,96],[182,127],[164,161],[112,174],[80,160],[42,180],[0,193]]
+    .map(([x,y])=>[left+x,y]);
+  const bajaQuestionHut={
+    name:'Baja Learning Center',x:left+193,y:70,
+    get ids(){return questions.map((_,index)=>index);}
+  };
+  return {bajaLand,bajaCoast,bajaQuestionHut};
+}
 function makeBajaTrack(name,corners,ramps,banks,paddock=[0,0],tabletopIndex=null){
   const line=[];
   for(let i=0;i<corners.length;i++){
@@ -58,10 +66,6 @@ const BAJA_REAR_AXLE=-5.9,BAJA_FRONT_AXLE=6.3;
 const BAJA_TAKEOFF_TIME=.064,BAJA_LANDING_TIME=.14;
 const BAJA_ACCELERATION=118,BAJA_GAS_DRAG=.8;
 let bajaRace=null;
-const bajaQuestionHut={
-  name:'Baja Learning Center',x:-1479,y:70,
-  get ids(){return questions.map((_,index)=>index);}
-};
 function nearBajaBuilding(site){
   return !bajaRace&&!swimming&&!boating&&!dragonFlight&&!shoreClimb&&!shoreRecovery&&!diveAnimation&&
     inside(player.x,player.y,bajaCoast)&&Math.hypot(player.x-site.x,player.y-site.y-9)<33;

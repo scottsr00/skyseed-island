@@ -16,8 +16,10 @@ See [saves and profiles](saves-and-profiles.md) for persistence and ownership,
 
 ## Map and access
 
-Seventeen islands in a 6,400 × 1,800 world, with twice the previous map area and open ocean on both
-sides of the centered island group. Whispering Island sits southwest of the main island at
+The 7,680 × 1,800 world spans x = −2,952 to 4,728. The western ocean gives the
+tow boat room for long passes. Baja Bonanza and the West Passage buoys follow
+`WORLD.left`. The seventeen islands and the `DEEP_WATER` fishing boundaries
+stay at their original coordinates. Whispering Island sits southwest of the main island at
 `(160, 555)`, leaving a broad channel beyond the ferry pier for boats to turn. Walkways link the
 main island, Moonwater, and Sunseed. The former Whispering Island crossing is now a shorter ferry
 pier, with the ferry berthed in open water on its west side. Swim to Whispering Island. Restoring

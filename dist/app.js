@@ -5,11 +5,13 @@ const MAIN_DOCK={x:232,y:285},FISHING_DOCK={x:106,y:222},BOAT_MOORING={x:FISHING
 const DOCK_BOARD_REACH=120, BOAT_SHORE_REACH=56;
 const JETSKI_DOCK={x:805,y:510},JETSKI_MOORING={x:827,y:537},JETSKI_COST=150;
 const SPEEDBOAT_DOCK={x:318,y:256},SPEEDBOAT_MOORING={x:345,y:271},SPEEDBOAT_UNLOCK_CRYSTALS=100;
-// Island shores span x=48…3008. Equal ocean margins center them in the expanded map.
-const WORLD={left:-1672,right:4728,width:6400,height:1800,viewWidth:480,viewHeight:300};
+const WORLD={left:-2952,right:4728,width:7680,height:1800,viewWidth:480,viewHeight:300};
+const {bajaLand,bajaCoast,bajaQuestionHut}=makeBajaSites(WORLD.left);
+// The fishing grounds stay fixed relative to the islands as the ocean expands.
+const DEEP_WATER={west:-776,east:3832};
 const POWER_ENABLED=true,POWER_MAX=100,POWER_PER_ANSWER=20,ENERGY_BASE_SECONDS=600;
 const RECHARGE_SECONDS=300;
-const defaults={patrolBest:0,spaceQuestionIndex:0,flightIndex:0,parkedPlane:null,surfRental:false,surfBest:0,beachPass:false,speedboat:false,jetski:false,windsurfer:false,wakeboard:false,waterskis:false,power:POWER_MAX,boatIsland:null,boatIslandsVisited:[],parkedBoat:null,crystals:0,earnedCrystals:0,solved:[],upgrades:[],x:230,y:176,sound:false,ferryTicket:false,ferryRemaining:0,ferryAboard:false,travelRules:2,bait:0,fishingLure:false,sponsorshipAnnounced:false,catches:{},tradingTickets:0,squishyInventory:null,squishyClaims:0};
+const defaults={patrolBest:0,spaceQuestionIndex:0,flightIndex:0,parkedPlane:null,surfRental:false,surfBest:0,wakeboardBest:0,beachPass:false,speedboat:false,jetski:false,windsurfer:false,wakeboard:false,waterskis:false,power:POWER_MAX,boatIsland:null,boatIslandsVisited:[],parkedBoat:null,crystals:0,earnedCrystals:0,solved:[],upgrades:[],x:230,y:176,sound:false,ferryTicket:false,ferryRemaining:0,ferryAboard:false,travelRules:2,bait:0,fishingLure:false,sponsorshipAnnounced:false,catches:{},tradingTickets:0,squishyInventory:null,squishyClaims:0};
 const FERRY_PRICE=25,FERRY_RIDE_DURATION=5*60*1000,FUEL_TANK_DURATION=5*60*1000;
 const FISH_IDS=['bass','salmon','catfish','snook','redfish','trout','tarpon','wahoo','kingfish','tuna','octopus','shark'];
 const normalizeCounts=counts=>Object.fromEntries(Object.entries(counts||{}).filter(([id,n])=>[...FISH_IDS,'barracuda','stingray','marlin'].includes(id)&&Number.isFinite(n)&&n>0).map(([id,n])=>[id,Math.floor(n)]));
@@ -182,7 +184,20 @@ $('#confirmProfileAction').onclick=confirmProfileAction;
 function loadProgress(){
 let loaded={...defaults,solved:[],upgrades:[]};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.solved)&&Array.isArray(s.upgrades))loaded={...defaults,...s,travelRules:s.travelRules===2?2:1,solved:[...new Set(s.solved.filter(n=>Number.isInteger(n)&&n>=0&&n<QUESTION_COUNT))],upgrades:[...new Set(s.upgrades.filter(n=>['cottage','garden','bridge'].includes(n)))],crystals:Math.max(0,Number(s.crystals)||0)};}catch{storageOK=false;}
+// Move old Baja landings with the coast. Keep unrelated open-water positions fixed.
+if(loaded.worldLeft===undefined){
+const shift=WORLD.left-(-1672);
+const onBaja=p=>Number.isFinite(p?.x)&&Number.isFinite(p.y)&&inside(p.x+shift,p.y,bajaCoast);
+if(onBaja(loaded))loaded.x+=shift;
+if(onBaja(loaded.parkedPlane?.shore)&&Number.isFinite(loaded.parkedPlane.x)){
+loaded.parkedPlane.shore.x+=shift;loaded.parkedPlane.x+=shift;
+}
+const boat=loaded.parkedBoat;
+if(Number.isFinite(boat?.x)&&Number.isFinite(boat.y)&&islandShoreDistance(boat.x+shift,boat.y,bajaCoast)<80)boat.x+=shift;
+}
+loaded.worldLeft=WORLD.left;
 loadVillageForest(currentProfile(),loaded);
+loaded.wakeboardBest=Number.isFinite(loaded.wakeboardBest)?Math.max(0,Math.floor(loaded.wakeboardBest)):0;
 loaded.surfRental=loaded.surfRental===true;loaded.surfBest=Number.isFinite(loaded.surfBest)?Math.max(0,Math.floor(loaded.surfBest)):0;
 loaded.patrolBest=Number.isSafeInteger(loaded.patrolBest)?Math.max(0,loaded.patrolBest):0;
 const plane=loaded.parkedPlane;
@@ -1229,7 +1244,7 @@ const fishSpecies=[
 {id:'shark',name:'Shark',icon:'🦈',color:'#97b7ce',gas:[10,15]}
 ];
 // The shallow boundary matches the start of the dark ocean gradient.
-function deepWater(x,y){return x<WORLD.left+WORLD.width*.14||x>WORLD.left+WORLD.width*.86;}
+function deepWater(x,y){return x<DEEP_WATER.west||x>DEEP_WATER.east;}
 function fishingTier(){return boating?(deepWater(player.x,player.y)?3:2):0;}
 const FISH_CAST_DURATION=900;
 let fishingSplash=null;
@@ -2449,7 +2464,7 @@ return rig;
 }
 $('#buyWindsurfer').onclick=buyWindsurfer;$('#mapSailingStop').onclick=finishWindsurfing;$('#mapSailingTrim').onclick=trimWindsurfer;$('#mapSailingJump').onclick=jumpWindsurfer;$('#mapSailingRemount').onclick=remountWindsurfer;
 
-const WATERSPORTS_DOCK={x:550,y:247},WAKEBOARD_COST=25,WATERSKIS_COST=100,WAKEBOARD_ROPE=120,WAKEBOARD_SPEED=.15;
+const WATERSPORTS_DOCK={x:550,y:247},WAKEBOARD_COST=25,WATERSKIS_COST=100,WAKEBOARD_ROPE=140,WAKEBOARD_SPEED=.15;
 // Moor parallel to the pier so the long stern and prop clear the timber.
 const wakeboardDockHeading=Math.PI*1.5;
 let wakeboardRide=null,wakeboardBoatTrip=null,wakeboardDockWake=null,wakeboardCrash=null,watersportsRiderWake={wake:[],bowWake:[]};
@@ -2465,7 +2480,20 @@ wakeboardBoatTrip=null;
 keys.clear();updateWaterControls();canvas.focus({preventScroll:true});
 toast('Your watersports boat is back at the dock!');
 }
+const WAKEBOARD_FALL_LIMIT=5;
+function updateWakeboardHeat(heat){
+$('#wakeHeat').hidden=!heat;
+if(!heat)return;
+$('#wakeScore').textContent=heat.score.toLocaleString('en-US');
+$('#wakeBest').textContent=state.wakeboardBest.toLocaleString('en-US');
+const left=WAKEBOARD_FALL_LIMIT-heat.falls;
+$('#wakeFalls').textContent=`${left} wipeout${left===1?'':'s'} left`;
+const combo=wakeboardRide.combo;
+$('#wakeTrick').textContent=wakeboardRide.pickup?'Wipeout!':combo?.length?wakeboardTrickNames(combo):heat.lastTrick||'Wake to wake';
+$('#wakeBonus').textContent=wakeboardRide.pickup?(wakeboardRide.pickup.grabbed?'HOLD ON!':'GRAB THE ROPE'):combo?.length?'LAND TO SCORE':heat.feedback||'LAND ON THE OPPOSITE CREST';
+}
 function updateWakeboardUI(){
+updateWakeboardHeat(wakeboardRide?.heat);
 $('#buyWindsurfer').textContent=state.windsurfer?'Windsurfer owned ✓':'Buy windsurfer · 50 ◆';
 $('#buyWindsurfer').disabled=!!state.windsurfer||state.crystals<50;
 $('#mapSailingStop').hidden=!windsurfSession;
@@ -2499,9 +2527,18 @@ player.x=WATERSPORTS_DOCK.x;player.y=WATERSPORTS_DOCK.y-18;keys.clear();save();u
 }
 // Distances from the course center to the transom, tow eye and propeller.
 const TOW_TRANSOM=31,TOW_BOW=33,TOW_PROP=TOW_TRANSOM+6;
-const WAKEBOARD_STERN=TOW_TRANSOM+2,WAKEBOARD_HANDLE=3.5;
-function wakeboardTowPoint(boat,heading){return {x:boat.x-Math.cos(heading)*WAKEBOARD_STERN,y:boat.y-Math.sin(heading)*WAKEBOARD_STERN};}
-function initialWakeboardRider(boat,heading,reach=WAKEBOARD_ROPE+WAKEBOARD_HANDLE){
+const TOW_BAR=-9,TOW_PIN=21,WAKEBOARD_HANDLE=3.5;
+const towRise=(lift=0)=>TOW_PIN-6-lift;
+const towSpan=(lift=0)=>Math.sqrt(WAKEBOARD_ROPE**2-towRise(lift)**2);
+function wakeboardTowPoint(boat,heading){
+return {x:boat.x+Math.cos(heading)*TOW_BAR,y:boat.y+Math.sin(heading)*TOW_BAR};
+}
+// The plan-view constraint stays stable while the fitting rolls with the hull.
+function towPinScreen(ride){
+const {boat,heading,roll=0}=ride;
+return boatFittingProjection(boat.x,boat.y,heading,roll)(TOW_BAR,0,towDeckHeight(TOW_BAR,towWakeLoad(ride))+TOW_PIN-2);
+}
+function initialWakeboardRider(boat,heading,reach=towSpan()+WAKEBOARD_HANDLE){
 const anchor=wakeboardTowPoint(boat,heading);
 return {x:anchor.x-Math.cos(heading)*reach,y:anchor.y-Math.sin(heading)*reach,vx:Math.cos(heading)*WAKEBOARD_SPEED*1000,vy:Math.sin(heading)*WAKEBOARD_SPEED*1000};
 }
@@ -2517,6 +2554,16 @@ if(control.board){
 // Edge across the tow path. Steering along it cannot drive the board into the stern.
 const c=Math.cos(toHeading),s=Math.sin(toHeading),edge=control.y*c-control.x*s;
 const side=(rider.y-fromBoat.y)*c-(rider.x-fromBoat.x)*s;
+// Set the inside edge on touchdown. Turn the glide toward the wake even
+// before the rope reloads, shedding forward speed as the rail bites.
+if(control.landing&&!control.airborne&&edge*side<0){
+const angle=Math.atan2(vy*c-vx*s,vx*c+vy*s),direction=Math.sign(edge);
+// Limit the carve to about 49 degrees off the boat's heading.
+const rotation=Math.max(0,Math.min(Math.abs(edge)*6*seconds,.85-angle*direction));
+const heading=toHeading+angle+direction*rotation;
+const glide=Math.hypot(vx,vy)*Math.exp(-.55*rotation);
+vx=glide*Math.cos(heading);vy=glide*Math.sin(heading);
+}
 const crossSpeed=vy*c-vx*s;
 // A slack board can redirect its glide, but edging cannot power it from rest.
 const planing=control.slack?Math.min(1,Math.hypot(vx,vy)/150)*(.2+.8*Math.exp(-4*control.slack)):1;
@@ -2527,7 +2574,7 @@ return {x:rider.x+vx*seconds,y:rider.y+vy*seconds,vx,vy};
 }
 vx+=control.x*280*seconds;vy+=control.y*280*seconds;
 let x=rider.x+vx*seconds,y=rider.y+vy*seconds;
-const dx=x-anchor.x,dy=y-anchor.y,distance=Math.hypot(dx,dy),reach=Math.sqrt((WAKEBOARD_ROPE+WAKEBOARD_HANDLE)**2-(control.lift||0)**2);
+const dx=x-anchor.x,dy=y-anchor.y,distance=Math.hypot(dx,dy),reach=towSpan(control.lift)+WAKEBOARD_HANDLE;
 if(distance>reach){x=anchor.x+dx/distance*reach;y=anchor.y+dy/distance*reach;}
 vx=(x-rider.x)/seconds;vy=(y-rider.y)/seconds;
 return {x,y,vx,vy};
@@ -2537,7 +2584,7 @@ const anchor=wakeboardTowPoint(ride.boat,ride.heading),dx=anchor.x-player.x,dy=a
 const {chest,lift}=watersportsRiderPose(ride);
 // Start with bent arms, extending them only as far as a taut line requires.
 const x=chest[0]+dx/distance*5.5-anchor.x,y=chest[1]+dy/distance*5.5+2.5+6+lift-anchor.y;
-const ratio=Math.sqrt(WAKEBOARD_ROPE**2-lift**2)/(Math.hypot(x,y)||1);
+const ratio=towSpan(lift)/(Math.hypot(x,y)||1);
 const stretch=ride.taut?ratio:Math.min(1,ratio);
 return {x:anchor.x+x*stretch,y:anchor.y+y*stretch-6-lift,dx:dx/distance,dy:dy/distance};
 }
@@ -2569,13 +2616,29 @@ if(!wakeboardRigWater(boat.x,boat.y,launchHeading,rider))return;
 }
 stopFishing();closeMapPanel();clearSharkRide();timberStep=null;goggleToss=null;
 wakeboardRide={equipment,boat,rider,heading:launchHeading,courseDistance:0,phase:0,velocity:0,steering:0,turnRate:0,power:0,roll:0,rollVelocity:0,engineStage:'running',engineAge:1000,trimStep:0,distance:0,wake:[],bowWake:[],safe:{x:WATERSPORTS_DOCK.x,y:WATERSPORTS_DOCK.y-18}};
+if(equipment==='wakeboard')wakeboardRide.heat={score:0,falls:0,height:0,tricks:0,landings:0};
 rider.vx=0;syncWakeboardRider(wakeboardRide);keys.clear();save();updateWaterControls();canvas.focus({preventScroll:true});
 }
+function finishWakeboardHeat(ride){
+const heat=ride.heat;
+wakeboardRide=null;
+watersportsRiderWake={wake:[],bowWake:[]};
+visitWatersportsDock();
+$('#wakeReason').textContent=`${heat.falls} wipeouts!`;
+$('#wakeTotal').textContent=heat.score.toLocaleString('en-US')+' pts';
+$('#wakeBreakdown').textContent=`Height ${heat.height} · Tricks ${heat.tricks} · Landings ${heat.landings}`;
+$('#wakeRecord').textContent='Personal best · '+state.wakeboardBest.toLocaleString('en-US');
+$('#wakeResults').showModal();
+}
+$('#wakeAgain').onclick=()=>{$('#wakeResults').close();startWakeboarding();};
 function finishWakeboarding(){
 if(!wakeboardRide)return;
-const ride=wakeboardRide,handle=wakeboardHandle(ride);
+const ride=wakeboardRide;
+if(ride.pickup){
+releaseWakeboardBoat(ride);wakeboardRide=null;swimming=true;resetSwimMotion();keys.clear();save();updateWaterControls();return;
+}
 releaseWakeboardBoat(ride);wakeboardRide=null;swimming=false;
-wakeboardCrash={equipment:ride.equipment,kind:'release',lift:ride.lift||0,from:{x:player.x,y:player.y},to:{x:player.x,y:player.y},heading:watersportsRiderPose(ride).heading,handle:{x:handle.x,y:handle.y},elapsed:0,duration:700,safe:{...ride.safe}};
+wakeboardCrash={equipment:ride.equipment,kind:'release',lift:ride.lift||0,from:{x:player.x,y:player.y},to:{x:player.x,y:player.y},heading:watersportsRiderPose(ride).heading,elapsed:0,duration:700,safe:{...ride.safe}};
 resetSwimMotion();keys.clear();save();updateWaterControls();canvas.focus({preventScroll:true});toast('You dropped the rope! Swim to shore while the boat returns to the dock.');
 }
 function syncWakeboardRider(ride){ride.rider??=initialWakeboardRider(ride.boat,ride.heading);player.x=ride.rider.x;player.y=ride.rider.y;}
@@ -2604,21 +2667,25 @@ const curve=c=>{for(let i=0;i<=48;i++){const t=i/48,u=1-t;add(u*u*u*c[0][0]+3*u*
 // Only the dock approach is near shore. The transit channel stays centered.
 curve([[590,299],[470,299],[cx(370)-18,299],[cx(370),370]]);
 for(let y=370;y<=610;y+=6)add(cx(y),y);
-// Turn west below Whispering Woods, then stay north of the beach breakers.
-// The two 900px straights meet semicircles with a 200px radius.
-curve([[cx(610),610],[cx(610),780],[330,880],[120,880]]);
-curve([[120,880],[-40,880],[-200,880],[-360,880]]);
+// Keep the full tow line and spreading wake north of incoming beach swells.
+// Carry the outbound straight past Whispering Woods before joining the loop.
+curve([[cx(610),610],[cx(610),760],[390,860],[200,860]]);
+curve([[200,860],[-90,860],[-170,780],[-330,780]]);
 const loopStart=points.length-1;
-curve([[-360,880],[-660,880],[-960,880],[-1260,880]]);
-curve([[-1260,880],[-1370,880],[-1460,790],[-1460,680]]);
-curve([[-1460,680],[-1460,570],[-1370,480],[-1260,480]]);
-curve([[-1260,480],[-960,480],[-660,480],[-360,480]]);
-curve([[-360,480],[-250,480],[-160,570],[-160,680]]);
-curve([[-160,680],[-160,790],[-250,880],[-360,880]]);
+// Leave room for a full tow line at the western turn, south of the passage buoys.
+const west=WORLD.left+322;
+// Sample each end so heading interpolation from the turns stays local.
+add(-350,780);add(west+20,780);add(west,780);
+curve([[west,780],[west-77,780],[west-140,717],[west-140,640]]);
+curve([[west-140,640],[west-140,563],[west-77,500],[west,500]]);
+add(west+20,500);add(-350,500);add(-330,500);
+curve([[-330,500],[-253,500],[-190,563],[-190,640]]);
+curve([[-190,640],[-190,717],[-253,780],[-330,780]]);
 const loopEnd=points.length-1;
-// The empty boat peels south at the same junction to return up the channel.
-curve([[-360,880],[-480,880],[-480,1060],[-360,1060]]);
-curve([[-360,1060],[100,1060],[cx(610),1060],[cx(610),610]]);
+// Double back inside the loop, then follow the outbound lane home.
+curve([[-330,780],[-450,780],[-450,600],[-330,600]]);
+curve([[-330,600],[-180,600],[-160,860],[200,860]]);
+curve([[200,860],[390,860],[cx(610),760],[cx(610),610]]);
 for(let y=610;y>=340;y-=6)add(cx(y),y);
 curve([[cx(340),340],[cx(340),290],[630,290],[630,299]]);
 curve([[630,299],[630,319],[610,299],[590,299]]);
@@ -2692,7 +2759,10 @@ advanceTowHullRoll(boat,oldHeading,boat.velocity,elapsed);
 recordHullWake(boat,from,boat.boat,boat.heading,'tow');
 }
 function releaseWakeboardBoat(ride){
-wakeboardBoatTrip={boat:{...ride.boat},heading:ride.heading,courseDistance:ride.courseDistance||0,phase:ride.phase||0,roll:ride.roll||0,rollVelocity:ride.rollVelocity||0,velocity:ride.velocity||0,steering:ride.steering||0,turnRate:ride.turnRate||0,power:ride.power||0,engineStage:'running',engineAge:1000,trimStep:0,distance:ride.distance||0,wake:ride.wake.map(w=>({...w})),bowWake:(ride.bowWake||[]).map(w=>({...w})),wakeSerial:ride.wakeSerial||0,stage:'returning',elapsed:0};
+wakeboardBoatTrip={pickup:ride.pickup,boat:{...ride.boat},heading:ride.heading,courseDistance:ride.courseDistance||0,phase:ride.phase||0,roll:ride.roll||0,rollVelocity:ride.rollVelocity||0,velocity:ride.velocity||0,steering:ride.steering||0,turnRate:ride.turnRate||0,power:ride.power||0,engineStage:'running',engineAge:1000,trimStep:0,distance:ride.distance||0,wake:ride.wake.map(w=>({...w})),bowWake:(ride.bowWake||[]).map(w=>({...w})),wakeSerial:ride.wakeSerial||0,stage:'returning',elapsed:0};
+const tip=ride.pickup?pickupLine(ride).points.at(-1):wakeboardHandle(ride);
+const height=ride.pickup?0:6+(ride.lift||0);
+wakeboardBoatTrip.loose={x:tip.x,y:tip.y+height,height,vz:0,wait:0,...ride.pickup?.skip};
 }
 function advanceReturningWakeboardBoat(dt){
 if(dt<=0||document.querySelector('dialog[open]'))return;
@@ -2700,6 +2770,7 @@ if(wakeboardDockWake){ageBoatWake(wakeboardDockWake,dt);if(!wakeboardDockWake.wa
 if(!wakeboardBoatTrip)return;
 for(let remaining=dt;remaining>0&&wakeboardBoatTrip;){
 const elapsed=Math.min(16,remaining);remaining-=elapsed;const boat=wakeboardBoatTrip;ageBoatWake(boat,elapsed);
+if(boat.pickup){advancePickupBoat(boat,boat.pickup,elapsed);advanceLooseHandle(boat,elapsed);if(boat.pickup.elapsed>=boat.pickup.duration)boat.pickup=null;continue;}
 if(boat.stage==='docking'){
 const t=Math.min(1,(boat.elapsed+elapsed)/2400),ease=t*t*(3-2*t);
 const next={x:590+Math.sin(t*Math.PI)**2*12,y:299+(WATERSPORTS_DOCK.y+18-299)*ease},heading=Math.PI+Math.PI/2*ease;
@@ -2708,10 +2779,12 @@ const from=boat.boat,oldHeading=boat.heading;
 boat.elapsed+=elapsed;boat.boat=next;boat.heading=heading;
 boat.velocity=Math.hypot(next.x-from.x,next.y-from.y)*1000/elapsed;
 updateTowBoatMotion(boat,from,oldHeading,elapsed);
+advanceLooseHandle(boat,elapsed);
 if(t===1){wakeboardDockWake={wake:boat.wake,bowWake:boat.bowWake};wakeboardBoatTrip=null;updateWaterControls();}
 continue;
 }
 advanceTowBoatRoute(boat,elapsed);
+advanceLooseHandle(boat,elapsed);
 if(boat.courseDistance>=WAKEBOARD_COURSE.length){boat.stage='docking';boat.elapsed=0;}
 }
 }
@@ -2734,6 +2807,14 @@ return null;
 }
 function crashWakeboarder(ride,contact,from,to){
 const heading=Math.hypot(to.vx,to.vy)>1?Math.atan2(to.vy,to.vx):ride.heading;
+// Use the last clear water position only if the returning tow can reach it
+// without crossing the obstacle or putting the swimmer beside the propeller.
+if(ride.equipment==='wakeboard'&&contact.kind!=='land'&&Math.hypot(from.x-ride.boat.x,from.y-ride.boat.y)>55
+ &&!wakeboardRiderContact(ride,from,from)){
+player.x=from.x;player.y=from.y;
+beginWakeboardPickup(ride);
+return;
+}
 releaseWakeboardBoat(ride);wakeboardRide=null;keys.clear();
 let landing=null;
 if(contact.kind==='land'){
@@ -2778,14 +2859,6 @@ const t=Math.min(1,release.elapsed/release.duration),settle=t*t*(3-2*t),fade=1-s
 const lift=release.lift*(1-Math.min(1,t/.5)**2);
 ctx.save();ctx.translate(player.x,player.y-lift);ctx.rotate(release.heading);ctx.globalAlpha=fade;
 drawTowEquipment(release.equipment);ctx.restore();
-// The handle falls out of the rider's hands while the departing boat draws it away.
-if(wakeboardBoatTrip&&t<.85){
-const anchor=wakeboardTowPoint(wakeboardBoatTrip.boat,wakeboardBoatTrip.heading),pull=Math.max(0,(t-.25)/.75);
-const hx=release.handle.x+(anchor.x-release.handle.x)*pull*.3,hy=release.handle.y+(anchor.y-release.handle.y)*pull*.3+Math.min(1,t/.3)*10+release.lift*Math.min(1,t/.5)**2;
-ctx.save();ctx.globalAlpha=Math.min(1,(.85-t)/.2);ctx.strokeStyle='#eee6b4';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(anchor.x,anchor.y-3);ctx.quadraticCurveTo((anchor.x+hx)/2,(anchor.y+hy)/2+Math.sin(t*Math.PI)*22,hx,hy);ctx.stroke();
-const dx=Math.cos(release.heading),dy=Math.sin(release.heading);
-ctx.strokeStyle='#385c59';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(hx-dy*4,hy+dx*4);ctx.lineTo(hx+dy*4,hy-dx*4);ctx.stroke();ctx.restore();
-}
 // Lower the rider into the water without the head-over-heels wipeout motion.
 ctx.save();ctx.translate(0,-lift);ctx.beginPath();ctx.rect(player.x-30,player.y-40,60,43);ctx.clip();character(player.x,player.y+settle*15);
 directionalSwimGear(player.x,player.y-15+settle*8);
@@ -2799,62 +2872,475 @@ function drawWakeboardCrash(){
 if(!wakeboardCrash)return;
 if(wakeboardCrash.kind==='release'){drawWakeboardRelease(wakeboardCrash);return;}
 if(wakeboardCrash.kind==='land'){drawFastShoreTumble(wakeboardCrash,wakeboardCrash.heading);return;}
-const t=Math.min(1,wakeboardCrash.elapsed/wakeboardCrash.duration);
-ctx.save();ctx.translate(player.x,player.y-5-Math.sin(t*Math.PI)*8);ctx.rotate(t*Math.PI/2*(Math.cos(wakeboardCrash.heading)>=0?1:-1));ctx.globalAlpha=1-t*.6;character(0,0);directionalSwimGear(0,-15);ctx.restore();
+drawWakeboardCrashSplash(Math.min(1,wakeboardCrash.elapsed/wakeboardCrash.duration),wakeboardCrash.heading);
+}
+function drawWakeboardCrashSplash(t,heading){
+ctx.save();ctx.translate(player.x,player.y-5-Math.sin(t*Math.PI)*8);ctx.rotate(t*Math.PI/2*(Math.cos(heading)>=0?1:-1));ctx.globalAlpha=1-t*.6;character(0,0);directionalSwimGear(0,-15);ctx.restore();
 ctx.save();ctx.globalAlpha=Math.sin(t*Math.PI)*.8;ctx.strokeStyle='#e4f8ef';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(player.x,player.y+2,5+t*17,2+t*6,0,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
-function updateWakeboardJumpButton(ride){
-const button=$('#mapWakeboardJump');
-button.hidden=ride?.equipment!=='wakeboard';
-if(button.hidden)return;
-button.disabled=!!ride.spin;
-setSuggestionContent(button,ride.airborne?'360 · Space ↗':'Jump · Space ↗');
+// A rescue loop starts and ends tangent to the course, so the normal tow can
+// resume at the same distance. Try both banks before using a confined-water pass.
+function pickupBoatPose(p,t){
+const h=p.heading,c=Math.cos(h),s=Math.sin(h);
+let forward=p.reverse*Math.sin(2*Math.PI*t),side=0,turn=0;
+if(p.circle){
+// Travel back alongside the swimmer, then turn about the fall itself.
+const {run,radius,bank,aft,lateral}=p;
+const first=(radius+bank*lateral)/2;
+const distance=t*p.length;
+const back=distance-run-Math.PI*first;
+const arc=(back-run-aft)/radius;
+if(distance<run)forward=distance;
+else if(back<0){
+turn=bank*(distance-run)/first;
+forward=run+bank*first*Math.sin(turn);
+side=bank*first*(1-Math.cos(turn));
+}else if(arc<0){
+turn=bank*Math.PI;forward=run-back;side=lateral+bank*radius;
+}else if(arc<Math.PI){
+turn=bank*(Math.PI+arc);
+forward=-aft-radius*Math.sin(arc);
+side=lateral+bank*radius*Math.cos(arc);
+}else{
+// Ease back onto the course with matching position and heading.
+const u=Math.min(1,(arc-Math.PI)*radius/aft),offset=lateral-bank*radius;
+forward=aft*(u-1);
+side=offset*(1-u*u*(3-2*u));
+turn=bank*2*Math.PI+Math.atan2(-6*offset*u*(1-u),aft);
 }
-const WAKEBOARD_GRAVITY=260;
-function jumpWakeboard(){
+}else if(p.radius){
+// Each half starts with a straight run and ends in a tangent U-turn.
+const returning=t>=.5,leg=p.run+Math.PI*p.radius;
+const distance=(2*t-(returning?1:0))*leg;
+const arc=Math.max(0,distance-p.run)/p.radius;
+const along=Math.min(distance,p.run)+p.radius*Math.sin(arc);
+forward=returning?p.run-along:along;
+side=p.bank*p.radius*(1+(returning?1:-1)*Math.cos(arc));
+turn=p.bank*(arc+(returning?Math.PI:0));
+}
+return {x:p.origin.x+c*forward-s*side,y:p.origin.y+s*forward+c*side,heading:h+turn};
+}
+function beginWakeboardPickup(ride){
+if(ride.heat){
+ride.heat.lastTrick=ride.heat.feedback='';
+if(++ride.heat.falls>=WAKEBOARD_FALL_LIMIT){finishWakeboardHeat(ride);return;}
+}
+const p={origin:ride.boat,heading:ride.heading,elapsed:0,reverse:0,bank:1,radius:0};
+const clear=()=>{
+for(let i=1;i<=96;i++){
+const b=pickupBoatPose(p,i/96);
+// Leave room for the trailing wake even when circling south of the rider.
+if(b.y>beachShoreY(b.x)-SURF_SWELL_START-200)return false;
+if(Math.hypot(b.x-player.x,b.y-player.y)<55||!boatPoseClear(b.x,b.y,b.heading,'tow'))return false;
+}
+return true;
+};
+const dx=player.x-p.origin.x,dy=player.y-p.origin.y;
+p.aft=-dx*Math.cos(p.heading)-dy*Math.sin(p.heading);
+p.lateral=dy*Math.cos(p.heading)-dx*Math.sin(p.heading);
+const toward=p.lateral>0?1:-1;
+p.circle=true;
+circle:for(const run of [180,100,40,0]){
+for(const radius of [84,72,96]){
+for(const bank of [toward,-toward]){
+const first=(radius+bank*p.lateral)/2;
+if(first<32||p.aft<85)continue;
+p.run=run;p.radius=radius;p.bank=bank;
+p.length=2*(run+p.aft)+Math.PI*(first+radius);
+if(clear())break circle;
+p.radius=0;
+}
+}
+}
+// Keep the shorter loop available in confined water.
+if(!p.radius){
+p.circle=false;
+search:for(const run of [180,100,40,0]){
+p.run=run;
+for(const radius of [84,60,42]){
+for(const bank of [toward,-toward]){
+p.radius=radius;p.bank=bank;
+if(clear())break search;
+p.radius=0;
+}
+}
+}
+if(!p.radius){
+for(const distance of [42,26,12,0]){
+p.reverse=distance;
+if(clear())break;
+}
+}
+}
+p.duration=p.circle?p.length*10:p.radius?Math.max(4400,p.radius*68)+p.run*20:3800;
+ride.pickup=p;ride.landing=0;ride.wave=null;ride.lift=0;ride.taut=false;
+ride.airborne=false;ride.spin=null;ride.combo=null;ride.verticalSpeed=0;ride.failedTrick=false;
+ride.rider={x:player.x,y:player.y,vx:0,vy:0};
+keys.clear();resetSwimMotion();watersportsRiderWake.breakBefore=true;
+updateWaterControls();toast('Wipeout! Press E when the line comes by.');
+}
+function pickupProgress(p,t){
+if(!p.circle)return 1-(1-t)**1.45;
+const exit=1-p.aft/p.length;
+return t<.78?exit*t/.78:exit+(1-exit)*(1-((1-t)/.22)**1.45);
+}
+function advancePickupBoat(ride,p,elapsed){
+const from=ride.boat,heading=ride.heading;
+p.elapsed=Math.min(p.duration,p.elapsed+elapsed);
+// Slow the final pass to leave time for a key press even on a wide cut.
+const b=pickupBoatPose(p,pickupProgress(p,p.elapsed/p.duration));
+ride.boat={x:b.x,y:b.y};ride.heading=b.heading;
+ride.velocity=Math.hypot(b.x-from.x,b.y-from.y)*1000/elapsed;
+updateTowBoatMotion(ride,from,heading,elapsed);
+if(p.elapsed===p.duration)ride.heading=p.heading;
+}
+function pickupLine(ride){
+const p=ride.pickup,t=Math.min(1,p.elapsed/p.duration),a=wakeboardTowPoint(ride.boat,ride.heading);
+const dx=player.x-a.x,dy=player.y-a.y,d=Math.hypot(dx,dy)||1;
+const ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
+const aft=p.heading+Math.PI;
+const bearing=Math.atan2(dy,dx)-aft;
+const target=aft+Math.atan2(Math.sin(bearing),Math.cos(bearing));
+// Unwrap the boat heading through the loop so the free end trails inside
+// the turn instead of flipping across the bow at the angle boundary.
+const loop=p.radius?p.bank*2*Math.PI:0;
+const catchTime=p.circle?.74:.85;
+const leave=ease(t/.22),pass=ease((t-catchTime+.21)/.21);
+const progress=pickupProgress(p,t);
+const stern=pickupBoatPose(p,progress).heading;
+// The handle follows the heading half a rope length behind the tow eye.
+const trail=WAKEBOARD_ROPE/2;
+const behind=Math.max(0,progress-trail/(p.circle?p.length:2*(p.run+Math.PI*p.radius)||1));
+const lag=Math.max(-.72,Math.min(.72,.75*(stern-pickupBoatPose(p,behind).heading)));
+const trailing=(target-loop)*(1-leave)+(stern+Math.PI-loop-lag)*leave;
+// Follow the inside bearing continuously through the swimmer-centered arc.
+const delta=target-trailing;
+const aim=trailing+pass*Math.atan2(Math.sin(delta),Math.cos(delta));
+const slack=Math.max(0,1-d/WAKEBOARD_ROPE);
+const bow=p.bank*Math.min(.48,slack*2);
+const bend=(1-pass)*lag*leave+pass*bow;
+// The rope follows a circular arc. Find the arc length to the hand from
+// its straight-line distance, then continue the curve out to the handle.
+const k=bend/WAKEBOARD_ROPE;
+const hand=k?Math.asin(Math.min(d,WAKEBOARD_ROPE)*k)/k:d;
+const span=p.held?WAKEBOARD_ROPE:WAKEBOARD_ROPE+(Math.min(hand,WAKEBOARD_ROPE)-WAKEBOARD_ROPE)*pass;
+const scale=p.held?d/(k?Math.sin(bend)/k:WAKEBOARD_ROPE):1;
+const points=[a];
+let nearest=Infinity;
+for(let i=1;i<=24;i++){
+const s=WAKEBOARD_ROPE*i/24,angle=aim+k*(span-s);
+const chord=scale*(k?Math.sin(k*s)/k:s);
+const point={x:a.x+Math.cos(angle)*chord,y:a.y+Math.sin(angle)*chord};
+nearest=Math.min(nearest,Math.hypot(point.x-player.x,point.y-player.y));
+points.push(point);
+}
+const tip=points.at(-1),tangent=aim+k*(span-2*WAKEBOARD_ROPE);
+const handle=Math.hypot(tip.x-player.x,tip.y-player.y)<=9;
+return {a,x:Math.cos(tangent),y:Math.sin(tangent),d,points,close:t>=catchTime&&nearest<=9,handle};
+}
+function wakeboardPickupHint(p){
+if(!p.grabbed)return 'WIPEOUT · Press E when the rope or handle reaches you · X to swim.';
+return p.held?'Handle caught · Get ready to ride!':'Hold on · Let the rope slide until the handle arrives.';
+}
+function grabWakeboardLine(){
+const ride=wakeboardRide,p=ride?.pickup;
+if(!p||p.grabbed||document.querySelector('dialog[open]'))return;
+const line=pickupLine(ride);
+if(!line.close)return;
+p.grabbed=true;p.held=line.handle;p.skip=null;
+updateWaterControls();
+}
+// Randomize on water contact only. Drawing never advances the bounce clock.
+function advanceHandleSkip(h,tip,speed,elapsed){
+const dt=elapsed/1000;
+if(h.splash&&(h.splash.age+=elapsed)>190)h.splash=null;
+if(h.height>0||h.vz>0){
+h.height+=h.vz*dt-245*dt*dt;
+h.vz-=490*dt;
+if(h.height>0)return;
+h.height=h.vz=0;
+h.splash={x:tip.x,y:tip.y,age:0};
+h.wait=45+Math.random()*330;
+}
+h.wait-=elapsed;
+if(h.wait<=0&&speed>24){
+h.vz=(38+Math.random()*48)*Math.min(1,speed/95);
+h.tilt=Math.random()*.9-.45;
+}
+}
+function advanceLooseHandle(boat,elapsed){
+const h=boat.loose;
+if(!h)return;
+// Water drag holds the free end back until the moving pin takes up the slack.
+const a=wakeboardTowPoint(boat.boat,boat.heading);
+const dx=h.x-a.x,dy=h.y-a.y,d=Math.hypot(dx,dy)||1;
+const reel=boat.stage==='docking'?Math.max(0,1-boat.elapsed/2400):1;
+const length=Math.sqrt(WAKEBOARD_ROPE**2-(TOW_PIN-h.height)**2)*reel;
+const pull=Math.max(0,d-length);
+h.x-=pull*dx/d;h.y-=pull*dy/d;
+advanceHandleSkip(h,h,Math.min(boat.velocity,pull*1000/elapsed),elapsed);
+}
+function drawSkippingHandle(tip,x,y,h){
+const z=h?.height||0;
+if(z)characterEllipse(tip.x,tip.y,4,1.5,'#17496566');
+if(h?.splash){
+const t=h.splash.age/190;
+ctx.save();ctx.globalAlpha*=1-t;
+characterEllipse(h.splash.x,h.splash.y,2+6*t,.7+t,'#ccfff7');
+for(let i=-2;i<=2;i++){
+const lift=4*t*(1-t)*(4+2*Math.sin(4*i+1));
+characterEllipse(h.splash.x+i*4*t,h.splash.y-lift,.45+t*.3,1.1-t*.5,'#f2fffa');
+}
+ctx.restore();
+}
+const angle=Math.atan2(y,x)+(h?.tilt||0)*Math.min(1,z/4);
+const end=r=>[tip.x-Math.sin(angle)*r,tip.y-z+Math.cos(angle)*r];
+characterLimb([end(-5),end(5)],'#163749',2.8);
+characterLimb([end(-4),end(4)],'#ff984c',1.5);
+}
+function drawLooseTowLine(boat){
+const h=boat.loose,[x,y]=towPinScreen(boat);
+ctx.save();
+if(boat.stage==='docking')ctx.globalAlpha*=1-boat.elapsed/2400;
+ctx.strokeStyle='#eee6b4';ctx.lineWidth=1.1;
+ctx.beginPath();ctx.moveTo(x,y);
+ctx.quadraticCurveTo((x+h.x)/2,(y+h.y)/2+5,h.x,h.y-h.height);ctx.stroke();
+drawSkippingHandle(h,h.x-x,h.y-y,h);
+ctx.restore();
+}
+function advanceWakeboardPickup(ride,elapsed){
+const p=ride.pickup;
+if(p.elapsed<p.duration)advancePickupBoat(ride,p,elapsed);
+else if(!p.grabbed){p.elapsed=0;p.missed=true;return;}
+else if(!p.held)advanceTowBoatRoute(ride,elapsed,true);
+const line=pickupLine(ride);
+if(!p.grabbed){
+if(line.handle)p.skip=null;
+else advanceHandleSkip(p.skip??={height:0,vz:0,wait:0},line.points.at(-1),ride.velocity,elapsed);
+return;
+}
+if(line.d>=WAKEBOARD_ROPE)p.held=true;
+if(p.elapsed<p.duration||!p.held)return;
+// Settle any overtravel before the first riding step. Otherwise the constraint
+// divides the whole correction by a potentially tiny frame remainder.
+const reach=towSpan()+WAKEBOARD_HANDLE;
+if(line.d>reach){
+const pull=Math.min(line.d-reach,WAKEBOARD_SPEED*elapsed);
+ride.rider.x+=(line.a.x-player.x)*pull/line.d;
+ride.rider.y+=(line.a.y-player.y)*pull/line.d;
+syncWakeboardRider(ride);
+if(pull<line.d-reach)return;
+}
+ride.pickup=null;ride.sink=1;ride.slack=Math.max(0,reach-line.d);
+ride.taut=ride.slack<.5;ride.riderLean=0;ride.landing=0;
+keys.clear();updateWaterControls();
+}
+function drawWakeboardPickup(ride){
+const p=ride.pickup,{a,x,y,points,close,handle}=pickupLine(ride);
+const tip=points.at(-1);
+const splash=!p.missed&&p.elapsed<450;
+if(!splash){
+// Float with the board still strapped on. The raised hand stays on the line
+// while the handle travels toward it.
+const colors=characterColors(),bob=Math.sin(p.elapsed*.004)*.65;
+ctx.save();ctx.translate(player.x,player.y);
+ctx.save();ctx.translate(0,5+bob);ctx.scale(.78,.46);ctx.globalAlpha=.65;
+drawWakeboardDeck();ctx.restore();
+characterEllipse(0,1,8,2,'#cbfff79c');
+characterLimb([[0,1],[0,-6+bob]],colors.shirt,6);
+characterHead(0,-10+bob,colors.hair,'#edc18f',x>0?'left':'right',currentProfile().character==='girl',0);
+ctx.restore();
+}
+ctx.save();
+ctx.strokeStyle=close&&!p.grabbed?'#fff875':'#fff1bf';ctx.lineWidth=1.2;
+const [px,py]=towPinScreen(ride);
+ctx.beginPath();ctx.moveTo(px,py);
+// Ease onto the water with zero vertical slope, then lift only the skipping end.
+// Joining at segment midpoints keeps the tangent continuous around the turn.
+let prevX=px,prevY=py;
+for(let i=1;i<points.length;i++){
+const t=i/(points.length-1);
+const raised=Math.max(0,1-t/.75)**2;
+const skip=(p.skip?.height||0)*Math.max(0,1-(1-t)*4)**2;
+const sx=points[i].x+(px-a.x)*raised,sy=points[i].y+(py-a.y)*raised-skip;
+if(i>1)ctx.quadraticCurveTo(prevX,prevY,(prevX+sx)/2,(prevY+sy)/2);
+prevX=sx;prevY=sy;
+}
+ctx.lineTo(prevX,prevY);
+ctx.stroke();
+drawSkippingHandle(tip,x,y,p.skip);
+if(splash){
+drawWakeboardCrashSplash(p.elapsed/450,p.heading);
+}else{
+if(p.grabbed||close){
+characterLimb([[player.x+3,player.y-5],[player.x,player.y]],'#edc18f',2.4);
+characterEllipse(player.x,player.y,1.8,1.6,'#ffe1b4');
+}
+if(close&&!p.grabbed){
+ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#183a48';ctx.fillStyle='#fff875';
+const label=handle?'E · Handle':'E · Rope';
+ctx.strokeText(label,player.x,player.y-23);ctx.fillText(label,player.x,player.y-23);
+}
+}
+ctx.restore();
+}
+const WAKEBOARD_TRICKS=['f','b','r'];
+const WAKEBOARD_MOVES={
+'360':{name:'360',points:100,turns:1,next:'540'},
+'540':{name:'540',points:200,turns:1.5,extraHeight:10,next:'720'},
+'720':{name:'720',points:300,turns:2,extraHeight:20},
+f:{name:'Front roll',points:150},
+b:{name:'Back roll',points:150},
+r:{name:'Superman',points:200}
+};
+function updateWakeboardJumpButton(ride){
+const last=ride?.combo?.at(-1),holding=last?.hold!=null;
+const queued=last&&last!==ride.spin;
+for(const key of WAKEBOARD_TRICKS){
+const trick=$('#wakeTrick'+key);
+trick.hidden=!ride?.airborne;
+trick.disabled=holding?key!=='r':!!queued;
+}
+setSuggestionContent($('#wakeTrickr'),holding?'Release to land · R':'Superman · R');
+const grab=$('#wakeGrab');
+grab.hidden=!ride?.pickup||!!ride.pickup.grabbed;
+if(!grab.hidden){
+const line=pickupLine(ride);
+grab.disabled=!line.close;
+setSuggestionContent(grab,line.close&&line.handle?'Grab handle · E':'Grab rope · E');
+}
+const button=$('#mapWakeboardJump');
+button.hidden=ride?.equipment!=='wakeboard'||!!ride.pickup;
+if(button.hidden)return;
+const next=WAKEBOARD_MOVES[last?.trick]?.next;
+button.disabled=holding||last?.trick==='720'||!!queued&&!next;
+const label=next??(last?.trick==='720'?'720':'360');
+setSuggestionContent(button,ride.airborne?`${label} · Space ↗`:'Jump · Space ↗');
+}
+const WAKEBOARD_GRAVITY=260,WAKEBOARD_TRICK_HEIGHT=22;
+function releaseSuperman(source){
+const spin=wakeboardRide?.combo?.at(-1);
+if(spin?.hold==null||source!=null&&spin.hold!==source)return;
+spin.hold=null;
+updateWakeboardJumpButton(wakeboardRide);
+}
+function wakeboardTrickNames(combo){
+return combo.map(move=>WAKEBOARD_MOVES[move.trick].name).join(' + ');
+}
+function jumpWakeboard(trick="360",source=null){
 const ride=wakeboardRide;
-if(ride?.equipment!=='wakeboard'||ride.spin||document.querySelector('dialog[open]'))return;
+if(ride?.equipment!=='wakeboard'||ride.pickup||document.querySelector('dialog[open]'))return;
 if(ride.airborne){
-// Fit one turn into the remaining ballistic flight, leaving time to spot the landing.
-const v=ride.verticalSpeed,remaining=(v+Math.sqrt(v*v+2*WAKEBOARD_GRAVITY*ride.lift))/WAKEBOARD_GRAVITY;
-ride.spin={elapsed:0,progress:0,duration:Math.max(1,Math.min(920,remaining*940))};
+const last=ride.combo.at(-1);
+if(last?.hold!=null)return;
+const previous=WAKEBOARD_MOVES[last?.trick];
+if(trick==='360'&&previous?.turns){
+const next=previous.next;
+if(!next)return;
+// Keep the angle already turned. Each extra half turn needs at least 190 ms.
+last.progress*=previous.turns/WAKEBOARD_MOVES[next].turns;
+last.trick=next;
+last.duration=Math.max(last.duration,WAKEBOARD_MOVES[next].turns*380);
+last.elapsed=last.duration*last.progress;
+}else{
+// Buffer one follow-up while the rider finishes the current move.
+if(last&&last!==ride.spin)return;
+const v=ride.verticalSpeed,g=ride.jumpGravity,remaining=(v+Math.sqrt(v*v+2*g*ride.lift))/g;
+const duration=last?440:Math.max(380,Math.min(trick==='r'?640:920,remaining*940));
+const move={trick,direction:Math.cos(ride.heading)<0?-1:1,elapsed:0,progress:0,duration};
+if(trick==='r')move.hold=source;
+if(last&&last.trick!=='r'){
+// Speed up the first move without skipping frames or resetting its pose.
+last.duration=Math.min(last.duration,Math.max(440,(previous.turns||1)*380));
+last.elapsed=last.progress*last.duration;
+}
+ride.combo.push(move);
+ride.spin??=move;
+}
 updateWakeboardJumpButton(ride);
 return;
 }
+if(trick!=="360")return;
 // Allow subpixel slack as the board crosses the lip.
 if((ride.slack??Infinity)>=.5)return;
-// The white lip gives the strongest pop. A tap on flat water still clears the surface.
-const wave=ride.wave, timing=wave?Math.max(0,1-Math.abs(wave.offset)/15)*Math.min(1,wave.crest/9):0;
-const across=Math.abs(ride.rider.vy*Math.cos(ride.heading)-ride.rider.vx*Math.sin(ride.heading));
-ride.verticalSpeed=65+timing*(55+Math.min(33,across*.345));
-ride.airborne=true;
+// Allow full pop just before and after the lip, fading to a flat hop at 15 px.
+const wave=ride.wave;
+const miss=wave?Math.max(0,Math.abs(wave.offset)-3):0;
+const timing=wave?Math.max(0,1-miss/12)*Math.min(1,wave.crest/9):0;
+const c=Math.cos(ride.heading),s=Math.sin(ride.heading);
+const across=ride.rider.vy*c-ride.rider.vx*s;
+// Resolve a short takeoff impulse along the taut line.
+const assist=24*Math.max(0,towRise(ride.lift))/WAKEBOARD_ROPE;
+// Stretch wake jumps without raising their apex or changing flat-water hops.
+const airtime=1+.16*timing;
+ride.jumpGravity=WAKEBOARD_GRAVITY/(airtime*airtime);
+ride.verticalSpeed=(65+assist+timing*(55+Math.min(33,Math.abs(across)*.345)))/airtime;
+// Ease the lateral launch speed so the extra hang time keeps the same landing line.
+const redirect=across*(1-1/airtime);
+ride.rider.vx+=s*redirect;
+ride.rider.vy-=c*redirect;
+ride.combo=[];ride.launchSide=wave?.side;
+ride.peak=ride.lift||0;ride.airborne=true;
 updateWakeboardJumpButton(ride);
+}
+function scoreWakeboardJump(ride,landing){
+const heat=ride.heat,wave=ride.wave;
+const name=landing.combo.length?wakeboardTrickNames(landing.combo):'Jump';
+const tricks=landing.combo.reduce((total,move)=>total+WAKEBOARD_MOVES[move.trick].points,0);
+const height=Math.round(ride.peak*4);
+// A cross-wake landing absorbs the impact most strongly at the white lip.
+const cushion=wave&&wave.side===-ride.launchSide?wave.height/wave.crest:0;
+const impact=landing.speed*(1-cushion);
+const smooth=Math.max(0,1-impact/180);
+const landings=Math.round(100*smooth+150*cushion);
+const points=height+tricks+landings;
+heat.height+=height;heat.tricks+=tricks;heat.landings+=landings;heat.score+=points;
+const quality=cushion>=.65?'Perfect crest':cushion>0?'Opposite wake':smooth>.5?'Smooth':'Hard landing';
+heat.lastTrick=name;
+heat.feedback=`${quality.toUpperCase()} +${points}`;
+ride.touchdown.force=1-.65*smooth;
+if(heat.score>state.wakeboardBest){state.wakeboardBest=heat.score;save();}
 }
 function advanceWakeboardJump(ride,rider,elapsed){
 const wave=towWakeAt(ride,rider),dt=elapsed/1000;
 ride.wave=wave;
 ride.landing=Math.max(0,(ride.landing||0)-elapsed);
 if(ride.airborne){
-ride.lift+=ride.verticalSpeed*dt-WAKEBOARD_GRAVITY*dt*dt/2;
-ride.verticalSpeed-=WAKEBOARD_GRAVITY*dt;
+ride.lift+=ride.verticalSpeed*dt-ride.jumpGravity*dt*dt/2;
+ride.verticalSpeed-=ride.jumpGravity*dt;
+ride.peak=Math.max(ride.peak,ride.lift);
 if(ride.spin){
-ride.spin.elapsed+=elapsed;
+// Only the pose clock pauses. The board keeps falling while extended.
+const limit=ride.spin.hold!=null?ride.spin.duration/2:ride.spin.duration;
+ride.spin.elapsed=Math.min(limit,ride.spin.elapsed+elapsed);
 ride.spin.progress=Math.min(1,ride.spin.elapsed/ride.spin.duration);
+if(ride.spin.progress===1&&ride.spin!==ride.combo.at(-1)){
+if(ride.spin.trick==='540')ride.switchStance=!ride.switchStance;
+ride.spin=ride.combo.at(-1);
+updateWakeboardJumpButton(ride);
+}
 }
 if(ride.lift>(wave?.height||0))return;
+const landing={speed:Math.abs(ride.verticalSpeed),combo:ride.combo};
 ride.airborne=false;ride.verticalSpeed=0;ride.landing=320;
-ride.spin=null;updateWakeboardJumpButton(ride);
+const requiredHeight=WAKEBOARD_TRICK_HEIGHT+16*(ride.combo.length-1)+
+ ride.combo.reduce((extra,move)=>extra+(WAKEBOARD_MOVES[move.trick].extraHeight||0),0);
+ride.failedTrick=!!ride.spin&&(ride.peak<requiredHeight||ride.combo.some(move=>move.progress<.96));
+if(!ride.failedTrick&&ride.spin?.trick==='540')ride.switchStance=!ride.switchStance;
+ride.combo=null;ride.spin=null;updateWakeboardJumpButton(ride);
 ride.touchdown={x:rider.x,y:rider.y,heading:Math.atan2(rider.vy,rider.vx)};
 // Do not join the two streaks of whitewater across the flight.
 watersportsRiderWake.breakBefore=true;
+ride.lift=wave?.height||0;
+return landing;
 }
 ride.lift=wave?.height||0;
 }
-// The rope can pull the board toward the stern, never push it away.
+// The rope can pull the board toward the ski bar, never push it away.
 function tensionWakeboardLine(ride,from,rider,elapsed){
 const anchor=wakeboardTowPoint(ride.boat,ride.heading);
 const c=Math.cos(ride.heading),s=Math.sin(ride.heading);
-const reach=Math.sqrt((WAKEBOARD_ROPE+WAKEBOARD_HANDLE)**2-ride.lift**2);
+const reach=towSpan(ride.lift)+WAKEBOARD_HANDLE;
 const side=(rider.y-anchor.y)*c-(rider.x-anchor.x)*s;
 const behind=(anchor.x-from.x)*c+(anchor.y-from.y)*s;
 if(ride.airborne&&ride.taut&&behind>0){
@@ -2889,13 +3375,17 @@ if(dx&&dy){dx/=Math.SQRT2;dy/=Math.SQRT2;}
 for(let remaining=dt;remaining>0&&wakeboardRide;){
 const elapsed=Math.min(16,remaining);remaining-=elapsed;
 ageBoatWake(ride,elapsed);
+if(ride.pickup){advanceWakeboardPickup(ride,elapsed);continue;}
 const oldBoat=ride.boat,oldHeading=ride.heading,from={...ride.rider};
 advanceTowBoatRoute(ride,elapsed,true);
 const board=ride.equipment==='wakeboard';
-const rider=predictWakeboardRider(from,oldBoat,ride.boat,oldHeading,ride.heading,elapsed,{x:dx,y:dy,carve:0,board,airborne:ride.airborne,slack:ride.slack});
-if(board){advanceWakeboardJump(ride,rider,elapsed);tensionWakeboardLine(ride,from,rider,elapsed);}
+const rider=predictWakeboardRider(from,oldBoat,ride.boat,oldHeading,ride.heading,elapsed,{x:dx,y:dy,carve:0,board,airborne:ride.airborne,landing:ride.landing,slack:ride.slack});
+const landing=board&&advanceWakeboardJump(ride,rider,elapsed);
+if(board)tensionWakeboardLine(ride,from,rider,elapsed);
 const contact=wakeboardRiderContact(ride,from,rider);
-if(contact){crashWakeboarder(ride,contact,from,rider);if(remaining>0)advanceReturningWakeboardBoat(remaining);return;}
+if(contact){crashWakeboarder(ride,contact,from,rider);if(ride.pickup)continue;if(remaining>0)advanceReturningWakeboardBoat(remaining);return;}
+if(ride.failedTrick){ride.rider=rider;syncWakeboardRider(ride);beginWakeboardPickup(ride);continue;}
+if(landing&&ride.heat)scoreWakeboardJump(ride,landing);
 const riderSpeed=Math.hypot(rider.vx,rider.vy),riderHeading=riderSpeed>1?Math.atan2(rider.vy,rider.vx):ride.heading;
 
 if(!ride.airborne){
@@ -2950,7 +3440,7 @@ ctx.save();ctx.translate(x,y);ctx.rotate(heading);
 for(const side of [-1,1]){
 ctx.save();ctx.scale(1,side);
 // The low rail digs in while whitewater recedes on the high side.
-ctx.globalAlpha=(.42+.45*load)*Math.min(1,Math.max(0,1+side*roll*4));
+ctx.globalAlpha=(.28+.18*load)*Math.min(1,Math.max(0,1+side*roll*4));
 characterLimb([[-19,12],[-TOW_TRANSOM,12],[-TOW_TRANSOM,6]],'#b0e6df',1+load*2);
 for(let i=0;i<9;i++){
 const t=i/8,pulse=Math.sin(phase*.4+i*3+side);
@@ -2967,16 +3457,16 @@ characterLimb(points,'#304e5d',2.5);
 characterLimb(points,step===2?'#fff8de':'#a2b6ba',1.3);
 };
 for(const side of [-1,1]){
-const top=point(-9,side*8,19);
+const top=point(TOW_BAR,side*8,19);
 tube([point(-12,side*9,2),top,point(-3,side*9,2)]);
 if(step===2){
-characterLimb([point(-9,side*6,19),point(-9,side*6,16)],'#203b51',3.8);
-characterEllipse(...point(-9,side*6,16),1.65,1.5,'#f58644');
-characterEllipse(...point(-9,side*6,16),1,1,'#293e50');
+characterLimb([point(TOW_BAR,side*6,19),point(TOW_BAR,side*6,16)],'#203b51',3.8);
+characterEllipse(...point(TOW_BAR,side*6,16),1.65,1.5,'#f58644');
+characterEllipse(...point(TOW_BAR,side*6,16),1,1,'#293e50');
 }
 }
-tube([point(-9,-8,19),point(-9,8,19)]);
-if(step===2)characterLimb([point(-9,0,19),point(-9,0,21)],'#ff723b',2.8);
+tube([point(TOW_BAR,-8,19),point(TOW_BAR,8,19)]);
+if(step===2)characterLimb([point(TOW_BAR,0,19),point(TOW_BAR,0,TOW_PIN)],'#ff723b',2.8);
 }
 function drawWakeboardBoat(x,y,heading,running=false,rebuilding=false){
 if(!rebuilding&&boatUnderConstruction('tow'))return;
@@ -3001,11 +3491,6 @@ const [captainX,seatY]=point(1,0),captainY=seatY+boatHullLift(roll)*.85;
 if(!rebuilding)drawSeatedBoatRider(captainX,captainY,heading,roll,motion||{steering:0},'tow',BOAT_INNER_DECKS.tow.map(([a,b])=>point(a,b)));
 else drawBoatSteeringWheel(captainX,captainY,heading,0,boatBuildPart(rebuilding,'wheel'));
 if(Math.sin(heading)<0)tower();
-if(boatBuildPart(rebuilding,'deck')===2){
-const tow=wakeboardTowPoint({x,y},heading);
-characterEllipse(tow.x,tow.y-3,2,1.45,'#fff2c4');
-characterEllipse(tow.x,tow.y-3,1,.7,'#415662');
-}
 }
 function drawTowEquipment(equipment){
 ctx.save();ctx.lineJoin='round';
@@ -3025,13 +3510,16 @@ drawWakeboardDeck();
 ctx.restore();
 }
 const WAKEBOARD_STANCE=[-5,4],WAKEBOARD_BOOT_ANGLE=.29;
-function drawWakeboardDeck(){
+function wakeboardDeckPath(){
 // Broad twin tips with clipped corners and a slightly bowed rail.
 ctx.beginPath();ctx.moveTo(-16,-4.3);
 ctx.quadraticCurveTo(0,-6.8,16,-4.3);
 ctx.lineTo(17.7,-2.8);ctx.lineTo(17.7,2.8);ctx.lineTo(16,4.3);
 ctx.quadraticCurveTo(0,6.8,-16,4.3);
 ctx.lineTo(-17.7,2.8);ctx.lineTo(-17.7,-2.8);ctx.closePath();
+}
+function drawWakeboardDeck(){
+wakeboardDeckPath();
 ctx.fillStyle='#142a46';ctx.fill();ctx.strokeStyle='#10253a';ctx.lineWidth=.85;ctx.stroke();
 ctx.save();ctx.clip();
 for(const side of [-1,1]){
@@ -3057,61 +3545,151 @@ ctx.restore();
 }
 function watersportsRiderPose(ride){
 const speed=Math.min(1,Math.hypot(ride.rider.vx,ride.rider.vy)/140),skis=ride.equipment==='waterskis';
-const progress=ride.spin?.progress||0,turn=progress*2*Math.PI;
-const heading=(speed>.07?Math.atan2(ride.rider.vy,ride.rider.vx):ride.heading)+turn,c=Math.cos(heading),s=Math.sin(heading);
+const spinTurns=WAKEBOARD_MOVES[ride.spin?.trick]?.turns;
+const turns=spinTurns?ride.spin.progress*spinTurns:0;
+// A 540 lands switch. Open the shoulders toward the handle on the final half turn.
+const passes=spinTurns===1.5?Math.min(1,turns):turns,progress=passes%1;
+const turn=turns*2*Math.PI;
+const heading=(speed>.07?Math.atan2(ride.rider.vy,ride.rider.vx):ride.heading)+turn+(ride.switchStance?Math.PI:0),c=Math.cos(heading),s=Math.sin(heading);
 const lean=ride.riderLean||0,phase=ride.riderPhase||0,bob=ride.airborne?0:Math.sin(phase*1.6)*.55*speed;
 // Pitch the nose up as planing speed falls. The feet share the deck transform.
 const lift=ride.lift||0,tilt=ride.airborne?ride.verticalSpeed*.0013:lift*.012+.34*(ride.sink||0);
-const tuck=ride.airborne?Math.min(1,lift/35):Math.sin((ride.landing||0)/320*Math.PI);
+const tuck=ride.airborne?Math.min(1,lift/35):Math.sin((ride.landing||0)/320*Math.PI)*(ride.touchdown?.force??1);
 const flex=(skis?1.2:2.3)+Math.abs(lean)*1.8+Math.sin(phase)*.45*speed+3*tuck;
 const point=(along,across,z)=>[player.x+c*along-s*across,player.y+4*(ride.sink||0)+s*along+c*across-z-lift-tilt*along];
 const hip=point(-1-speed*.9,lean*2,6-flex*.5+bob),chest=point(-2-speed*1.2,lean*4,14-flex*.5+bob);
 const axis=skis?[-s,c]:[c,s],offset=(p,d)=>[p[0]+axis[0]*d,p[1]+axis[1]*d];
 const legs=[-1,1].map((side,i)=>({toe:skis?heading:heading+Math.PI/2-side*WAKEBOARD_BOOT_ANGLE,foot:point(skis?0:WAKEBOARD_STANCE[i],skis?side*4.5:0,1),knee:point(.8+2*tuck+side*(skis?0:2),side*(skis?3.7:1)+lean*.8,3-flex*.15+bob*.3),hip:offset(hip,side*2)}));
-let facing,release=[0,0];
+// The chest opens toward the rope even when the board cuts across it.
+const anchor=wakeboardTowPoint(ride.boat,ride.heading);
+const yaw=Math.atan2(anchor.y-player.y,anchor.x-player.x)+passes*2*Math.PI;
+const facing=[Math.cos(yaw),Math.sin(yaw)];
+let release=[0,0];
 if(progress>0&&progress<1){
 // Turn the torso away from the tow eye at halfway, keeping the handle at the waist.
-const anchor=wakeboardTowPoint(ride.boat,ride.heading);
-const yaw=Math.atan2(anchor.y-player.y,anchor.x-player.x)+turn;
 const blend=Math.min(1,progress*8,(1-progress)*8);
-facing=[Math.cos(yaw),Math.sin(yaw)];
 chest[0]+=(player.x-chest[0])*blend;
 chest[1]+=(player.y-lift-11-chest[1])*blend;
-axis[0]+=(-facing[1]-axis[0])*blend;
-axis[1]+=(facing[0]-axis[1])*blend;
 // One hand swings free, both meet behind the back, then the other releases.
 const free=t=>Math.max(0,Math.min(1,t*9,(.49-t)*9));
 release=[free(1-progress),free(progress)];
 }
-const shoulders=[-1,1].map(side=>offset(chest,side*3.5));
+// Foreshorten the shoulder span in profile and keep the far sleeve below the chin.
+const shoulders=[-1,1].map(side=>[chest[0]-side*facing[1]*3.3,chest[1]+side*facing[0]*1.15]);
 return {heading,lift,tilt,hip,chest,shoulders,legs,facing,release,head:[chest[0],chest[1]-6.7],sway:Math.sin(phase*.7)*speed*.65+lean,flex};
 }
 function drawTowRope(ride,handle){
 const anchor=wakeboardTowPoint(ride.boat,ride.heading);
-const ropeDistance=Math.hypot(handle.x-anchor.x,handle.y+6+(ride.lift||0)-anchor.y,ride.lift||0),slack=Math.max(0,WAKEBOARD_ROPE-ropeDistance);
-ctx.strokeStyle='#eee6b4';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(anchor.x,anchor.y-3);ctx.quadraticCurveTo((anchor.x+handle.x)/2,(anchor.y-3+handle.y)/2+Math.min(14,slack*.5),handle.x,handle.y);ctx.stroke();
+const ropeDistance=Math.hypot(handle.x-anchor.x,handle.y+6+(ride.lift||0)-anchor.y,towRise(ride.lift)),slack=Math.max(0,WAKEBOARD_ROPE-ropeDistance);
+const [x,y]=towPinScreen(ride);
+ctx.strokeStyle='#eee6b4';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo((x+handle.x)/2,(y+handle.y)/2+Math.min(14,slack*.5),handle.x,handle.y);ctx.stroke();
+}
+function watersportsArms(pose,handle){
+const [fx,fy]=pose.facing||[handle.dx,handle.dy];
+return pose.shoulders.map((shoulder,i)=>{
+const side=i?1:-1,hand=[handle.x-handle.dy*side*2.5,handle.y+handle.dx*side*2.5];
+const free=pose.release[i];
+hand[0]+=(shoulder[0]-fy*side*5+fx*3-hand[0])*free;
+hand[1]+=(shoulder[1]+fx*side*5+fy*3+3-hand[1])*free;
+const elbow=[shoulder[0]*.48+hand[0]*.52-handle.dy*side*1.3,shoulder[1]*.48+hand[1]*.52+1.2+handle.dx*side*1.3];
+return {shoulder,elbow,hand};
+});
+}
+function drawWakeboardShadow(pose,arms,rotation){
+// Project the rider onto the water, keeping the light direction fixed during spins.
+const height=Math.min(1,pose.lift/52),spread=.35+height*1.25;
+const project=([x,y],z)=>{
+return [x-player.x+.65*z,y-player.y+pose.lift+1.62*z];
+};
+function oval(x,y,rx,ry,angle=0){
+ctx.moveTo(x+rx*Math.cos(angle),y+rx*Math.sin(angle));
+ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);ctx.closePath();
+}
+function limb(a,b,r){
+const [x,y]=a,[u,v]=b;
+oval((x+u)/2,(y+v)/2,Math.hypot(u-x,v-y)/2+r,r,Math.atan2(v-y,u-x));
+}
+ctx.save();ctx.translate(player.x+.16*pose.lift,player.y+.1*pose.lift);
+ctx.rotate(rotation);
+ctx.fillStyle='#04364e';
+// Fill the entire silhouette together so overlapping limbs don't darken the deck.
+for(const [dx,dy] of [[0,0],[-1,0],[1,0],[0,-1],[0,1]]){
+ctx.save();ctx.translate(dx*spread,dy*spread);
+ctx.save();
+if(pose.board)ctx.translate(pose.board[0]-player.x,pose.board[1]-player.y+pose.lift);
+ctx.rotate(pose.heading);wakeboardDeckPath();ctx.restore();
+const chest=14-pose.flex*.5,hip=chest-8;
+limb(project(pose.hip,hip),project(pose.chest,chest),3.8);
+oval(...project(pose.head,chest+6.7),4.6,4);
+for(const leg of pose.legs)limb(project(leg.foot,1),project(leg.hip,hip),1.6);
+for(const arm of arms){
+const elbow=project(arm.elbow,chest-2);
+limb(project(arm.shoulder,chest),elbow,1.3);
+limb(elbow,project(arm.hand,chest-3),1.1);
+}
+ctx.globalAlpha*=Math.min(1,pose.lift/5)*(.108-.046*height);
+ctx.fill();ctx.restore();
+}
+ctx.restore();
+}
+// Extend from the two-handed grip, then draw the board under the hips again.
+function extendWakeboardSuperman(pose,handle,progress){
+const reach=Math.sin(Math.PI*progress)**2;
+const {x,y,dx,dy}=handle;
+// Sweep the lower body sideways when the extended spine would project
+// directly back over the chest halfway through a camera-facing jump.
+const sweep=5*Math.max(0,dy)**4*4*reach*(1-reach);
+const stretch=(point,back,side,z)=>{
+point[0]+=(x-dx*back-dy*side-point[0])*reach+sweep*Math.max(0,Math.min(1,(back-8)/8));
+point[1]+=(y-dy*back+dx*side-z-point[1])*reach;
+};
+stretch(pose.chest,8,0,2);stretch(pose.head,5,0,9);
+stretch(pose.hip,16,0,2);
+pose.facing=[dx,dy];
+pose.board=[player.x,player.y-pose.lift];
+stretch(pose.board,26,0,4);
+const target=Math.atan2(dy,dx)+Math.PI/2,delta=target-pose.heading;
+pose.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*reach;
+pose.tilt*=1-reach;
+for(const [i,leg] of pose.legs.entries()){
+const side=i?1:-1;
+stretch(pose.shoulders[i],8,side*3.3,2+side*dx*2.15);
+stretch(leg.hip,16,side*2,2);
+stretch(leg.knee,21,side*3,3);
+const along=WAKEBOARD_STANCE[i];
+leg.foot=[pose.board[0]+Math.cos(pose.heading)*along,pose.board[1]+(Math.sin(pose.heading)-pose.tilt)*along-1];
+leg.toe=pose.heading+Math.PI/2-side*WAKEBOARD_BOOT_ANGLE+Math.PI*reach;
+}
 }
 function drawWatersportsRider(ride,handle){
 const pose=watersportsRiderPose(ride),colors=characterColors(),skin='#edc18f';
-if(pose.lift){
-ctx.save();ctx.translate(player.x,player.y);ctx.rotate(pose.heading);
-ctx.globalAlpha=Math.min(.4,pose.lift*.04);
-characterEllipse(0,0,17,4,'#0b4e67');ctx.restore();
-}
+const trick=ride.spin?.trick;
+const roll=trick==='f'||trick==='b';
+if(trick==='r')extendWakeboardSuperman(pose,handle,ride.spin.progress);
+const arms=watersportsArms(pose,handle);
+const rotation=roll?(trick==='f'?1:-1)*ride.spin.direction*ride.spin.progress*Math.PI*2:0;
+if(pose.lift)drawWakeboardShadow(pose,arms,rotation);
 if(ride.landing){
 const t=1-ride.landing/320,{x,y,heading}=ride.touchdown;
 ctx.save();ctx.globalAlpha=1-t;
 for(const side of [-1,1])for(let i=0;i<10;i++){
 const along=t*(i*3-12),across=side*(3+t*(14+9*Math.sin(i*4)));
-const z=4*t*(1-t)*(4+i%4*3);
+const z=4*t*(1-t)*(4+i%4*3)*(ride.touchdown.force??1);
 characterEllipse(x+along*Math.cos(heading)-across*Math.sin(heading),y+along*Math.sin(heading)+across*Math.cos(heading)-z,1.2,1.7,'#edfff7');
 }
 ctx.restore();
 }
+// Rotate around the grip so the tow eye and line remain in world space.
+if(roll){
+drawTowRope(ride,handle);
+ctx.save();ctx.translate(handle.x,handle.y);
+ctx.rotate(rotation);
+ctx.translate(-handle.x,-handle.y);
+}
 ctx.save();
 const c=Math.cos(pose.heading),s=Math.sin(pose.heading);
 const sink=ride.sink||0;
-ctx.transform(c,s-pose.tilt,-s,c,player.x,player.y-pose.lift+4*sink);
+ctx.transform(c,s-pose.tilt,-s,c,pose.board?.[0]??player.x,pose.board?.[1]??(player.y-pose.lift+4*sink));
 if(sink){
 // Keep the nose dry as the waterline travels from the tail to the bindings.
 const line=-18+19*Math.sqrt(sink);
@@ -3142,28 +3720,43 @@ ctx.save();ctx.globalAlpha=.65*sink;
 ctx.strokeStyle='#dcfffb';ctx.lineWidth=.8;
 ctx.beginPath();ctx.ellipse(player.x-7*c,player.y-pose.lift-7*s,8+4*sink,3,0,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
-drawTowRope(ride,handle);
-const [left,right]=pose.shoulders;
-polygon([[left[0],left[1]-1],[right[0],right[1]-1],[right[0]+.5,right[1]+3],[pose.hip[0]+3,pose.hip[1]],[pose.hip[0]-3,pose.hip[1]],[left[0]-.5,left[1]+3]],colors.shirt);
-// A fitted buoyancy vest adds seams, raised shoulder straps, and a center zip.
-characterLimb([[pose.chest[0]-2,pose.chest[1]+1],[pose.hip[0]-1.5,pose.hip[1]-1]],colors.accent,2.2);
-characterLimb([[pose.chest[0]+1,pose.chest[1]+1],[pose.hip[0]+1,pose.hip[1]-1]],'#344e56',.7);
-characterLimb([[pose.chest[0],pose.chest[1]+3],[pose.chest[0]+1.5,pose.chest[1]+3]],'#e5d9a5',.6);
-characterLimb([[pose.chest[0],pose.chest[1]-1],[pose.head[0],pose.head[1]+3]],skin,2.5);
-const [fx,fy]=pose.facing||[handle.dx,handle.dy];
-const facing=Math.abs(fx)>.55?(fx<0?'left':'right'):(fy<0?'up':'down');
-characterHead(...pose.head,colors.hair,skin,facing,currentProfile().character==='girl',pose.sway);
+if(!roll)drawTowRope(ride,handle);
+const [fx,fy]=pose.facing;
+const drawArm=({shoulder,elbow,hand})=>{
+const cuff=shoulder.map((v,i)=>v+(elbow[i]-v)*.55);
+characterLimb([shoulder,cuff],colors.shirt,3.1);
+characterLimb([cuff,elbow,hand],skin,2.1);
+characterEllipse(...hand,1.15,1.1,'#f5d1a0');
+};
+// Hide the far upper arm behind the vest in profile.
+const far=Math.abs(fx)>.55?(fx>0?0:1):-1;
+const behind=i=>handle.dy<-.55||i===far;
+const drawGrip=()=>{
 characterLimb([[handle.x-handle.dy*4,handle.y+handle.dx*4],[handle.x+handle.dy*4,handle.y-handle.dx*4]],'#304c55',1.7);
 characterLimb([[handle.x-handle.dy*1.5,handle.y+handle.dx*1.5],[handle.x+handle.dy*1.5,handle.y-handle.dx*1.5]],'#99b8b8',.65);
-for(let i=0;i<2;i++){
-const shoulder=pose.shoulders[i],side=i?1:-1,hand=[handle.x-handle.dy*side*2.5,handle.y+handle.dx*side*2.5];
-const free=pose.release[i];
-hand[0]+=(shoulder[0]-fy*side*5+fx*3-hand[0])*free;
-hand[1]+=(shoulder[1]+fx*side*5+fy*3+3-hand[1])*free;
-const elbow=[shoulder[0]*.48+hand[0]*.52-handle.dy*side*1.3,shoulder[1]*.48+hand[1]*.52+1.2+handle.dx*side*1.3];
-characterLimb([shoulder,elbow,hand],skin,2.1);characterEllipse(...shoulder,1.6,1.6,colors.shirt);characterEllipse(...hand,1.15,1.1,'#f5d1a0');
+};
+if(handle.dy<-.55)drawGrip();
+arms.forEach((arm,i)=>{if(behind(i))drawArm(arm);});
+// Build both edges perpendicular to the spine, including during horizontal tricks.
+const {hip,chest}=pose;
+const angle=Math.atan2(hip[1]-chest[1],hip[0]-chest[0]);
+const vest=(t,w)=>[chest[0]+(hip[0]-chest[0])*t+Math.sin(angle)*w,chest[1]+(hip[1]-chest[1])*t-Math.cos(angle)*w];
+const width=2.6+Math.abs(fy)*1.1;
+characterLimb([chest,pose.head],skin,2.5);
+characterLimb([vest(.07,1-width),vest(.07,width-1)],colors.shirt,2.5);
+polygon([vest(.07,-width),vest(.07,width),vest(1,2.6),vest(1,-2.6)],colors.shirt);
+characterLimb([vest(.1,-width*.5),vest(.85,-1.2)],colors.accent,1.9);
+characterLimb([vest(.08,.8),vest(.9,.8)],'#344e56',.7);
+characterLimb([vest(.45,0),vest(.45,1.6)],'#e5d9a5',.6);
+const facing=Math.abs(fx)>.55?(fx<0?'left':'right'):(fy<0?'up':'down');
+if(handle.dy>=-.55){
+drawGrip();
+if(far>=0&&!pose.release[far])characterEllipse(...arms[far].hand,1.15,1.1,'#f5d1a0');
 }
+arms.forEach((arm,i)=>{if(!behind(i))drawArm(arm);});
+characterHead(...pose.head,colors.hair,skin,facing,currentProfile().character==='girl',pose.sway);
 ctx.restore();
+if(roll)ctx.restore();
 }
 function drawWatersportsBoat(){
 const ride=wakeboardRide;
@@ -3171,11 +3764,26 @@ if(!ride){if(wakeboardBoatTrip)drawWakeboardBoat(wakeboardBoatTrip.boat.x,wakebo
 else drawWakeboardBoat(ride.boat.x,ride.boat.y,ride.heading,true);
 }
 function drawWatersports(){
+if(wakeboardBoatTrip?.loose)drawLooseTowLine(wakeboardBoatTrip);
 const ride=wakeboardRide;if(!ride)return;
+if(ride.pickup){drawWakeboardPickup(ride);return;}
 const handle=wakeboardHandle(ride);
 drawWatersportsRider(ride,handle);
 }
-$('#mapWakeboardJump').onclick=jumpWakeboard;
+$('#mapWakeboardJump').onclick=()=>jumpWakeboard();
+$('#wakeGrab').onclick=grabWakeboardLine;
+for(const key of WAKEBOARD_TRICKS)$('#wakeTrick'+key).onclick=e=>{
+// Pointer presses start Superman on pointerdown so a hold can be timed.
+if(key!=='r'||!e?.detail)jumpWakeboard(key);
+};
+const supermanButton=$('#wakeTrickr');
+supermanButton.onpointerdown=e=>{
+if(e.button!==0||!wakeboardRide?.airborne)return;
+e.preventDefault();
+supermanButton.setPointerCapture(e.pointerId);
+jumpWakeboard('r',e.pointerId);
+};
+supermanButton.onpointerup=supermanButton.onpointercancel=supermanButton.onlostpointercapture=e=>releaseSuperman(e.pointerId);
 $('#buyWakeboardDock').onclick=buyWakeboard;$('#buyWaterskisDock').onclick=buyWaterskis;$('#mapWaterskisStart').onclick=()=>startWakeboarding('waterskis');$('#mapWatersportsCall').onclick=callWatersportsBoat;$('#mapWakeboardStart').onclick=()=>startWakeboarding('wakeboard');$('#mapWakeboardStop').onclick=finishWakeboarding;
 const PET_DRAGON_HOME={x:268,y:174},FLYING_DRAGON_SPEED=.30,SWIMMING_DRAGON_SPEED=.11;
 let petDragonPosition={...PET_DRAGON_HOME},dragonFlight=null,petDragonPhase=0,petDragonFire=null,petDragonWet=null,playerHairEffect=null,nextPetDragonFire=2000+Math.random()*3000;
@@ -4598,7 +5206,7 @@ return {...position};
 let deepWaterHintShown=false;
 function hintDeepWater(dx,dy,heading){
 if(!boating||activeVessel!=='fishing')return;
-const west=WORLD.left+WORLD.width*.14,east=WORLD.left+WORLD.width*.86;
+const {west,east}=DEEP_WATER;
 const hull=boatHull(player.x,player.y,heading),left=Math.min(...hull.map(p=>p[0])),right=Math.max(...hull.map(p=>p[0]));
 if(left>west+120&&right<east-120)deepWaterHintShown=false;
 if(!deepWaterHintShown&&(dx<0&&left+dx<=west+80||dx>0&&right+dx>=east-80)){
@@ -5238,7 +5846,7 @@ setSuggestionContent($('#mapSharkExit'),sharkRide?.kind==='marlin'?'Hop off marl
 const exitDock=boating&&nearbyBoatDock();
 const landingIsland=exitDock?boatIslands.find(island=>island.id===exitDock.islandId):boating&&!beachApproach()&&nearbyBoatShore();
 $('#mapDive').hidden=(!walkableTimberAt(player.x,player.y)&&!canFishAtDock())||!shoreDiveTarget();$('#mapBoatExit').hidden=!boating||!!boatAnchor?.retrieving;$('#mapBoatExit').disabled=boatControlsBusy();setSuggestionContent($('#mapBoatExit'),boatAnchorCasting()?'Throwing anchor · X ↗':landingIsland?'Step onto '+landingIsland.name+' · X ↗':activeVessel==='ferry'?'Exit ferry · X ↗':'Exit boat · X ↗');$('#mapBoatBoard').hidden=(!swimming&&!canBoardIslandBoat())||!canUseCurrentVessel()||!!diveAnimation||Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)>(swimming?44:DOCK_BOARD_REACH);
-const hint=wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS · Arrows / WASD steer the rider':'WAKEBOARD · Arrows / WASD to carve · Space at the lip to jump · Space again for a 360')+' · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
+const hint=wakeboardRide?.pickup?wakeboardPickupHint(wakeboardRide.pickup):wakeboardCrash?.kind==='release'?'WATERSPORTS · Dropping the rope…':wakeboardCrash?'WIPEOUT · The boat is completing its route back to the watersports dock.':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'WATERSKIS · Arrows / WASD steer the rider':'WAKEBOARD · Arrows / WASD to carve · Space at the lip to jump · High jumps · Space ×1/2/3 for 360/540/720 · F front roll · B back roll · Hold R for Superman, release to land')+' · X drops the rope to swim.':dragonFlight?.stage==='swimming'?'DRAGON SWIM · Arrows / WASD swim · X or Take off flies again · Swim toward a beach to climb ashore.':dragonFlight?'DRAGON FLIGHT · Arrows / WASD fly · X lands on ground or water · Return to cottage brings you home.':shoreRecovery?'SHORE · '+(shoreRecovery.elapsed<1000?'Catching your breath…':shoreRecovery.elapsed<1450?'Shaking it off…':'Getting back up…'):shoreClimb?'SHORE · Pulling yourself onto the beach…':sharkRide?.landing?'SHORE LANDING · Your mount dives as you roll onto the beach.':sharkRide?.kind==='marlin'?'BLUE MARLIN RIDE · Arrows / WASD steer · X or Hop off to swim · Head to shore to land.':sharkRide?.kind==='dragon'?'LOCH NESS MONSTER · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':sharkRide?'SHARK RIDE · Arrows / WASD steer · X or Hop off to swim · Ride toward shore to roll onto land.':swimming?(sponsored()?'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · E beside your boat to climb in · Swim onto shore to walk.':'SWIMMING · Get close to a shark or blue marlin to ride · Arrows / WASD swim · Swim onto shore to walk.'):fishingActive?'FISHING · Click water to cast · Arrows aim; Enter/Space casts · Tap R to reel · Esc stops fishing.':boating?(activeVessel==='ferry'&&state.ferryRemaining<=0?'FERRY RIDE ENDED · The ferry is stopped. X exits; it returns to the main dock after you leave.':activeVessel!=='ferry'&&!vesselHasPower()?'OUT OF GAS · Press F to fish and refill your tank. X exits your boat.':`BOAT · Up/W forward · Down/S brake then reverse · Left/Right or A/D steer · ${activeVessel==='jetski'?'':'Space trim '+boatTrimLevel()+'/5'+(boatTrimLevel()===5?' · ROOSTER TAIL':'')+' · '}F to fish · X or Exit boat to get out.`):'ISLAND · Walk off the shoreline to dive & swim · X or Dive near shore · Visit the fishing dock to fish.';
 if(windsurfSession||waterChute?.haul){$('#mapBoatBoard').hidden=true;$('#mapDive').hidden=true;}
 const sailingHint=windsurfSession?'SAILING · Wind NW ↘ SE · Up/W catches wind · Space sheets in on a beam reach · Down/S slows · Left/Right or A/D steer · X returns to the Sailing dock.':hint;
 $('#mapBoatFish').disabled=!!waterChute?.haul;
@@ -7232,6 +7840,12 @@ const {speed,strength,point,wakeSize,load}=boatHullWake(vessel,motion);
 ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.lineCap='round';
 for(const side of [-1,1]){
 const [along,across]=point(0);
+if(vessel==='tow'){
+const [end,width]=point(.35);
+ctx.globalAlpha=strength*.48;
+characterLimb([[along,side*across],[end,side*width]],'#89d8d2',2+speed);
+continue;
+}
 if(vessel==='jetski'){
 // A small pressure patch joins the rail to the newest water left behind it.
 ctx.globalAlpha=strength*.28;
@@ -7380,7 +7994,10 @@ const y=sampleY+(s*along+c*side*across)*scale;
 if(!inWater(x,y))continue;
 const sample={x,y,heading,side,age,scale:effectScale,wakeSize:hullWake.wakeSize,speed:hullWake.speed,velocity:motion.velocity};
 if(motion.breakBefore)sample.breakBefore=true;
-if(hullWake.load)sample.towLoad=hullWake.load;
+if(hullWake.load){
+sample.towLoad=hullWake.load;
+sample.toTransom=TOW_TRANSOM+along;
+}
 if(vessel==='jetski'){
 // Record the loading at contact so old spray follows the turn that produced it.
 const turn=Math.max(-1,Math.min(1,(motion.turnRate||0)/3.5));
@@ -7402,7 +8019,8 @@ motion.bowWake=motion.bowWake.slice(-256);
 }
 function drawBoatHullSpray(w,seed){
 if(w.speed<.12)return;
-const scale=(w.scale??1)*(1+.55*(w.towLoad||0)),life=.24+w.speed*.2,age=w.age/1000;
+// Keep contact spray low along the tow hull, separate from the breaking lip.
+const scale=(w.scale??1)*(w.towLoad ? .48 : 1),life=.24+w.speed*.2,age=w.age/1000;
 if(age>life)return;
 const count=2+Math.floor(w.speed*4);
 const c=Math.cos(w.heading),s=Math.sin(w.heading);
@@ -7416,7 +8034,7 @@ const vx=c*forward-s*lateral,vy=s*forward+c*lateral;
 const x=w.x-(c*i*.7+s*w.side*i*.5)*scale,y=w.y-(s*i*.7-c*w.side*i*.5)*scale;
 const z=4*height*t*(1-t),tail=Math.max(0,t-.09);
 const previousZ=4*height*tail*(1-tail),previousAge=tail*duration;
-ctx.globalAlpha=w.speed*(1-t)*.65;ctx.strokeStyle='#f1fff9';ctx.lineWidth=.65+w.speed*.7;
+ctx.globalAlpha=w.speed*(1-t)*(w.towLoad ? .28 : .65);ctx.strokeStyle='#f1fff9';ctx.lineWidth=.65+w.speed*.7;
 ctx.beginPath();ctx.moveTo(x+vx*previousAge,y+vy*previousAge-previousZ);ctx.lineTo(x+vx*age,y+vy*age-z);ctx.stroke();
 ellipse(x+vx*age,y+vy*age-z,.6+w.speed*.65,.5+w.speed*.35,'#f4fffc');
 }
@@ -7474,8 +8092,16 @@ ctx.restore();
 function towWakeSection(w){
 const age=w.age/1000,t=age/3.6,nx=-Math.sin(w.heading)*w.side,ny=Math.cos(w.heading)*w.side;
 const spread=age*(5+30*w.towLoad),rise=Math.min(1,age/.42)*(1-t*t);
+// A hull length is roughly twenty feet. Start the curl just before the
+// break and let the lip spill progressively as the wake travels aft.
+const aft=age*w.velocity-w.toTransom;
+const ramp=(start,end)=>{
+const u=Math.max(0,Math.min(1,(aft-start)/(end-start)));
+return u*u*(3-2*u);
+};
+const curl=ramp(44,68),foam=ramp(56,76);
 const seed=w.x*.73+w.y*1.17+w.side*2.3;
-return {w,nx,ny,x:w.x+nx*spread,y:w.y+ny*spread,width:(4+4*rise+3*t)*w.wakeSize,
+return {w,curl,foam,nx,ny,x:w.x+nx*spread,y:w.y+ny*spread,width:(4+4*rise+3*t)*w.wakeSize,
 height:10*rise*w.towLoad,fade:(1-t*t)*Math.sqrt(w.speed),seed};
 }
 function towWakeAt(ride,rider){
@@ -7504,10 +8130,13 @@ a=b;
 return best;
 }
 function drawTowWakeFace(a,b){
-const section=p=>(offset,z)=>[p.x+p.nx*p.width*offset,p.y+p.ny*p.width*offset-z*p.height];
+const section=p=>(offset,z)=>{
+const reach=p.width*(offset-.55*p.curl*z*(1-z));
+return [p.x+p.nx*reach,p.y+p.ny*reach-z*p.height];
+};
 const left=section(a),right=section(b);
 const band=(u,h,v,k,color,opacity)=>{
-ctx.globalAlpha=b.fade*b.w.towLoad*opacity;
+ctx.globalAlpha=b.fade*b.w.towLoad*opacity*(.45+.55*b.curl);
 polygon([left(u,h),right(u,h),right(v,k),left(v,k)],color);
 };
 // Dark trough, steep inner wall, narrow curling lip and a longer outer ramp.
@@ -7518,13 +8147,15 @@ band(-.18,.62,0,1,'#37babb',.93);
 band(0,1,.32,.55,'#adeadd',.89);
 band(.32,.55,.65,.23,'#7fd4ce',.68);
 band(.65,.23,1.25,0,'#9ae0d7',.34);
-band(-.07,.93,.1,.9,'#edfff7',1);
+if(!b.foam&&!a.foam)return;
+band(-.07,.93,.1,.9,'#edfff7',(a.foam+b.foam)/2);
 // Froth spills down the outer face in uneven, wind-broken streaks.
 for(let i=0;i<9;i++){
 const n=surfFoamNoise(b.seed+i*19),t=i/9;
-const spill=n*n*(.8+.2*Math.sin(b.seed+b.w.age*.006));
+const foam=a.foam+(b.foam-a.foam)*t;
+const spill=foam*n*n*(.8+.2*Math.sin(b.seed+b.w.age*.006));
 const p=left(spill-.05,1-spill),q=right(spill-.05,1-spill);
-ctx.globalAlpha=b.fade*b.w.towLoad*(1-spill*.8);
+ctx.globalAlpha=b.fade*b.w.towLoad*foam*(1-spill*.8);
 characterEllipse(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,1+n*1.5,.65+n*.85,'#f1fffa');
 }
 }
@@ -8723,8 +9354,9 @@ if(elapsed>=500&&elapsed<1400){ctx.fillStyle='#fff3cf';ctx.font='700 10px "Barlo
 }
 // Lifeguards and approach reminders are session-only beach state.
 const LIFEGUARD_LADDER_DURATION=1500;
-const BEACH_LIFEGUARDS=Array.from({length:5},(_,i)=>{
-const x=WORLD.left+WORLD.width*(i+.5)/5;
+const LIFEGUARD_SPACING=1280;
+const BEACH_LIFEGUARDS=Array.from({length:WORLD.width/LIFEGUARD_SPACING},(_,i)=>{
+const x=WORLD.left+LIFEGUARD_SPACING*(i+.5);
 return {x,y:beachShoreY(x)+65};
 });
 const burnableLifeguardChairs=new Map(BEACH_LIFEGUARDS.map((station,i)=>[i,{...station,i,kind:'lifeguardChair',scale:1,burnAge:null,regrowAge:0}]));
@@ -9305,10 +9937,11 @@ tile.width=tile.height=size;tile.getContext('2d').putImageData(pixels,0,0);
 return ctx.createPattern(tile,'repeat');
 }
 function drawOceanDepth(){
-// Deep water occupies the outer 14% on each side, fading in over 160 world pixels.
+// Fade into deep water over 160 world pixels at each fishing boundary.
+const {west,east}=DEEP_WATER;
 const gradient=ctx.createLinearGradient(WORLD.left,0,WORLD.right,0);
 if(!gradient?.addColorStop)return;
-for(const [offset,alpha] of [[0,.34],[.115,.34],[.14,0],[.86,0],[.885,.34],[1,.34]])gradient.addColorStop(offset,`rgba(25,83,119,${alpha})`);
+for(const [x,alpha] of [[WORLD.left,.34],[west-160,.34],[west,0],[east,0],[east+160,.34],[WORLD.right,.34]])gradient.addColorStop((x-WORLD.left)/WORLD.width,`rgba(25,83,119,${alpha})`);
 ctx.fillStyle=gradient;ctx.fillRect(camera.x,camera.y,WORLD.viewWidth,WORLD.viewHeight);
 }
 function drawIslandShallows(){
@@ -9409,7 +10042,7 @@ if(waterChute&&swimming)drawWaterChute();
 if(swimming&&!airborneDive&&!windsurfSession)swimmerArt();
 if(waterEntrySplash&&swimming&&waterEntrySplash.owner===profileId&&waterEntrySplash.level===ageLevel)drawWaterSplash(waterEntrySplash.x,waterEntrySplash.y,waterEntrySplash.elapsed/1500,waterEntrySplash.scale);
 if(dragonFlight?.stage==='swimming')drawPetDragon();
-drawSurfingWorld();drawWatersports();
+drawSurfingWorld();if(wakeboardRide||wakeboardBoatTrip)drawWatersportsBoat();drawWatersports();
 if(wakeboardCrash?.kind!=='land')drawWakeboardCrash();
 const boardWave=windsurferWavePose(windsurfSession,waveTime);
 const aboveWave=windsurfSession&&!windsurfSession.crash&&!boardWave?.wash;
@@ -9456,7 +10089,7 @@ if(beachTransfer)drawBeachTransfer();else if(shoreRecovery)drawShoreRecovery();
 }
 if(waterChute?.haul)drawWaterChute();
 if(wakeboardCrash?.kind==='land')drawWakeboardCrash();
-drawFrisbeeGame();if(!walking)drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(!walking&&dragonFlight?.stage!=='swimming')drawPetDragon();drawWatersportsBoat();
+drawFrisbeeGame();if(!walking)drawGoggleToss();drawBoatAnchor();drawBeachAnchorage();if(!walking&&dragonFlight?.stage!=='swimming')drawPetDragon();if(!wakeboardRide&&!wakeboardBoatTrip)drawWatersportsBoat();
 if(aboveWave)drawPlayerWindsurfer(boardWave);
 if(!beachWalker)drawVolleySprayReactions();
 drawBeachGust();drawBoatTrimSpray(player.x,player.y,boatMotion.heading,activeVessel,true);
@@ -9522,6 +10155,8 @@ if(prompt)$('#interactBtn').onclick=interact;
 $('#region').textContent=snow?'Frostpine · '+snow.ride:skydive?(skydive.chute?'Under canopy!':'Skydiving!'):planeSession?'Driftwood Floatplane':rocketSession?'Rocket · '+rocketSession.phase:windsurfSession?'Windsurfing!':frisbeeGame?'Playing frisbee on the beach!':volleyball?'Playing beach volleyball!':wakeboardRide?(wakeboardRide.equipment==='waterskis'?'Waterskiing behind the tow boat!':'Wakeboarding behind the tow boat!'):dragonFlight?(dragonFlight.stage==='swimming'?'Swimming on your pet dragon!':'Flying on your pet dragon!'):sharkRide?(sharkRide.kind==='dragon'?'Riding the Loch Ness monster!':sharkRide.kind==='marlin'?'Riding a blue marlin!':'Riding a shark!'):swimming?(diveAnimation?'Diving into the sea…':'Swimming · head to shore or your boat'):boating?(activeVessel==='jetski'?'Riding your jet ski':activeVessel==='speedboat'?'Driving your triple-outboard speedboat':activeVessel==='ferry'?'Driving the ferry':'Your sponsored fishing boat'):voyage?'Sailing the Skyseed sea…':near===6?'Fishing dock':near===5?'Ferry landing':allIslands[islandPolys.findIndex(p=>inside(player.x,player.y,p))]?.name||'Island crossing';requestAnimationFrame(tick);}
 window.addEventListener('keydown',e=>{if(crossingKey(e)||planeKey(e)||skydiveKey(e)||redlineKey(e)||bajaKey(e)||yachtKey(e)||rocketKey(e))return;if(document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase();if(activeMapPanel==='ferry'&&(k==='enter'||k==='e')){e.preventDefault();if(!e.repeat)confirmFerryBoarding();return;}if(activeMapPanel==='ferry'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))closeMapPanel();if(k==='escape'&&(activeMapPanel||activeSubmenu)){e.preventDefault();closeMapPanel();keys.clear();canvas.focus({preventScroll:true});return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName)||e.target?.isContentEditable)return;
 if(snow){villageKey(e,k);return;}
+if(k==='e'&&wakeboardRide?.pickup){e.preventDefault();if(!e.repeat)grabWakeboardLine();return;}
+if(wakeboardRide?.airborne&&WAKEBOARD_TRICKS.includes(k)){e.preventDefault();if(!e.repeat)jumpWakeboard(k,'keyboard');return;}
 if(k===' '&&wakeboardRide?.equipment==='wakeboard'){e.preventDefault();if(!e.repeat)jumpWakeboard();return;}
 if(k==='v'&&canVisitVillage()){e.preventDefault();if(!e.repeat)enterVillage();return;}
 if(windsurfSession&&['x','escape','e','f','q','t',' '].includes(k)){e.preventDefault();if(!e.repeat){if(k===' ')jumpWindsurfer();else if(k==='t')trimWindsurfer();else if(k==='e')remountWindsurfer();else if(['x','escape'].includes(k))finishWindsurfing();}return;}
@@ -9529,7 +10164,7 @@ if(k==='e'&&canRecoverParkedWindsurfer()){e.preventDefault();if(!e.repeat)remoun
 if(k==='e'&&canCallWatersportsBoat()){e.preventDefault();if(!e.repeat)callWatersportsBoat();return;}
 if(nearWatersportsDock()&&((k==='e'&&state.wakeboard)||(k==='r'&&state.waterskis))){e.preventDefault();if(!e.repeat)startWakeboarding(k==='r'?'waterskis':'wakeboard');return;}
 if(e.target?.tagName==='BUTTON')return;
-if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='escape')leaveFrisbee();else frisbeeAction();}return;}if(k==='x'&&nearbyFrisbeeHost()>=0){e.preventDefault();if(!e.repeat)startFrisbee();return;}if(volleyball&&[' ','enter','x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='x'||k==='escape')leaveVolleyball();else hitVolleyball();}return;}if(k===' '&&boating&&!fishingActive){e.preventDefault();if(!e.repeat)cycleBoatTrim();return;}if(k==='q'&&boating){e.preventDefault();if(!e.repeat)anchorBoatAtBeach();return;}if(k==='x'&&wakeboardRide){e.preventDefault();if(!e.repeat)finishWakeboarding();return;}if(k==='x'&&dragonFlight){e.preventDefault();if(!e.repeat)landPetDragon();return;}if(k==='x'&&sharkRide){e.preventDefault();if(!e.repeat)dismountShark();return;}if(k==='x'&&!swimming&&!voyage&&!fishingActive){e.preventDefault();if(!e.repeat){if(boating)exitBoat();else diveFromIsland();}return;}if(k==='f'&&!swimming&&(boating||fishingActive||canFishAtDock())){e.preventDefault();if(!e.repeat){if(fishingActive)stopFishing();else openFishing();}return;}if(k==='e'&&sponsored()&&canFishAtDock()){e.preventDefault();if(!e.repeat)launchBoat();return;}if(fishingActive){if(k==='r'){e.preventDefault();if(!e.repeat)reelFishing();}return;}if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e'].includes(k)){e.preventDefault();keys.add(k);if(k==='e'&&near>=0&&!e.repeat)interact();}});window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());save();});window.addEventListener('blur',()=>{keys.clear();save();});document.addEventListener('visibilitychange',()=>{keys.clear();save();});
+if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='escape')leaveFrisbee();else frisbeeAction();}return;}if(k==='x'&&nearbyFrisbeeHost()>=0){e.preventDefault();if(!e.repeat)startFrisbee();return;}if(volleyball&&[' ','enter','x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='x'||k==='escape')leaveVolleyball();else hitVolleyball();}return;}if(k===' '&&boating&&!fishingActive){e.preventDefault();if(!e.repeat)cycleBoatTrim();return;}if(k==='q'&&boating){e.preventDefault();if(!e.repeat)anchorBoatAtBeach();return;}if(k==='x'&&wakeboardRide){e.preventDefault();if(!e.repeat)finishWakeboarding();return;}if(k==='x'&&dragonFlight){e.preventDefault();if(!e.repeat)landPetDragon();return;}if(k==='x'&&sharkRide){e.preventDefault();if(!e.repeat)dismountShark();return;}if(k==='x'&&!swimming&&!voyage&&!fishingActive){e.preventDefault();if(!e.repeat){if(boating)exitBoat();else diveFromIsland();}return;}if(k==='f'&&!swimming&&(boating||fishingActive||canFishAtDock())){e.preventDefault();if(!e.repeat){if(fishingActive)stopFishing();else openFishing();}return;}if(k==='e'&&sponsored()&&canFishAtDock()){e.preventDefault();if(!e.repeat)launchBoat();return;}if(fishingActive){if(k==='r'){e.preventDefault();if(!e.repeat)reelFishing();}return;}if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e'].includes(k)){e.preventDefault();keys.add(k);if(k==='e'&&near>=0&&!e.repeat)interact();}});window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='r')releaseSuperman('keyboard');keys.delete(e.key.toLowerCase());save();});window.addEventListener('blur',()=>{releaseSuperman();keys.clear();save();});document.addEventListener('visibilitychange',()=>{releaseSuperman();keys.clear();save();});
 function initJoystick(pad){
   const horizontal=pad.hasAttribute('data-horizontal');
   let pointer=null, bounds;

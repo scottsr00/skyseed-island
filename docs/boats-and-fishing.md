@@ -29,7 +29,7 @@ Return to the mooring flag and press E or Return to anchored boat to reboard. Bo
 and beach mooring persist across reloads.
 
 Arriving offshore without a pass shows a 50-crystal reminder once per approach. Swimmers also
-get a Beach pass required purchase action that opens Fishing & travel. Five lifeguard chairs
+get a Beach pass required purchase action that opens Fishing & travel. Six lifeguard chairs
 span the entire coast at equal intervals. The nearest guard climbs down, runs along the sand
 to the swimmer’s shoreline position, and waves both arms with a beach-pass reminder. Guards
 return to their chairs after the swimmer leaves or buys a pass. They do not restrict ordinary
