@@ -149,7 +149,7 @@ function bajaDrive(car,dt){
     gas=speed<(110+car.id*3-28*Math.abs(steer));brake=false;
   }else{
     const held=(...names)=>names.some(n=>keys.has(n));
-    steer=Number(held('right','arrowright','d'))-Number(held('left','arrowleft','a'));
+    steer=steeringInput();
     gas=held('up','arrowup','w');brake=held('down','arrowdown','s');
   }
   car.heading+=steer*dt*(car.airborne?1.1:2.95)*Math.min(1,.38+speed/35);

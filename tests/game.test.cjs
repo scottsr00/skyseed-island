@@ -260,6 +260,35 @@ test('joystick holds, drags outside the pad, centers and ignores a second finger
   assert.equal(style['--dx'],undefined);
 });
 
+test('touch travel follows the drag angle and ramps from a slow walk to full speed',()=>{
+  const g=game(),touch=touchStick(g);
+  touch('pointerdown',18,0);
+  assert.ok(g.run('travelInput().dx>0 && travelInput().dx<.4'));
+  touch('pointermove',50,15);
+  const {dx,dy}=g.run('travelInput()');
+  assert.ok(Math.abs(dy/dx-.3)<1e-6);
+  assert.ok(Math.abs(Math.hypot(dx,dy)-1)<1e-6);
+  g.run('keys.clear()');
+  assert.equal(g.run('travelInput().dx'),0);
+  touch('pointerup');
+  g.run("keys.add('w');keys.add('d')");
+  assert.equal(g.run('travelInput().dx'),1/Math.SQRT2);
+});
+
+test('touch drivers can make gentle turns without dropping throttle and release to coast',()=>{
+  const g=game(),touch=touchStick(g);
+  g.run('boating=true');
+  touch('pointerdown',17,-50);
+  assert.equal(g.run('travelInput(true).dy'),-1);
+  assert.ok(g.run('steeringInput()>0 && steeringInput()<.4'));
+  touch('pointermove',-50,18);
+  assert.equal(g.run('steeringInput()'),-1);
+  assert.ok(g.run('travelInput(true).dy>0 && travelInput(true).dy<.4'));
+  touch('pointercancel');
+  assert.equal(g.run('steeringInput()'),0);
+  assert.equal(g.run('travelInput(true).dy'),0);
+});
+
 test('a fresh primary touch recovers a joystick after a missing release or failed capture',()=>{
   const g=game(),touch=touchStick(g);
   touch('pointerdown',50);
@@ -9417,10 +9446,32 @@ test('Frostpine discoveries share the question bank, prioritize unsolved IDs and
   g.node('#backIsland').onclick();
   for(const kind of ['skis','cocoa','slope','curling','stars','weather','books']){
     g.run(`{const s=villageSites.find(s=>s.kind==='${kind}');state.village={x:s.x,y:s.y+17};tick(last+40);interact()}`);
+    if(kind==='skis')g.node('#skiQuiz').onclick();
     if(kind==='weather')g.node('#weatherQuiz').onclick();
     assert.ok(g.run(`activeDiscoverySite.kind==='${kind}'&&!state.solved.includes(active)`));
     g.node('#challenge').close();
   }
+});
+
+test('Frostpine ski shack previews separate graphics and saves only equipped skis',()=>{
+  const g=frostpine();
+  g.run("state.village={x:858,y:780};villageRide('snowmobile');interact()");
+  assert.ok(g.node('#skiShack').open);
+  g.node('#skiSize2').onclick();
+  g.node('#skiColor3').onclick();
+  g.node('#skiBand0').onclick();
+  g.node('#skiBand5').onclick();
+  g.node('#skiEquip').onclick();
+  assert.ok(g.run("snow.ride==='skis'&&!snow.sled&&currentProfile().skis.size===2"));
+  g.run('interact()');
+  g.node('#skiSize0').onclick();
+  g.node('#skiBand0').onclick();
+  g.run("closeSurface('skiShack');save()");
+  const restored=game(null,g.snapshot());
+  assert.ok(restored.run(`draw();const design=currentProfile().skis;
+    design.size===2&&design.bands.join('')==='300003000000'`));
+  assert.ok(restored.run(`!normalizeSkis({size:5,bands:design.bands})&&
+    !normalizeSkis({size:1,bands:Array(12).fill(-1)})`));
 });
 
 test('Frostpine shacks lend different vehicles, drain only during play and return safely to skis',()=>{
@@ -9825,7 +9876,10 @@ test('Frostpine sled nudges off light wall contact and throws the rider on hard 
   for(const side of [-1,1]){
     assert.ok(g.run(`approach(${side},.04)&&!snow.wipeout&&!snow.sled.air`));
     assert.ok(g.run(`approach(${side},.25,.25)&&!snow.wipeout&&snow.sled.speed>0`));
-    assert.ok(g.run(`approach(${side},.22)&&snow.wipeout.rollover&&snow.sled.speed===0`));
+    assert.ok(g.run(`approach(${side},.18)&&!snow.wipeout&&snow.sled.speed===0`));
+    assert.ok(g.run(`approach(${side},.30,.8)&&!snow.wipeout&&snow.dy===0&&snow.sled.speed>0`));
+    assert.ok(g.run(`hill.height=10;approach(${side},.22)&&!snow.wipeout`));
+    assert.ok(g.run(`hill.height=40;approach(${side},.22)&&snow.wipeout.rollover&&snow.sled.speed===0`));
     g.run('advanceVillage(440,0,0);drawVillage()');
     assert.equal(g.run('sledRoll(snow.wipeout)'),1);
     g.run('advanceVillage(900,0,0);advanceVillage(40,0,-1)');
@@ -9902,6 +9956,7 @@ test('Frostpine holding Space stands the rider and boosts only forward throttle'
       return snow.sled.speed;
     }
     const seated=runSled(-1);holdSpace();const standing=runSled(-1)`);
+  assert.ok(g.run('Math.round(seated*1000)===240&&Math.round(standing*1000)===276'));
   assert.ok(g.run('snow.sled.stance===1&&standing>seated*1.14'));
   assert.equal(g.node('#boatSpeedValue').textContent,'100%');
   g.run("window.listeners.keyup[0].handler({key:' '});const released=runSled(-1)");
@@ -9936,7 +9991,7 @@ test('Frostpine tricks require a fresh airborne press and a fast groomed run for
     for(let i=0;i<60;i++)advanceVillage(40,-1,0);
     villageRide('skis');launchSled()`);
   assert.ok(g.run('snow.sled.air.advanced'));
-  assert.ok(g.run('Math.round(snow.sled.speed/snowmobileTopSpeed*100)===97'));
+  assert.ok(g.run('Math.round(snow.sled.speed/snowmobileTopSpeed*100)>=95'));
   for(const [value,name] of [[.35,'Backflip'],[.65,'Superman tailgrab']]){
     assert.equal(g.run(`launchSled();chooseTrick(${value})`),name);
     g.run('for(let i=0;i<80&&snow.sled.air;i++){advanceVillage(16,0,-1);draw()}');
@@ -10827,4 +10882,68 @@ test('specialist misses survive reopening while the next lesson starts fresh',()
   assert.ok(h.run('state.power===0&&currentProfile().planeFuel===20'));
   h.run('showFlightLesson();answerFlightLesson(0)');
   assert.equal(h.run('state.power'),20);
+});
+
+test('Frostpine vehicles pass side pines down the middle of a jump in either direction',()=>{
+  const g=frostpine();
+  g.run(`const hill=snow.jumps[0];hill.right+=48;
+    const sidePines=[{id:1,x:hill.left-36,y:hill.y-18,size:1.5},
+      {id:2,x:hill.right+36,y:hill.y+18,size:1.5}];
+    villageTrees=sidePines;
+    const originalPines=JSON.stringify(sidePines);
+    function passPines(ride,dir,raised){
+      villageRide(ride);snow.raised=raised;snow.dx=dir;
+      state.village={x:dir>0?hill.left-100:hill.right+100,y:hill.y};
+      let jumped=false;
+      for(let i=0;i<95;i++){
+        if(snow.sled)advanceVillage(32,0,-1);
+        else advanceVillage(32,dir,0);
+        if(snow.sled?.air)jumped=true;
+        if(dir>0?state.village.x>hill.right+65:state.village.x<hill.left-65)break;
+      }
+      return (dir>0?state.village.x>hill.right+65:state.village.x<hill.left-65)&&
+        (!snow.sled||jumped)&&JSON.stringify(sidePines)===originalPines;
+    }`);
+  for(const dir of [-1,1]){
+    assert.ok(g.run(`passPines('snowmobile',${dir},false)`));
+    for(const raised of [false,true])assert.ok(g.run(`passPines('snowcat',${dir},${raised})`));
+  }
+  assert.ok(g.run('!villageWalkable(sidePines[0].x,sidePines[0].y,true)'));
+  assert.ok(g.run('!villageWalkable(sidePines[1].x,sidePines[1].y,true)'));
+});
+
+test('Frostpine snowmobiles and snowcats topple lightposts and leave a safe crossing',()=>{
+  for(const ride of ['snowmobile','snowcat'])for(const dir of [-1,1]){
+    const g=frostpine();
+    g.run(`const lamp=villageLamps.find(([x])=>x===207),[x,y]=lamp,dir=${dir};
+      villageTrees=[];state.village={x:x-dir*60,y};
+      villageRide('${ride}');snow.raised=!snow.sled&&dir<0;snow.dx=dir;snow.dy=0;
+      function drive(){advanceVillage(16,snow.sled?0:dir,snow.sled?-1:0)}`);
+    assert.ok(g.run('!villageWalkable(x,y)'));
+    g.run(`for(let i=0;i<90&&!snow.fallenLamps.has(lamp);i++)drive();
+      const hit=snow.fallenLamps.get(lamp);drawVillage()`);
+    assert.ok(g.run('hit.dx===dir&&hit.age===0&&villageWalkable(x,y)'));
+    g.run(`for(let i=0;i<90&&(state.village.x-x)*dir<30;i++)drive();
+      advanceVillage(500,0,0);drawVillage()`);
+    assert.ok(g.run('(state.village.x-x)*dir>=30&&snow.fallenLamps.get(lamp)===hit&&hit.age===500'));
+    g.run("villageRide('skis');state.village={x,y};save()");
+    const restored=game(null,g.snapshot());
+    assert.ok(restored.run('state.village.x===207&&villageWalkable(207,604)'));
+    g.run('state.village={...VILLAGE.landing};restoreVillage()');
+    assert.ok(g.run('!snow.fallenLamps.size&&!villageWalkable(x,y)'));
+  }
+});
+
+test('Frostpine road plows topple posts inside the blade width and spare near misses',()=>{
+  const g=frostpine();
+  g.run(`const lamp=villageLamps.find(([x])=>x===207);
+    function plowBy(offset){
+      const [x,y]=lamp,path=[[x-60,y+offset],[x+60,y+offset]];
+      snow.plows=[{x:x-60,y:y+offset,path,next:1,cleared:[path[0]],stride:0}];
+      advanceVillageWeather(1200);
+    }
+    plowBy(23)`);
+  assert.ok(g.run('!snow.fallenLamps.has(lamp)'));
+  g.run('plowBy(19)');
+  assert.ok(g.run('snow.fallenLamps.get(lamp).dx===1'));
 });

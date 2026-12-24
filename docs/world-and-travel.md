@@ -67,7 +67,7 @@ Use E or tap the village terminal to return. Neither direction requires energy o
 ticket. Sailing the timed ferry and replaying West Passage remain available separately.
 
 The explorer wears the same winter hat while walking, skiing, shovelling and driving in Frostpine.
-Move with WASD, arrows or the joystick. Cross-country skis work at zero energy. On marked trails,
+Move with WASD, arrows or the joystick. Push the stick farther to ski or drive the snowcat faster. Cross-country skis work at zero energy. On marked trails,
 skis glide twice as fast as in deep snow. `trailDistance()` blends speed and stride
 across the trail edge. Off trail the skier lifts each ski and kicks up powder.
 In deep snow, `advanceVillage()` records alternating ski impressions at each
@@ -94,6 +94,11 @@ position on the snowcat. `breakFenceRails()` knocks down the struck section.
 Skiers and walkers can use the gap. Fences reset on the next visit or reload
 except where a rail would trap the explorer.
 
+Snowmobiles, snowcats with either blade position and road plows knock over
+lightposts on contact. The lamp goes dark and falls in the direction of travel.
+Skiers and walkers can pass over it. Posts stand again on the next visit or
+reload unless the explorer is at the base.
+
 `villageWalkable()` checks trees and uses `villageGround()` for fixed obstacles such as
 buildings, parking bays and ice venues. Approach the boards to interact with either rink.
 Freestanding dock-style signs stand beside each chalet and along the north edge of
@@ -106,9 +111,9 @@ extend to x = −2880, with open snow west of the five original jumps for
 building and long runs. Snow gets deeper farther
 west. The sled starts facing west. Up/W accelerates along its heading, releasing
 coasts, and Down/S brakes then reverses. Left/A and Right/D turn relative to the
-rider. Use the same directions on the joystick. Hold Space to stand slightly
+rider. On the joystick, push up for speed and slide sideways for a gentle or tight turn. Pull down to brake and hold to reverse. Hold Space to stand slightly
 forward for a 15% increase in forward speed under throttle. Release to sit.
-The speedometer reaches 100% when standing at full speed on packed snow. The track throws snow behind the
+On packed snow the sled tops out at 240 world units per second seated and 276 standing (100% on the speedometer). The track throws snow behind the
 sled, leaving a curved plume through turns. On packed trails and snowcat tracks the skis
 ease into wider turns, with a slower response to short steering taps. In powder, hold the new direction through the turn so the rider leans
 into it automatically. The sled banks with the rider, lifting the outside ski and
@@ -120,6 +125,10 @@ shadows onto the snow surface and softens them as the sled rises. Flat-out speed
 snow is about half the packed-trail maximum.
 `driveSnowmobile()` blends steering and weight transfer and adjusts speed on slopes.
 Snowcat trails give the sled packed snow handling even in the far west.
+
+The middle of each jump stays clear of overhanging pine branches. A snowcat
+grooming this lane leaves side trees in place. Trunks directly in the lane
+still block a snowmobile or a raised snowcat blade.
 
 Orange triangles mark the five starting jumps and any new jumps in the western meadows. Ride east or west
 between the flags at speed to launch. Enter on the east or west ramps.
@@ -139,8 +148,9 @@ foot plants before standing. Walkers leave boot marks in place of ski grooves. T
 impact prints remain in the snow for the visit. Only the landing position
 is saved, so reloading restores the skier upright. Airborne snowmobiles can clear the sides.
 
-On a snowmobile, a light or glancing contact nudges the sled away from
-the wall. A hard forward hit throws the rider and tips the sled on its side.
+On a snowmobile, angled hits deflect the sled along the wall. Moderate head-on
+hits stop the sled with the rider aboard. Only fast, nearly square forward hits
+throw the rider and tip the sled. Lower ramp edges tolerate more speed.
 The sled rights itself and the rider remounts automatically. Driving off the
 top over either side starts a nose-first drop. The front runners touch down
 first and the rider stays aboard. Tricks are reserved for ramp launches.
@@ -225,6 +235,12 @@ Driving with the blade down grooms a fast ski trail on the ground and minimap.
 `pushVillageTrees()` moves contacted pines together until a stop, raised blade or
 dismount leaves them in place. Fixed obstacles stop the pile. With the blade up,
 the snowcat travels 50% faster, leaves no groomed trail and stops at trees.
+
+At the ski shack, press E or tap the building to open `openSkiShack()`.
+Choose short, medium or long skis and paint six stripes on each ski. Surprise me
+makes a matching pair. Wear skis saves the design and returns any borrowed vehicle.
+Closing the workshop or choosing Take quiz discards edits. Length changes the
+appearance of the skis without changing speed or handling.
 
 The Weather Station is west of Cocoa House. Look for the rooftop windsock,
 spinning anemometer, thermometer, precipitation gauge and scanning radar dish.

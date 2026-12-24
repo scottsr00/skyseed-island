@@ -62,8 +62,12 @@ handler that takes over during a surf session. Preserve repeat-key handling and 
 
 On coarse pointers and screens up to 800 CSS pixels wide, hold or drag the lower-right
 joystick to move and tap the lower-left action buttons with a second finger. `initJoystick()`
-captures one pointer per pad and maps eight sectors to the existing direction keys, leaving
-keyboard input independent. Horizontal steering pads leave the pedals alone. Returning to
+captures one pointer per pad. After a quiet center, drag distance scales movement up to
+full speed at 65% of the radius. `travelInput()` follows the drag angle for exploration,
+mounts and tow sports. Boats and snowmobiles use separate steering and throttle axes.
+`steeringInput()` also handles the quad and West Passage. Direction keys gate the analog
+input so clearing keys still stops travel. Other activities retain eight digital sectors.
+Horizontal steering pads leave the pedals alone. Returning to
 center, lifting, cancellation, lost capture, focus loss or resizing stops joystick input.
 The window listens for releases by pointer ID even outside the pad. If the browser
 misses a pointer release, lifting the last finger or starting a new primary touch on

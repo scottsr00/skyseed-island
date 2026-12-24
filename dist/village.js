@@ -30,19 +30,31 @@ let snow=null,villageTrees=null;
 function pineDistance(tree,x,y){
   return Math.hypot(x-tree.x,y-tree.y)-tree.size*10;
 }
-function villageWalkable(x,y,vehicle=false){
-  return villageGround(x,y,true)&&(vehicle||!fenceRails.some(rail=>
-    besideRail(x,y,rail)&&!snow?.brokenRails.has(rail)))&&!villageTrees.some(tree=>pineDistance(tree,x,y)<7);
+// Along a ramp, allow the middle lane to pass under overhanging branches.
+// Check the tree position so clearance starts before the blade reaches the toe.
+function besideJumpLane(tree,y){
+  return Math.abs(tree.y-y)>=10&&snow?.jumps.some(hill=>
+    Math.abs(y-hill.y)<=18&&Math.abs(tree.y-hill.y)>=14&&
+    tree.x>=hill.left-44-27&&tree.x<=hill.right+44+27);
 }
-function villageGround(x,y,ignoreFences=false){
+function villageWalkable(x,y,vehicle=false){
+  return villageGround(x,y,true)&&(vehicle||(
+    !fenceRails.some(rail=>besideRail(x,y,rail)&&!snow?.brokenRails.has(rail))&&
+    !villageLamps.some(lamp=>besideLamp(x,y,lamp)&&!snow?.fallenLamps.has(lamp))))&&!villageTrees.some(tree=>
+      pineDistance(tree,x,y)<7&&!besideJumpLane(tree,y));
+}
+function besideLamp(x,y,[u,v]){
+  return Math.hypot(x-u,y-v)<9;
+}
+function villageGround(x,y,ignoreBreakables=false){
   return x>=VILLAGE.west+70&&x<=1370&&y>=198&&y<=857&&!villageSites.some(s=>
     s.w ? Math.abs(x-s.x)<s.w+15&&Math.abs(y-s.y)<s.h+16 :
       Math.abs(x-s.x)<46&&y>s.y-40&&y<s.y+10) &&
     // Keep the parking bays clear even when a borrowed machine returns on exhaustion.
     !villageSites.some(s=>['snowcat','snowmobile'].includes(s.kind)&&
       Math.abs(x-s.x-37)<24&&Math.abs(y-s.y-19)<12) &&
-    (ignoreFences||!fenceRails.some(rail=>besideRail(x,y,rail))) &&
-    !villageLamps.some(([u,v])=>Math.hypot(x-u,y-v)<9) &&
+    (ignoreBreakables||(!fenceRails.some(rail=>besideRail(x,y,rail))&&
+      !villageLamps.some(lamp=>besideLamp(x,y,lamp)))) &&
     !(Math.abs(x-312)<9&&Math.abs(y-339)<9);
 }
 function loadVillageForest(profile,loaded){
@@ -105,13 +117,15 @@ function restoreVillage(resize=true){
       const moved=currentProfile().plowedTrees[tree.id];
       if(Array.isArray(moved)&&villageGround(...moved)) [tree.x,tree.y]=moved;
     }
+    snow={view:WORLD,snowfall:0,plows:null,wipeout:null,imprints:[],climbing:false,gliding:false,ride:'skis',jumps:restoreMeadowJumps(currentProfile()),shovel:null,fallenShovels:new Map(),toss:null,dx:0,dy:1,stride:0,depth:0,moving:false,trail:[],target:null,brushes:new Map(),fallen:new Map(),brokenRails:new Map(),fallenLamps:new Map(),raised:false,pushing:new Set(),cut:null};
     if(![p.x,p.y].every(Number.isFinite)||!villageWalkable(p.x,p.y,true))state.village={...VILLAGE.landing};
-    snow={view:WORLD,snowfall:0,plows:null,wipeout:null,imprints:[],climbing:false,gliding:false,ride:'skis',jumps:restoreMeadowJumps(currentProfile()),shovel:null,fallenShovels:new Map(),toss:null,dx:0,dy:1,stride:0,depth:0,moving:false,trail:[],target:null,brushes:new Map(),fallen:new Map(),brokenRails:new Map(),raised:false,pushing:new Set(),cut:null};
     // A reload can put the skier directly on a previously knocked-down snowman.
     knockOverSnowmen(1,0,800);
     // Do not rebuild a rail through an explorer saved in the opening.
     for(const rail of fenceRails)if(besideRail(state.village.x,state.village.y,rail))
       snow.brokenRails.set(rail,{age:500,dir:1});
+    for(const lamp of villageLamps)if(besideLamp(state.village.x,state.village.y,lamp))
+      snow.fallenLamps.set(lamp,{age:500,dx:1,dy:0});
     state.ferryAboard=false;
   }
   if(wasHere||p)updateBoatInstruments();
@@ -148,7 +162,70 @@ function villageNearby(){
     Math.abs(s.x-p.x)<=s.w+28&&Math.abs(s.y-p.y)<=s.h+28:
     Math.hypot(s.x-p.x,s.y+12-p.y)<54);
 }
+const skiPaint=[
+  ['Teal','#2196a4'],['Coral','#f34152'],['Gold','#ffca35'],['Lime','#94db46'],
+  ['Blue','#3862ec'],['Purple','#a352ec'],['Snow','#ffffff'],['Ink','#192848']
+];
+const skiLengths=[.8,1,1.2];
+const standardSkis={size:1,bands:Array(12).fill(0)};
+function normalizeSkis(design){
+  if(Number.isInteger(design?.size)&&skiLengths[design.size]&&
+    Array.isArray(design.bands)&&design.bands.length===12&&
+    design.bands.every(i=>Number.isInteger(i)&&skiPaint[i]))return {size:design.size,bands:design.bands};
+}
+function openSkiShack(site){
+  const dialog=$('#skiShack'),saved=currentProfile().skis||standardSkis;
+  const draft={size:saved.size,bands:saved.bands.slice()};
+  let brush=1;
+  const lengths=['Short','Medium','Long'];
+  $('#skiLengths').innerHTML=lengths.map((name,i)=>'<button id="skiSize'+i+'">'+name+'</button>').join('');
+  $('#skiPalette').innerHTML=skiPaint.map(([name,color],i)=>
+    '<button id="skiColor'+i+'" aria-label="'+name+'" title="'+name+'" style="background-color:'+color+'"></button>').join('');
+  $('#skiBench').innerHTML=[0,6].map(start=>'<div class="ski-deck">'+
+    draft.bands.slice(start,start+6).map((_,i)=>(i===3?'<span></span>':'')+
+      '<button id="skiBand'+(start+i)+'"></button>').join('')+'</div>').join('');
+  function preview(){
+    lengths.forEach((_,i)=>$('#skiSize'+i).setAttribute('aria-pressed',i===draft.size));
+    $('#skiBench').style.width=100*skiLengths[draft.size]/skiLengths[2]+'%';
+    skiPaint.forEach((_,i)=>$('#skiColor'+i).setAttribute('aria-pressed',i===brush));
+    draft.bands.forEach((color,i)=>{
+      const band=$('#skiBand'+i);
+      band.style.backgroundColor=skiPaint[color][1];
+      band.setAttribute('aria-label',(i<6?'Top':'Bottom')+' ski, stripe '+(i%6+1)+', '+skiPaint[color][0]);
+    });
+  }
+  lengths.forEach((_,i)=>$('#skiSize'+i).onclick=()=>{draft.size=i;preview();});
+  skiPaint.forEach((_,i)=>$('#skiColor'+i).onclick=()=>{brush=i;preview();});
+  draft.bands.forEach((_,i)=>$('#skiBand'+i).onclick=()=>{draft.bands[i]=brush;preview();});
+  $('#skiMix').onclick=()=>{
+    const pattern=Array.from({length:6},()=>Math.floor(Math.random()*skiPaint.length));
+    draft.bands=pattern.concat(pattern);preview();
+  };
+  $('#skiEquip').onclick=()=>{
+    if(!dialog.open||!snow)return;
+    currentProfile().skis=draft;
+    dialog.close();villageRide('skis');
+  };
+  $('#skiQuiz').onclick=()=>{dialog.close();villageQuestion(site);};
+  preview();dialog.showModal();
+}
+
+// The six painted sections flank a fixed binding. Project them with the boot
+// so the same artwork follows a stride, a ramp or a tumbling ski.
+function drawPaintedSki(a,project){
+  const {size,bands}=currentProfile().skis||standardSkis;
+  const point=u=>project(u*skiLengths[size],u===14?1.5:0);
+  const edge=[-13,0,11,14].map(point);
+  characterLimb(edge,'#163b57',2.8);
+  characterLimb(edge,skiPaint[0][1],1.3);
+  const stops=[-13,-9,-6,-3,3,7,11,14];
+  for(let i=0;i<6;i++){
+    const color=bands[(a<0?0:6)+i],j=i<3?i:i+1;
+    if(color)characterLimb([point(stops[j]),point(stops[j+1])],skiPaint[color][1],1.5);
+  }
+}
 function villagePrompt(s){
+  if(s?.kind==='skis')return 'E · Design skis';
   if(!s)return shovelAction().label;
   if(s.kind==='weather')return 'E · Weather Station';
   if(s.kind==='forest')return 'E · Replant trees';
@@ -208,7 +285,7 @@ function useVillageSite(){
   if(s.kind==='snowmobile'||s.kind==='snowcat'){
     villageRide(snow.ride===s.kind?'skis':s.kind);return;
   }
-  if(s.kind==='skis')villageRide('skis');
+  if(s.kind==='skis')return openSkiShack(s);
   villageQuestion(s);
 }
 function villageKey(e,k){
@@ -246,6 +323,7 @@ function guideVillage(s){
 function villageJournal(){
   $('#journalList').innerHTML=villageSites.map((s,i)=>{
     const info=s.sport?s.sport+' coming soon · Quiz open':s.kind==='ferry'?'Free trip back to Skyseed Island':
+      s.kind==='skis'?'Design your skis · Quiz':
       s.kind==='weather'?'Request snowfall to clear plow tracks · Quiz · up to 20 energy':
       s.kind==='forest'?'Return all pines to their original spots':
       villageLessons.includes(s)?'Discoveries · up to 20 energy':'Borrow for free · Uses energy';
@@ -295,11 +373,12 @@ function groomVillage(x,y,p){
 function pushVillageTrees(p,dx,dy){
   const distance=Math.hypot(dx,dy);
   if(!distance)return false;
-  const group=new Set(snow.pushing);
+  const inLane=tree=>!besideJumpLane(tree,p.y+dy);
+  const group=new Set([...snow.pushing].filter(inLane));
   for(const tree of villageTrees){
     const x=tree.x-p.x,y=tree.y-p.y;
     const forward=(x*dx+y*dy)/distance,side=(x*dy-y*dx)/distance;
-    if(forward>0&&forward<27+distance&&
+    if(forward>0&&forward<27+distance&&inLane(tree)&&
       (Math.abs(side)<21||pineDistance(tree,p.x+dx,p.y+dy)<7))group.add(tree);
   }
   // Check the entire pile before moving any trunk, including newly contacted pines.
@@ -308,7 +387,7 @@ function pushVillageTrees(p,dx,dy){
     if(!villageGround(x,y)||Math.hypot(x-VILLAGE.landing.x,y-VILLAGE.landing.y)<28)return false;
     for(const next of villageTrees){
       if(!group.has(next)&&Math.hypot(next.x-x,next.y-y)<10*(tree.size+next.size)&&
-        (next.x-tree.x)*dx+(next.y-tree.y)*dy>0)group.add(next);
+        (next.x-tree.x)*dx+(next.y-tree.y)*dy>0&&inLane(next))group.add(next);
     }
   }
   for(const tree of group){
@@ -396,9 +475,18 @@ function meadowSurface(x,y){
   }
   return best;
 }
-function breakFenceRails(oldX,oldY,p,d){
+// Sweep the front of the machine along the distance traveled this step.
+function knockDownLamps(x,y,dx,dy,d,nose,width){
+  for(const lamp of villageLamps){
+    if(snow.fallenLamps.has(lamp))continue;
+    const u=lamp[0]-x,v=lamp[1]-y;
+    const forward=u*dx+v*dy;
+    if(forward>=-9&&forward<=d+nose&&Math.abs(u*dy-v*dx)<=width)
+      snow.fallenLamps.set(lamp,{age:0,dx,dy});
+  }
+}
+function breakFenceRails(oldX,oldY,p,d,nose){
   const dx=(p.x-oldX)/d,dy=(p.y-oldY)/d;
-  const nose=snow.sled?(snow.sled.speed<0?17:23):snow.raised?17:27;
   // Sweep through the nose as well as the chassis so fast crossings and
   // driving along a fence cannot skip a short section.
   for(const rail of fenceRails){
@@ -837,7 +925,7 @@ function drawMeadowJump(jump){
     ctx.restore();
   }
 }
-const seatedSledSpeed=.285,standingBonus=.15;
+const seatedSledSpeed=.24,powderSledSpeed=.132,standingBonus=.15;
 const snowmobileTopSpeed=seatedSledSpeed*(1+standingBonus);
 function driveSnowmobile(dt,p,steer,throttle){
   const sled=snow.sled,depth=snow.depth;
@@ -854,10 +942,10 @@ function driveSnowmobile(dt,p,steer,throttle){
   const turn=grip*dt*turnRate*seaClamp(sled.speed/.115,-1,1);
   snow.dx=Math.cos(heading+turn);snow.dy=Math.sin(heading+turn);
   const slope=(meadowRise(p.x+snow.dx*8,p.y+snow.dy*8)-meadowRise(p.x,p.y))/8;
-  const top=seatedSledSpeed-.153*depth-.025*Math.abs(sled.lean)-.032*slope*depth;
+  const top=seatedSledSpeed-(seatedSledSpeed-powderSledSpeed)*depth-.025*Math.abs(sled.lean)-.032*slope*depth;
   if(throttle&&throttle*sled.speed>=0){
     const target=throttle>0?top*(1+standingBonus*sled.stance):-.092*(1-.4*depth);
-    sled.speed+=(target-sled.speed)*(1-Math.exp(-dt/(190+sled.landing)));
+    sled.speed+=(target*Math.abs(throttle)-sled.speed)*(1-Math.exp(-dt/(190+sled.landing)));
   }else{
     const drag=throttle ? .0019 : .0008+.0006*depth;
     sled.speed=Math.sign(sled.speed)*Math.max(0,Math.abs(sled.speed)-dt*drag);
@@ -939,15 +1027,25 @@ function jumpSideMove(x,fromY,toY){
 }
 function hitSledWall(p,wall){
   const sled=snow.sled,out=Math.sign(p.y-wall.jump.y);
-  // Glancing contact only loses the velocity directed into the wall.
-  const crash=sled.speed*Math.abs(snow.dy)>=.11&&Math.abs(snow.dy)>.55&&wall.lift>2;
+  // A low ramp edge is easier to absorb than a tall tabletop wall.
+  const normal=Math.abs(snow.dy);
+  const threshold=.25-.05*seaClamp((wall.lift-10)/20,0,1);
+  const crash=wall.lift>2&&normal>=.85&&sled.speed*normal>=threshold;
   const recoil=crash?14:5;
   for(let i=0;i<recoil;i++){
     if(!villageWalkable(p.x,p.y+out)||meadowSurface(p.x,p.y+out))break;
     p.y+=out;
   }
-  sled.speed*=1-snow.dy*snow.dy;
-  if(!crash)return;
+  if(!crash){
+    // Carry the remaining momentum along the wall instead of repeatedly
+    // driving into it. A square hit stops the sled in its original heading.
+    if(Math.abs(snow.dx)<.15)sled.speed=0;
+    else{
+      sled.speed*=Math.abs(snow.dx);
+      snow.dx=Math.sign(snow.dx);snow.dy=0;
+    }
+    return;
+  }
   startVillageWipeout(14);
   Object.assign(snow.wipeout,{rollover:true,walking:true,side:out,fall:440});
   sled.landing=0;
@@ -973,6 +1071,7 @@ function startVillageWipeout(height){
 const wipeoutRest=360,wipeoutRise=520,faceplantRecovery=2080;
 function advanceVillage(dt,dx,dy){
   advanceVillageWeather(dt);
+  for(const hit of snow.fallenLamps.values())hit.age=Math.min(500,hit.age+dt);
   for(const hit of snow.brokenRails.values())hit.age=Math.min(500,hit.age+dt);
   for(const fall of snow.fallenShovels.values())fall.age=Math.min(shovelFallTime,fall.age+dt);
   for(const hit of snow.fallen.values())hit.age=Math.min(800,hit.age+dt);
@@ -990,7 +1089,7 @@ function advanceVillage(dt,dx,dy){
   if(snow.wipeout){
     const w=snow.wipeout;
     if(w.faceplant&&w.age<w.fall&&w.age+dt>=w.fall){
-      snow.imprints.push({x:p.x,y:p.y,side:w.side,walking:w.walking});
+      snow.imprints.push({x:p.x,y:p.y,side:w.side,walking:w.walking,scale:skiLengths[currentProfile().skis?.size??1]});
       if(snow.imprints.length>12)snow.imprints.shift();
     }
     w.age+=dt;
@@ -1010,6 +1109,7 @@ function advanceVillage(dt,dx,dy){
     snow.dx=dx/n;snow.dy=dy/n;
     if(snow.ride==='snowcat')speed=.09*(snow.raised?1.5:1);
     else speed=snow.shovel ? .075-.025*powder : .16-.08*powder;
+    speed*=Math.min(1,n);
   }
   const x=p.x+snow.dx*speed*dt,y=p.y+snow.dy*speed*dt;
   const oldX=p.x,oldY=p.y;
@@ -1073,7 +1173,11 @@ function advanceVillage(dt,dx,dy){
     if(d&&!snow.sled.air)throwTrackSnow(p,d);
   }
   if(d&&snow.ride==='snowcat')knockOverShovels(p);
-  if(d&&vehicle&&!snow.sled?.air)breakFenceRails(oldX,oldY,p,d);
+  if(d&&vehicle&&!snow.sled?.air){
+    const nose=snow.sled?(snow.sled.speed<0?17:23):snow.raised?17:27;
+    breakFenceRails(oldX,oldY,p,d,nose);
+    knockDownLamps(oldX,oldY,(p.x-oldX)/d,(p.y-oldY)/d,d,nose,snow.sled?11:21);
+  }
   if(d)knockOverSnowmen((p.x-oldX)/d,(p.y-oldY)/d);
   if(d&&snow.ride==='skis'){
     for(const tree of villageTrees){
@@ -1160,6 +1264,7 @@ function advanceVillageWeather(dt){
       plow.dx=(x-plow.x)/distance;
       plow.dy=(y-plow.y)/distance;
       const step=Math.min(distance,remaining);
+      if(step)knockDownLamps(plow.x,plow.y,plow.dx,plow.dy,step,27,21);
       plow.stride+=step;
       if(step<distance){
         plow.x+=step*plow.dx;plow.y+=step*plow.dy;
@@ -1197,9 +1302,16 @@ function trailDistance(x,y,routes=snowRoutes){
   return distance;
 }
 
-const villageLamps=snowRoutes.flat().filter(([x,y])=>
+const roadsideLamps=snowRoutes.flat().filter(([x,y])=>
   !villageSites.some(s=>Math.abs(x-s.x)<(s.w||60)+20&&Math.abs(y-s.y)<(s.h||50)+15)
 ).map(([x,y])=>[x+28,y]).filter(([x,y])=>trailDistance(x,y)>21);
+
+// Shared road junctions have a single post, even where two routes end.
+const villageLamps=roadsideLamps.filter(([x,y],i)=>roadsideLamps.findIndex(([u,v])=>x===u&&y===v)===i);
+for(const {x,y,w,h} of villageSites)if(w){
+  for(const side of [-1,1])for(const end of [-1,1])
+    villageLamps.push([x+side*(w+7),y+end*(h+3)]);
+}
 
 function snowVisible(x,y,r=90){
   return x>=camera.x-r&&x<=camera.x+snow.view.viewWidth+r&&y>=camera.y-r&&y<=camera.y+snow.view.viewHeight+r;
@@ -1289,6 +1401,23 @@ function villageHarbour(){
   }
   ctx.save();ctx.translate(773,908+Math.sin(frame*.03)*1.5);ctx.scale(1.1,1.1);
   ferryArt(0,0);ctx.restore();
+}
+function drawFallenLamp(x,y,{age,dx,dy}){
+  const t=Math.min(1,age/370),angle=t*t*Math.PI/2;
+  const reach=27*Math.sin(angle),bounce=age>370?3*Math.sin((age-370)*Math.PI/130):0;
+  const u=x+dx*reach,v=y+dy*reach*.58;
+  const top=v-27*Math.cos(angle)-bounce;
+  characterLimb([[x,y+1],[u,v+1]],'#6998bd66',4);
+  characterLimb([[x,y],[u,top]],'#28506a',2.5);
+  ellipse(x,y,4,2,'#30516a');
+  ctx.save();ctx.translate(u,top);ctx.rotate(Math.atan2(dx,-dy)*t*t);
+  rect(-4,-4,8,10,'#204261');rect(-3,-3,6,7,'#7994a4');
+  polygon([[-6,-4],[0,-10],[6,-4]],'#28506a');
+  rect(-2,-2,2,4,'#cce9f4');ctx.restore();
+  if(age>=370&&age<500)for(let i=-2;i<=2;i++){
+    const f=(age-370)/130;
+    ellipse(u+i*6*f,v-9*Math.sin(f*Math.PI),2*(1-f),2*(1-f),'white');
+  }
 }
 function snowLamp(x,y){
   ellipse(x+3,y,6,2,'#6998bd66');rect(x-1,y-24,2,24,'#28506a');rect(x-3,y-4,6,5,'#30516a');
@@ -1467,9 +1596,7 @@ function drawVillageIce(s,atDepth){
     }
   }
   ctx.restore();
-  for(const side of [-1,1])for(const end of [-1,1]){
-    const a=x+side*(w+7),b=y+end*(h+3);atDepth(b,()=>snowLamp(a,b));
-  }
+
 }
 function rinkSkater(x,y,t,side){
   const jersey=side>0?'#b43947':'#216a9a';
@@ -1547,7 +1674,8 @@ function drawVillageSkier(x,y){
     // Cast the skier down and right, keeping both ski shadows on the snow.
     for(const {onSnow,rise} of skis){
       const offset=.55+rise*.16;
-      const trace=[-13,0,12].map(u=>onSnow(u).map(v=>v+offset));
+      const scale=skiLengths[currentProfile().skis?.size??1];
+      const trace=[-13,0,12].map(u=>onSnow(u*scale).map(v=>v+offset));
       characterLimb(trace,'#34598124',4+rise*.5);
       characterLimb(trace,rise>1?'#34598120':'#34598147',2.6);
     }
@@ -1565,8 +1693,7 @@ function drawVillageSkier(x,y){
       const [u,v]=onSnow(along,height);
       return [u,v-rise];
     };
-    const ski=[onSki(-13),onSki(0),onSki(11),onSki(14,1.5)];
-    characterLimb(ski,'#163b57',2.8);characterLimb(ski,'#2196a4',1.3);
+    drawPaintedSki(a,onSki);
     // Free heel: rotate the trailing boot around its toe before projecting the stride.
     const push=Math.max(0,-a*swing),angle=.88*push*push;
     const cos=Math.cos(angle),sin=Math.sin(angle);
@@ -2086,8 +2213,12 @@ function villageTerrain(atDepth){
     if(!snowVisible(x,y))continue;
     atDepth(y,()=>snowPine(x,y,size,snow.brushes.get(tree)));
   }
-  for(const [x,y] of villageLamps){
-    if(snowVisible(x,y))atDepth(y,()=>snowLamp(x,y));
+  for(const lamp of villageLamps){
+    const [x,y]=lamp;
+    if(!snowVisible(x,y))continue;
+    const hit=snow.fallenLamps.get(lamp);
+    if(hit)drawFallenLamp(x,y,hit);
+    else atDepth(y,()=>snowLamp(x,y));
   }
 }
 function villageMap(){
@@ -2260,7 +2391,7 @@ function drawShovelStroke(p,y,stroke){
 function fallenFoot(a){
   return {x:-8,y:3*a,angle:-.23*a};
 }
-function drawWipeoutPrint({x,y,side,walking}){
+function drawWipeoutPrint({x,y,side,walking,scale=1}){
   ctx.save();ctx.translate(x,y);ctx.scale(side,1);
   const press=(points,width)=>{
     for(const [offset,color,extra] of [[1,'#f7fcff',1],[-.6,'#90bad7',.6],[0,'#bad9ed',0]]){
@@ -2271,7 +2402,7 @@ function drawWipeoutPrint({x,y,side,walking}){
     const ski=fallenFoot(a);
     ctx.save();ctx.translate(ski.x,ski.y);ctx.rotate(ski.angle);
     if(walking)press([[-1,0],[1,0]],2.2);
-    else press([[-13,0],[11,0],[14,-1.5]],1.8);
+    else press([[-13*scale,0],[11*scale,0],[14*scale,-1.5]],1.8);
     ctx.restore();
     press([[0,0],[-5,a*2],[ski.x,ski.y]],2.5);
     press([[5,0],[4,a*5],[8,a*6]],2.2);
@@ -2311,8 +2442,7 @@ function drawExplorerFall(p,{age,fall,height,side,walking,rollover}){
     const angle=side*Math.PI/2*(1-reach)+ski.angle*reach+a*flail*(.6+.7*kick);
     if(!walking){
       ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-      const edge=[[-13,0],[11,0],[14,-1.5]];
-      characterLimb(edge,'#163b57',2.8);characterLimb(edge,'#2196a4',1.3);
+      drawPaintedSki(a,(u,h)=>[u,-h]);
       ctx.restore();
     }
     const knee=[x*.5+a*2+3*sweep,(hipY+y)*.5+2*reach-3*flail];

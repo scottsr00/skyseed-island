@@ -190,6 +190,9 @@ Ramming the parked floatplane calls `wreckParkedPlane()`, which sends its rebuil
 Boat driving: Up/W applies forward thrust, Down/S brakes before reversing, and Left/A or Right/D
 steers smoothly relative to travel. The steering wheel and outboards keep the same input direction
 while reversing; hull rotation reverses so the stern follows that input when backing up.
+On touchscreens, push toward Go to accelerate. Slide sideways while holding forward
+to steer, with a small slide for a gentle turn. Lift to coast or pull down to brake
+and keep holding to reverse.
 Turning follows actual velocity, including coasting and braking before a direction change.
 During a jet ski jump, Left/A and Right/D spin the ski while it carries its takeoff speed
 and direction. On splashdown, the water absorbs sideways momentum. A stern-first landing

@@ -125,7 +125,7 @@ function advanceCrossing(dt){
   }
   if(s.phase==='sailing'){
     const held=dir=>keys.has(dir)||keys.has('arrow'+dir);
-    const steer=Number(held('right')||keys.has('d'))-Number(held('left')||keys.has('a'));
+    const steer=steeringInput();
     const braking=held('down')||keys.has('s');
     const target=braking?10:held('up')||keys.has('w')?21:19;
     // The helm and motors can still swivel in air. The hull coasts on its

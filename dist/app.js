@@ -25,7 +25,7 @@ try{
 ageLevel=normalizeAge(localStorage.getItem('skyseed-age'));
 const stored=JSON.parse(localStorage.getItem(PROFILE_KEY));
 if(stored&&Array.isArray(stored.profiles)){
-const ids=new Set();profiles=stored.profiles.filter(p=>p&&typeof p.id==='string'&&/^(legacy|p[0-9]+)$/.test(p.id)&&!ids.has(p.id)&&ids.add(p.id)&&typeof p.name==='string'&&p.name.trim()).map(p=>({id:p.id,name:p.name.trim().slice(0,24),character:p.character==='girl'?'girl':'boy',villagePass:p.villagePass===true,plowedTrees:p.plowedTrees,jumpShapes:normalizeJumpShapes(p.jumpShapes),quad:p.quad===true,dirtBike:p.dirtBike===true,yachtPass:p.yachtPass===true,planeFuel:p.planeFuel,rocketPass:p.rocketPass===true,rocketFuel:Number.isSafeInteger(p.rocketFuel)?Math.max(0,Math.min(999,p.rocketFuel)):0,fuel:p.fuel?{fishing:clampFuel(p.fuel.fishing),speedboat:clampFuel(p.fuel.speedboat),jetski:clampFuel(p.fuel.jetski)}:undefined,reserveGas:Math.max(0,Number(p.reserveGas)||0),lifetimeCatches:p.lifetimeCatches?normalizeCounts(p.lifetimeCatches):undefined,beachPass:p.beachPass===true||p.anchor===true,speedboat:p.speedboat===true,jetski:p.jetski===true,power:Number.isFinite(p.power)?Math.max(0,Math.min(POWER_MAX,p.power)):undefined,age:normalizeAge(p.age)}));
+const ids=new Set();profiles=stored.profiles.filter(p=>p&&typeof p.id==='string'&&/^(legacy|p[0-9]+)$/.test(p.id)&&!ids.has(p.id)&&ids.add(p.id)&&typeof p.name==='string'&&p.name.trim()).map(p=>({id:p.id,name:p.name.trim().slice(0,24),character:p.character==='girl'?'girl':'boy',villagePass:p.villagePass===true,skis:normalizeSkis(p.skis),plowedTrees:p.plowedTrees,jumpShapes:normalizeJumpShapes(p.jumpShapes),quad:p.quad===true,dirtBike:p.dirtBike===true,yachtPass:p.yachtPass===true,planeFuel:p.planeFuel,rocketPass:p.rocketPass===true,rocketFuel:Number.isSafeInteger(p.rocketFuel)?Math.max(0,Math.min(999,p.rocketFuel)):0,fuel:p.fuel?{fishing:clampFuel(p.fuel.fishing),speedboat:clampFuel(p.fuel.speedboat),jetski:clampFuel(p.fuel.jetski)}:undefined,reserveGas:Math.max(0,Number(p.reserveGas)||0),lifetimeCatches:p.lifetimeCatches?normalizeCounts(p.lifetimeCatches):undefined,beachPass:p.beachPass===true||p.anchor===true,speedboat:p.speedboat===true,jetski:p.jetski===true,power:Number.isFinite(p.power)?Math.max(0,Math.min(POWER_MAX,p.power)):undefined,age:normalizeAge(p.age)}));
 if(profiles.length){profileId=profiles.some(p=>p.id===stored.active)?stored.active:profiles[0].id;ageLevel=profiles.find(p=>p.id===profileId).age;}
 }
 }catch{storageOK=false;}
@@ -3378,8 +3378,7 @@ ride.sink=ride.airborne?0:sink+((ride.sink||0)-sink)*Math.exp(-elapsed/150);
 function advanceWakeboarding(dt){
 if(!wakeboardRide||dt<=0||document.querySelector('dialog[open]'))return;
 const ride=wakeboardRide;
-let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0);
-if(dx&&dy){dx/=Math.SQRT2;dy/=Math.SQRT2;}
+const {dx,dy}=travelInput();
 for(let remaining=dt;remaining>0&&wakeboardRide;){
 const elapsed=Math.min(16,remaining);remaining-=elapsed;
 ageBoatWake(ride,elapsed);
@@ -4599,7 +4598,7 @@ sharkRide.diveElapsed=(sharkRide.diveElapsed||0)+dt;
 advanceSeaFishSwim(sharkRide,dt,0);
 sharkRide.surfaceWake=(sharkRide.surfaceWake||[]).filter(w=>{w.age+=dt;return w.age<1100;});
 sharkWake=sharkWake.filter(w=>{w.age+=dt;return w.age<900;});
-const dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0);
+const {dx,dy}=travelInput();
 // Integrate turns in small time steps so steering follows a gentle arc.
 let remaining=dt;
 while(remaining>0){
@@ -10152,7 +10151,48 @@ return true;
 function nearby(){if(snow)return villageNearby();if(ferryCrossing||planeSession||skydive||waterChute?.haul)return -1;const flightSite=nearFlightSite();if(flightSite>=0)return flightSite;if(bajaRace||redlineRace)return -1;const redline=nearRedlineSite();if(redline)return redline.prompt;if(nearBajaQuestionHut())return 112;if(nearBajaHut())return 111;if(nearFloatingSurfboard())return 110;if(yachtSession)return -1;if(nearYachtDock())return 109;if(rocketSession)return -1;const spaceSite=nearSpaceSite();if(spaceSite>=0)return spaceSite;if(windsurfSession)return -1;if(nearSailingDock())return 106;if(wakeboardCrash||surfSession||frisbeeGame)return -1;if(nearSurfShack())return 103;if(volleyball||beachTransfer||wakeboardRide||dragonFlight)return -1;const discovery=nearbyBeachDiscovery();if(discovery>=0)return 300+discovery;const court=nearbyVolleyballCourt();if(court>=0)return 200+court;if(canReturnToAnchoredBoat())return 102;if(nearWatersportsDock())return 101;if(canMountPetDragon())return 100;if(shoreRecovery)return -1;if(canBoardIslandBoat())return 7;if(swimming)return canUseCurrentVessel()&&!diveAnimation&&Math.hypot(player.x-boatPosition.x,player.y-boatPosition.y)<44?7:-1;if(boating)return -1;if(Math.hypot(player.x-JETSKI_DOCK.x,player.y-JETSKI_DOCK.y)<42)return 105;if(speedboatUnlocked()&&Math.hypot(player.x-SPEEDBOAT_DOCK.x,player.y-SPEEDBOAT_DOCK.y)<42)return 104;if(Math.hypot(player.x-fishingDock.x,player.y-fishingDock.y)<32)return 6;if(nearbyFerryDock())return 5;const outer=boatIslands.findIndex((l,i)=>inside(player.x,player.y,islandPolys[locations.length+i])&&Math.hypot(l.x-player.x,l.y-player.y)<65);if(outer>=0)return 8+outer;return locations.findIndex(l=>Math.hypot(l.x-player.x,l.y+20-player.y)<48);}
 function interact(){if(snow){useVillageSite();return;}if(ferryCrossing||planeSession||skydive||waterChute?.haul)return;if(near===115||near===116){useFlightSite();return;}if(near===113||near===114){visitRedlineSite(near);return;}if(near===112){visitBajaQuestionHut();return;}if(near===111){startBajaRace();return;}if(near===110){remountSurfboard();return;}if(near===109){boardYacht();return;}if(near===107){useRocket();return;}if(near===108){openSpaceMuseum();return;}if(near===106){useSailingDock();return;}if(near===105){useJetskiDock();return;}if(near>=300){visitBeachDiscovery(near-300);return;}if(near===104){launchSpeedboat();return;}if(near===103){openSurfShack();return;}if(near>=200){startVolleyball(near-200);return;}if(near===102){returnToAnchoredBoat();return;}if(near===101){if(canCallWatersportsBoat()){callWatersportsBoat();return;}if(state.wakeboard)startWakeboarding('wakeboard');return;}if(near===100){mountPetDragon();return;}if(near>=8){visitBoatIsland(near-8);return;}if(near===7)boardOwnBoat();else if(near===6)launchBoat();else if(near===5)openFerry();else if(near>=0)visit(near);}
 let lastPrompt='',last=0;
-function tick(t){const dt=Math.min(40,t-last||16);last=t;if(talkingToNeighbor())advancePower(dt,null);else if(!document.querySelector('dialog[open]'))advanceSwimming(dt);advanceFishing(dt);if(!ferryCrossing&&!planeSession&&!skydive&&!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){let dx=(keys.has('right')||keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('left')||keys.has('a')||keys.has('arrowleft')?1:0),dy=(keys.has('down')||keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('up')||keys.has('w')||keys.has('arrowup')?1:0),speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):boating?.14:swimming?.065:.09)/(dx&&dy?Math.sqrt(2):1);if(snow)advanceVillage(dt,dx,dy);else if(boating)driveBoat(dt,-dy,dx);else moveExplorer(dx*speed,dy*speed);}draw();near=voyage||fishingActive?-1:nearby();
+// The captured pad supplies continuous axes. Direction keys still gate them so
+// keys.clear() also stops movement on activity changes.
+let stickInput=null;
+function inputAxis(negative,positive,minusKey,plusKey,analog){
+  const minus=keys.has(minusKey)||keys.has('arrow'+negative);
+  const plus=keys.has(plusKey)||keys.has('arrow'+positive);
+  if(!minus&&!plus&&analog!=null&&(keys.has(negative)||keys.has(positive)))return analog;
+  return Number(plus||keys.has(positive))-Number(minus||keys.has(negative));
+}
+function steeringInput(){
+  return inputAxis('left','right','a','d',stickInput?.steer);
+}
+function travelInput(driving=false){
+  if(driving)return {dx:steeringInput(),dy:inputAxis('up','down','w','s',stickInput?.throttleY)};
+  const dx=inputAxis('left','right','a','d'),dy=inputAxis('up','down','w','s');
+  if(stickInput&&(dx||dy)&&!keys.has('w')&&!keys.has('s')&&!keys.has('a')&&!keys.has('d')
+    &&!keys.has('arrowleft')&&!keys.has('arrowright')&&!keys.has('arrowup')&&!keys.has('arrowdown'))return stickInput;
+  const length=Math.hypot(dx,dy)||1;
+  return {dx:dx/length,dy:dy/length};
+}
+const travelPad=$('.map-stage > .joystick');
+let drivingPad=false;
+function tick(t){
+const dt=Math.min(40,t-last||16);last=t;
+if(talkingToNeighbor())advancePower(dt,null);else if(!document.querySelector('dialog[open]'))advanceSwimming(dt);
+advanceFishing(dt);
+const driving=!!(snow?.sled||boating&&!ferryCrossing&&!fishingActive);
+if(driving!==drivingPad){
+  drivingPad=driving;
+  travelPad.classList[driving?'add':'remove']('driving');
+  travelPad.setAttribute('aria-label',driving?'Up to go, down to brake then reverse. Slide sideways to steer.':'Drag to move. Push farther to move faster.');
+}
+if(!ferryCrossing&&!planeSession&&!skydive&&!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){
+  const {dx,dy}=travelInput(driving);
+  if(snow)advanceVillage(dt,dx,dy);
+  else if(boating)driveBoat(dt,-dy,dx);
+  else{
+    const speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):swimming?.065:.09);
+    moveExplorer(dx*speed,dy*speed);
+  }
+}
+draw();near=voyage||fishingActive?-1:nearby();
 const prompt=near>=0&&(snow||near!==6&&near!==101)?`<button id="interactBtn">${suggestionMarkup(snow?villagePrompt(villageSites[near]):near===116?planePrompt():near===115?'E · Flight School · earn gas':near===114?'E · Visit Learning Center':near===113?(currentProfile().dirtBike?'E · Race your dirt bike':'E · Buy dirt bike & race · 50 ◆'):near===112?'E · Help a neighbor for crystals':near===111?(currentProfile().quad?'E · Race your quad':'E · Buy quad & race · 50 ◆'):near===110?'E · Remount surfboard ↗':near===109?(boatUnavailable('yacht')?'Yacht repairs underway':currentProfile().yachtPass?'E · Board Carnival Yacht':'E · Carnival Yacht lifetime pass · 500 ◆'):near===108?'E · Visit Space Museum · earn fuel ↗':near===107?(rocketRepair?'Rocket crew rebuilding…':rocketFireLaunchElapsed!==null?'Rocket launching…':!rocketAccess()?'E · Permanent rocket ticket · 250 ◆':!(currentProfile().rocketFuel>0)?'E · Rocket · earn museum fuel first':'E · Climb rocket ladder ↗'):near===106?(state.windsurfer?'E · Launch windsurfer ↗':'E · Buy windsurfer · 50 ◆'):near===105?(state.jetski?'E · Launch jet ski ↗':'E · Buy jet ski · 150 ◆'):near===104?'E · Launch speedboat ↗':near===103?'E · '+surfCommandLabel()+' ↗':near>=300?'E · Visit '+BEACH_DISCOVERIES[near-300].name+' ↗':near>=200?'E · Play beach volleyball ↗':near===102?'E · Return to anchored boat ↗':near===100?'E · Fly on your pet dragon ↗':near===7?'E · Climb into your boat ↗':near===5?'E · Board the ferry ↗':'E · '+(near>=8?boatIslands[near-8].name:locations[near].name)+' ↗')}</button>`:'';
 // Preserve the target between pointerdown and click while the same action is available.
 if(prompt!==lastPrompt){
@@ -10176,15 +10216,27 @@ if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(
 function initJoystick(pad){
   const horizontal=pad.hasAttribute('data-horizontal');
   let pointer=null, touchHeld=false, bounds;
+  const input={dx:0,dy:0,steer:0,throttleY:0};
   function steer(e){
     if(e.pointerId!==pointer)return;
     const radius=bounds.width/2;
     let x=e.clientX-bounds.left-radius;
     let y=horizontal?0:e.clientY-bounds.top-radius;
     const distance=Math.hypot(x,y);
-    // A quiet center and eight equal sectors feed the existing digital movement controls.
-    if(distance<radius*.2)x=y=0;
-    const threshold=distance*Math.sin(Math.PI/8);
+    // Scale from a quiet center to full travel near the rim. Keep straight
+    // lines easy and allow small steering corrections at full throttle.
+    const strength=value=>Math.min(1,Math.max(0,(value/radius-.16)/.49));
+    if(distance<=radius*.16)x=y=0;
+    if(Math.abs(x)<distance*.12)x=0;
+    if(Math.abs(y)<distance*.12)y=0;
+    const gain=strength(distance)/(Math.hypot(x,y)||1);
+    input.dx=x*gain;
+    input.dy=y*gain;
+    input.steer=Math.sign(x)*strength(Math.abs(x));
+    input.throttleY=Math.sign(y)*strength(Math.abs(y));
+    stickInput=input;
+    // Other activities still consume eight digital directions.
+    const threshold=horizontal||snow?.sled||boating||ferryCrossing?radius*.16:distance*Math.sin(Math.PI/8);
     const set=(dir,pressed)=>pressed?keys.add(dir):keys.delete(dir);
     set('left',-x>threshold);
     set('right',x>threshold);
@@ -10199,6 +10251,7 @@ function initJoystick(pad){
   function reset(){
     if(pointer===null)return;
     pointer=null;
+    if(stickInput===input)stickInput=null;
     touchHeld=false;
     keys.delete('left');
     keys.delete('right');

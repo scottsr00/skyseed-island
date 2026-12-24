@@ -19,7 +19,7 @@ origin retains access to saves; a different origin has separate storage. Failed 
 | Legacy explorer age saves | `skyseed-v1` for 11–12; `skyseed-v1-${age}` for other ages |
 | Other explorer age saves | `skyseed-profile-${id}-${age}` |
 | Legacy age preference | `skyseed-age`; selected age is also kept in each profile |
-| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, floatplane gas, permanent rocket ticket, earned launch fuel, free Frostpine travel, pine positions and jump shapes |
+| Explorer across ages/adventure resets | Name, character, selected age, beach pass, speedboat unlock, jet ski, Baja quad, and Redline dirt bike ownership, energy, lifetime fish, fishing/speedboat/jet ski fuel tanks, reserve gas, floatplane gas, permanent rocket ticket, earned launch fuel, free Frostpine travel, ski designs, pine positions and jump shapes |
 | Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, wakeboarding best score (`wakeboardBest`), island visits, Flight School lesson, parked floatplane and boarding point, space museum exhibit cursor, and saved travel state |
 | Session only | Active mini-game simulation, creature rides, effects, admin mode with unlimited energy and boat gas |
 
@@ -39,6 +39,7 @@ A full profile reset clears it. The age save holds `village` coordinates only wh
 in Frostpine. The usual `x` and `y` remain the island return position. Reloading in the
 village restores skis, with invalid coordinates falling back to the terminal. The borrowed
 vehicle, blade position, temporary tracks and destination arrow last only for the session.
+The explorer’s `skis` store the length index and twelve palette indices. Missing or invalid designs use medium teal skis.
 The age save keeps `groomedTrails` as polylines until a Weather Station snowfall or adventure reset.
 Requesting snow commits the reset immediately. The storm and plow runs last only for
 the visit. Leaving or reloading restores the original roads immediately. The explorer
