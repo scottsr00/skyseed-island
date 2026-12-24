@@ -60,12 +60,19 @@ Keyboard handlers near the end of `app.js`, pointer handlers, `nearby()`, and `i
 actions according to the active activity. `initSurfing()` registers a capture-phase keyboard
 handler that takes over during a surf session. Preserve repeat-key handling and focus guards.
 
+On touchscreens, `initTouchFullscreen()` adds a fullscreen toggle beside the
+collection buttons. It requests landscape after fullscreen entry, prompts for
+manual rotation if necessary and releases the orientation lock on exit.
+The document root keeps dialogs and controls visible alongside the canvas.
+
 On coarse pointers and screens up to 800 CSS pixels wide, hold or drag the lower-right
 joystick to move and tap the lower-left action buttons with a second finger. `initJoystick()`
 captures one pointer per pad. After a quiet center, drag distance scales movement up to
 full speed at 65% of the radius. `travelInput()` follows the drag angle for exploration,
-mounts and tow sports. Boats and snowmobiles use separate steering and throttle axes.
-`steeringInput()` also handles the quad and West Passage. Direction keys gate the analog
+mounts and tow sports. For overhead boats, snowmobiles and quads, `stickCourse()` turns toward
+the drag direction by the shortest arc and feeds in power as the vehicle lines up.
+The separate Brake / Rev button overrides forward thrust on boats and snowmobiles.
+The West Passage chase camera retains relative steering through `steeringInput()`. Direction keys gate the analog
 input so clearing keys still stops travel. Other activities retain eight digital sectors.
 Horizontal steering pads leave the pedals alone. Returning to
 center, lifting, cancellation, lost capture, focus loss or resizing stops joystick input.

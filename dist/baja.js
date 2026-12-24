@@ -140,7 +140,7 @@ function bajaDrive(car,dt){
   const prev=track.point(car.index),next=track.point(car.index+1);
   const tangent=Math.atan2(next.y-prev.y,next.x-prev.x);
   const speed=Math.hypot(car.vx,car.vy);
-  let steer,gas,brake;
+  let steer,gas,brake,course;
   if(car.id){
     const target=track.point(car.index+4+Math.round(speed/45));
     const lane=(car.id-2)*8;
@@ -149,10 +149,13 @@ function bajaDrive(car,dt){
     gas=speed<(110+car.id*3-28*Math.abs(steer));brake=false;
   }else{
     const held=(...names)=>names.some(n=>keys.has(n));
-    steer=steeringInput();
-    gas=held('up','arrowup','w');brake=held('down','arrowdown','s');
+    course=stickCourse(car.heading,bajaDepthScale);
+    steer=course?.steer??steeringInput();
+    brake=held('bajaBrake','arrowdown','s')||(!course&&held('down'));
+    gas=!brake&&(held('bajaGas','arrowup','w')||(course?course.power>.01:held('up')));
   }
-  car.heading+=steer*dt*(car.airborne?1.1:2.95)*Math.min(1,.38+speed/35);
+  const turnLimit=dt*(car.airborne?1.1:2.95);
+  car.heading+=course?seaClamp(course.error,-turnLimit,turnLimit):steer*turnLimit*Math.min(1,.38+speed/35);
   const cx=Math.cos(car.heading),sy=Math.sin(car.heading);
   const lateral=-car.vx*sy+car.vy*cx;
   const grip=Math.min(1,dt*(car.airborne?.35:track.bank(car.index)?6.4:4.4));
@@ -254,7 +257,8 @@ function advanceBaja(ms){
     $('#bajaStatus').textContent=race.result;update();
   }
 }
-const bajaScreenY=y=>46+y*.68;
+const bajaDepthScale=.68;
+const bajaScreenY=y=>46+y*bajaDepthScale;
 function bajaShape(g,points,color){
   g.fillStyle=color;g.beginPath();
   points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));

@@ -111,7 +111,8 @@ extend to x = −2880, with open snow west of the five original jumps for
 building and long runs. Snow gets deeper farther
 west. The sled starts facing west. Up/W accelerates along its heading, releasing
 coasts, and Down/S brakes then reverses. Left/A and Right/D turn relative to the
-rider. On the joystick, push up for speed and slide sideways for a gentle or tight turn. Pull down to brake and hold to reverse. Hold Space to stand slightly
+rider. Point the joystick in the desired map direction. The sled turns toward
+that heading and accelerates as it lines up. Hold Brake / Rev to brake and then reverse. Hold Space to stand slightly
 forward for a 15% increase in forward speed under throttle. Release to sit.
 On packed snow the sled tops out at 240 world units per second seated and 276 standing (100% on the speedometer). The track throws snow behind the
 sled, leaving a curved plume through turns. On packed trails and snowcat tracks the skis

@@ -5280,7 +5280,7 @@ velocity=braking&&next*velocity<0?0:Math.max(Math.min(maxReverse,velocity),Math.
 }else{velocity*=Math.exp(-.85*step);if(Math.abs(velocity)<.15)velocity=0;}
 return velocity;
 }
-function driveBoat(dt,throttle,steer){
+function driveBoat(dt,throttle,steer,courseError=null){
 if(ferryCrossing||waterChute?.haul)return;
 const previousThrottle=boatMotion.throttle;
 boatMotion.throttle=0;
@@ -5309,6 +5309,12 @@ boatMotion.steering+=(motorTarget-boatMotion.steering)*(1-Math.exp(-step/(speedb
 // Use actual motion so braking does not flip the turn before the boat reverses.
 const targetTurn=airSpin?steer*2*Math.PI:steer*(jetski?3.5:speedboat?1.9:1.15)*Math.max(-1,Math.min(1,velocity/(jetski?28:speedboat?40:55)));
 boatMotion.turnRate=(boatMotion.turnRate||0)+(targetTurn-(boatMotion.turnRate||0))*(1-Math.exp(-step/(jetski?.055:speedboat?.09:.18)));
+// Allow a touch turn from rest without driving away from the target.
+if(courseError!=null){
+  const limit=airSpin?2*Math.PI:jetski?5:4;
+  boatMotion.turnRate=seaClamp(courseError/step,-limit,limit);
+  courseError-=boatMotion.turnRate*step;
+}
 const previousHeading=boatMotion.heading,heading=previousHeading+boatMotion.turnRate*step;
 // Check each increment of the turn, even while the boat is almost stationary.
 if(boatPoseClear(player.x,player.y,heading,activeVessel,boatMotion.waveHeight>0))boatMotion.heading=heading;
@@ -10163,15 +10169,34 @@ function inputAxis(negative,positive,minusKey,plusKey,analog){
 function steeringInput(){
   return inputAxis('left','right','a','d',stickInput?.steer);
 }
+// Read the live pad directions so a release or keys.clear() also drops auto gas.
+function steeringPower(){
+  return stickInput&&(keys.has('left')||keys.has('right'))?stickInput.power:0;
+}
+// Overhead vehicles aim at a screen direction. Wrap the difference so a
+// target across the -pi/pi boundary always takes the shorter turn.
+function stickCourse(heading,verticalScale=1){
+  if(!stickInput||!stickInput.power||!(keys.has('left')||keys.has('right')||keys.has('up')||keys.has('down')))return null;
+  const delta=Math.atan2(stickInput.dy/verticalScale,stickInput.dx)-heading;
+  const error=Math.atan2(Math.sin(delta),Math.cos(delta));
+  return {error,steer:seaClamp(error*2,-1,1),power:stickInput.power*Math.max(0,Math.cos(error))};
+}
 function travelInput(driving=false){
-  if(driving)return {dx:steeringInput(),dy:inputAxis('up','down','w','s',stickInput?.throttleY)};
+  if(driving){
+    const course=stickCourse(snow?.sled?Math.atan2(snow.dy,snow.dx):boatMotion.heading);
+    if(course){
+      const reverse=keys.has('reverse')||keys.has('arrowdown')||keys.has('s');
+      return {dx:course.steer,dy:reverse?1:-course.power,error:reverse?null:course.error};
+    }
+    return {dx:steeringInput(),dy:keys.has('reverse')?1:inputAxis('up','down','w','s')};
+  }
   const dx=inputAxis('left','right','a','d'),dy=inputAxis('up','down','w','s');
   if(stickInput&&(dx||dy)&&!keys.has('w')&&!keys.has('s')&&!keys.has('a')&&!keys.has('d')
     &&!keys.has('arrowleft')&&!keys.has('arrowright')&&!keys.has('arrowup')&&!keys.has('arrowdown'))return stickInput;
   const length=Math.hypot(dx,dy)||1;
   return {dx:dx/length,dy:dy/length};
 }
-const travelPad=$('.map-stage > .joystick');
+const reverseButton=$('#touchReverse');
 let drivingPad=false;
 function tick(t){
 const dt=Math.min(40,t-last||16);last=t;
@@ -10180,13 +10205,13 @@ advanceFishing(dt);
 const driving=!!(snow?.sled||boating&&!ferryCrossing&&!fishingActive);
 if(driving!==drivingPad){
   drivingPad=driving;
-  travelPad.classList[driving?'add':'remove']('driving');
-  travelPad.setAttribute('aria-label',driving?'Up to go, down to brake then reverse. Slide sideways to steer.':'Drag to move. Push farther to move faster.');
+  reverseButton.hidden=!driving;
+  keys.delete('reverse');
 }
 if(!ferryCrossing&&!planeSession&&!skydive&&!bajaRace&&!redlineRace&&!fishingActive&&!diveAnimation&&!document.querySelector('dialog[open]')){
-  const {dx,dy}=travelInput(driving);
-  if(snow)advanceVillage(dt,dx,dy);
-  else if(boating)driveBoat(dt,-dy,dx);
+  const {dx,dy,error}=travelInput(driving);
+  if(snow)advanceVillage(dt,dx,dy,error);
+  else if(boating)driveBoat(dt,-dy,dx,error);
   else{
     const speed=dt*(dragonFlight?(dragonFlight.stage==='swimming'?SWIMMING_DRAGON_SPEED:FLYING_DRAGON_SPEED):swimming?.065:.09);
     moveExplorer(dx*speed,dy*speed);
@@ -10216,7 +10241,7 @@ if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(
 function initJoystick(pad){
   const horizontal=pad.hasAttribute('data-horizontal');
   let pointer=null, touchHeld=false, bounds;
-  const input={dx:0,dy:0,steer:0,throttleY:0};
+  const input={dx:0,dy:0,steer:0,power:0};
   function steer(e){
     if(e.pointerId!==pointer)return;
     const radius=bounds.width/2;
@@ -10229,14 +10254,14 @@ function initJoystick(pad){
     if(distance<=radius*.16)x=y=0;
     if(Math.abs(x)<distance*.12)x=0;
     if(Math.abs(y)<distance*.12)y=0;
-    const gain=strength(distance)/(Math.hypot(x,y)||1);
+    input.power=strength(distance);
+    const gain=input.power/(Math.hypot(x,y)||1);
     input.dx=x*gain;
     input.dy=y*gain;
     input.steer=Math.sign(x)*strength(Math.abs(x));
-    input.throttleY=Math.sign(y)*strength(Math.abs(y));
     stickInput=input;
     // Other activities still consume eight digital directions.
-    const threshold=horizontal||snow?.sled||boating||ferryCrossing?radius*.16:distance*Math.sin(Math.PI/8);
+    const threshold=horizontal||ferryCrossing?radius*.16:distance*Math.sin(Math.PI/8);
     const set=(dir,pressed)=>pressed?keys.add(dir):keys.delete(dir);
     set('left',-x>threshold);
     set('right',x>threshold);
@@ -10298,6 +10323,57 @@ function initJoystick(pad){
   window.addEventListener('resize',reset);
   document.addEventListener('visibilitychange',reset);
 }
+function initTouchFullscreen(){
+  if(!window.navigator?.maxTouchPoints&&!window.matchMedia?.('(any-pointer: coarse)').matches)return;
+  const root=document.documentElement,button=$('#fullscreenBtn'),notice=$('#displayNotice');
+  const enter=root.requestFullscreen||root.webkitRequestFullscreen;
+  const exit=document.exitFullscreen||document.webkitExitFullscreen;
+  const orientation=window.screen?.orientation;
+  const active=()=>document.fullscreenElement===root||document.webkitFullscreenElement===root;
+  let timer,locked=false;
+  function message(text){
+    clearTimeout(timer);
+    notice.textContent=text;notice.hidden=false;
+    timer=setTimeout(()=>{notice.hidden=true;},4500);
+  }
+  async function changed(){
+    const full=active();
+    notice.hidden=true;
+    button.title=full?'Exit fullscreen':'Enter fullscreen';
+    button.setAttribute('aria-label',button.title);
+    button.querySelector('path').setAttribute('d',full?
+      'M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3':
+      'M3 10V3h7m4 0h7v7m0 4v7h-7m-4 0H3v-7');
+    resizeMap();
+    if(!full){
+      if(locked)orientation.unlock?.();
+      locked=false;
+      return;
+    }
+    try{
+      if(orientation?.lock){
+        await orientation.lock('landscape');
+        if(active())locked=true;
+        else orientation.unlock?.();
+        return;
+      }
+    }catch{ /* Fullscreen can work even when orientation locking is denied. */ }
+    if(active()&&window.innerHeight>window.innerWidth)message('Rotate your device to play in landscape.');
+  }
+  button.hidden=false;
+  button.onclick=async()=>{
+    if(!enter||!exit){
+      message('Fullscreen is unavailable here. Rotate your device to play in landscape.');
+      return;
+    }
+    try{
+      if(active())await exit.call(document);
+      else await enter.call(root);
+    }catch{message('Could not change fullscreen. Check your browser settings.');}
+  };
+  document.addEventListener(root.requestFullscreen?'fullscreenchange':'webkitfullscreenchange',changed);
+}
+initTouchFullscreen();
 document.querySelectorAll('.joystick').forEach(initJoystick);
 const gameControls='#crossingHud,.map-suggestions,.map-corner-icons,.surf-touch-controls,.surf-session-actions,#planeControls,#rocketControls,#yachtControls';
 document.addEventListener('contextmenu',e=>{

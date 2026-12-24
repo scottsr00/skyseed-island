@@ -46,7 +46,7 @@ check the paths that apply:
 Drive the [ferry](boats-and-fishing.md#ferry) west between the two flashing buoys.
 The camera descends behind the ferry for a 1,800-metre crossing. It cruises automatically.
 Steer with Left/Right or A/D, accelerate with Up/W and slow with Down/S. The map joystick
-uses the same directions. A short sideways drag gives a smaller rudder angle. Steer through seven pairs of flashing buoys, keeping the
+uses the same directions. Steering also accelerates unless braking. A short sideways drag gives a smaller rudder angle. Steer through seven pairs of flashing buoys, keeping the
 green can on your left and the red cone on your right. The steering hint shows the
 gate number and distance. When both propellers clear the water, the ferry holds its
 course even if you turn the wheel. Steering returns gradually as the blades dip
@@ -446,7 +446,9 @@ Each race randomly selects one of five dirt circuits. The entire circuit stays i
 The orange quad with the white marker is yours. The HUD shows speed as a percentage of
 full throttle speed and your current place.
 Use Up or W for gas, Down or S to brake, and Left/Right or A/D to steer relative to your
-heading. On mobile, hold Gas or Brake on the left while steering with the horizontal joystick on the right. Drag farther for a tighter turn. Dirt allows sideways slip,
+heading. On mobile, point the joystick in the direction you want to drive on the overhead
+track. The quad turns and accelerates automatically. Hold Brake to slow down through
+a turn or use Gas to continue straight with the stick released. Dirt allows sideways slip,
 banked turns give extra grip, and the ridges launch a fast quad into the air. Mesa Oval and
 Copper Canyon each have a tabletop with a takeoff ramp, a flat deck, and a landing slope.
 On jumps, the front wheels rise first. The quad tips forward in the air and touches down

@@ -527,6 +527,8 @@ html:has(.map-app){width:100%;height:100%;overflow:hidden}.map-app{width:100%;he
 .map-corner-icons{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:5;display:flex;gap:8px}
 .map-app .map-corner-button{display:grid;place-items:center;width:50px;height:50px;padding:6px;border:3px solid var(--pixel-edge);border-radius:0;background:var(--pixel-paper);box-shadow:inset 2px 2px var(--pixel-light),inset -2px -2px var(--pixel-shade),3px 3px #24473980}
 .map-app .map-corner-button:hover,.map-app .map-corner-button[aria-expanded=true]{background:#dcecc9}
+#fullscreenBtn[hidden]{display:none}
+#displayNotice{position:absolute;z-index:30;top:30%;left:50%;transform:translateX(-50%);width:max-content;max-width:80%;padding:10px 14px;background:var(--pixel-paper);color:#173d37;border:3px solid var(--pixel-edge);font-weight:bold;text-align:center;pointer-events:none}
 .map-corner-button svg{image-rendering:pixelated}
 #catchHistory .fish-badges{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:600px){.map-corner-icons{left:max(8px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}.map-app .map-corner-button{width:44px;height:44px}.map-fishing-feedback{font-size:11px;padding:6px 8px}}
@@ -775,7 +777,7 @@ button{border-radius:var(--action-button-radius)!important}
 }
 
 /* Two-thumb controls. Keep the desktop keyboard prompts and the existing narrow-screen fallback. */
-.joystick, .joystick > span { display:none; }
+.joystick, #touchReverse { display:none; }
 @media (pointer:coarse), (max-width:800px) {
   .map-app {
     --stick:clamp(112px,32vmin,144px);
@@ -813,18 +815,7 @@ button{border-radius:var(--action-button-radius)!important}
     background:#fff5d6;
     clip-path:polygon(50% 0,58% 9%,42% 9%,50% 0,50% 50%,100% 50%,91% 42%,91% 58%,100% 50%,50% 50%,50% 100%,42% 91%,58% 91%,50% 100%,50% 50%,0 50%,9% 58%,9% 42%,0 50%,50% 50%);
   }
-  .joystick.driving > span {
-    display:block;
-    position:absolute;
-    top:7%;
-    color:#fff5d6;
-    text-shadow:0 1px 2px #102d29;
-    font:bold clamp(10px,2.8vmin,12px)/1 var(--body);
-    text-transform:uppercase;
-    pointer-events:none;
-  }
-  .joystick.driving > span:last-child { top:auto; bottom:8%; }
-  .joystick.driving::before,
+  #touchReverse:not([hidden]) { display:inline-flex; }
   .joystick[data-horizontal]::before { clip-path:polygon(0 50%,9% 42%,9% 58%,0 50%,100% 50%,91% 42%,91% 58%,100% 50%); }
   .joystick::after {
     content:"";
@@ -858,7 +849,7 @@ button{border-radius:var(--action-button-radius)!important}
     pointer-events:none;
   }
   .map-action-row button { pointer-events:auto; }
-  .map-app .map-suggestions .map-action-row :is(.boat-map-actions button,#interaction button),
+  .map-app .map-suggestions .map-action-row :is(.boat-map-actions button,#interaction button,#touchReverse:not([hidden])),
   .map-app .map-suggestions .ferry-confirmation button {
     max-width:100%;
     min-width:64px;
@@ -928,6 +919,10 @@ button{border-radius:var(--action-button-radius)!important}
   .map-app .map-corner-button { width:44px; height:44px; }
   .map-suggestions { left:calc(var(--pad-left) + 112px); bottom:var(--pad-bottom); width:calc(var(--action-width) - 44px); }
   .map-fishing-feedback, .ferry-confirmation { max-width:100%; margin-left:0; }
+  .map-stage:has(#fullscreenBtn:not([hidden])) .map-suggestions {
+    left:calc(var(--pad-left) + 162px);
+    width:calc(var(--action-width) - 94px);
+  }
   .map-suggestions:has(.ferry-confirmation:not([hidden])) { bottom:var(--pad-bottom); }
 }
 

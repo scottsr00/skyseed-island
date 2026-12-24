@@ -927,7 +927,7 @@ function drawMeadowJump(jump){
 }
 const seatedSledSpeed=.24,powderSledSpeed=.132,standingBonus=.15;
 const snowmobileTopSpeed=seatedSledSpeed*(1+standingBonus);
-function driveSnowmobile(dt,p,steer,throttle){
+function driveSnowmobile(dt,p,steer,throttle,courseError=null){
   const sled=snow.sled,depth=snow.depth;
   sled.stance=seaClamp(sled.stance+(keys.has(' ')?dt:-dt)/180,0,1);
   if(sled.air)return sled.speed;
@@ -939,7 +939,8 @@ function driveSnowmobile(dt,p,steer,throttle){
   const grip=sled.bar*(1-.88*depth)+sled.lean*.78;
   // Deep snow resists yaw even after the rider has fully committed to the turn.
   const turnRate=.0034-.00025*depth;
-  const turn=grip*dt*turnRate*seaClamp(sled.speed/.115,-1,1);
+  const turn=courseError==null?grip*dt*turnRate*seaClamp(sled.speed/.115,-1,1)
+    :seaClamp(courseError,-dt*turnRate,dt*turnRate);
   snow.dx=Math.cos(heading+turn);snow.dy=Math.sin(heading+turn);
   const slope=(meadowRise(p.x+snow.dx*8,p.y+snow.dy*8)-meadowRise(p.x,p.y))/8;
   const top=seatedSledSpeed-(seatedSledSpeed-powderSledSpeed)*depth-.025*Math.abs(sled.lean)-.032*slope*depth;
@@ -1069,7 +1070,7 @@ function startVillageWipeout(height){
   snow.wipeout={age:0,height,walking,faceplant,fall:Math.sqrt(2*height/.00065)+(faceplant?230:0),side:snow.dy<0?-1:1};
 }
 const wipeoutRest=360,wipeoutRise=520,faceplantRecovery=2080;
-function advanceVillage(dt,dx,dy){
+function advanceVillage(dt,dx,dy,courseError=null){
   advanceVillageWeather(dt);
   for(const hit of snow.fallenLamps.values())hit.age=Math.min(500,hit.age+dt);
   for(const hit of snow.brokenRails.values())hit.age=Math.min(500,hit.age+dt);
@@ -1103,7 +1104,7 @@ function advanceVillage(dt,dx,dy){
   let speed;
   if(snow.sled){
     snow.sled.spray=snow.sled.spray.filter(flake=>(flake.age+=dt)<flake.life);
-    speed=driveSnowmobile(dt,p,dx,-dy);
+    speed=driveSnowmobile(dt,p,dx,-dy,courseError);
     if(!speed&&!snow.sled.air)return;
   }else{
     snow.dx=dx/n;snow.dy=dy/n;

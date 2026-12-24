@@ -127,7 +127,7 @@ function advanceCrossing(dt){
     const held=dir=>keys.has(dir)||keys.has('arrow'+dir);
     const steer=steeringInput();
     const braking=held('down')||keys.has('s');
-    const target=braking?10:held('up')||keys.has('w')?21:19;
+    const target=braking?10:held('up')||keys.has('w')||steeringPower()>0?21:19;
     // The helm and motors can still swivel in air. The hull coasts on its
     // existing course until the blades bite again, even if the helm reverses.
     const grip=passageSteeringGrip(s);

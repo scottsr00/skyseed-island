@@ -275,18 +275,56 @@ test('touch travel follows the drag angle and ramps from a slow walk to full spe
   assert.equal(g.run('travelInput().dx'),1/Math.SQRT2);
 });
 
-test('touch drivers can make gentle turns without dropping throttle and release to coast',()=>{
+test('touch driving turns to the pointed map heading and holds it without circling',()=>{
   const g=game(),touch=touchStick(g);
-  g.run('boating=true');
-  touch('pointerdown',17,-50);
-  assert.equal(g.run('travelInput(true).dy'),-1);
-  assert.ok(g.run('steeringInput()>0 && steeringInput()<.4'));
-  touch('pointermove',-50,18);
-  assert.equal(g.run('steeringInput()'),-1);
-  assert.ok(g.run('travelInput(true).dy>0 && travelInput(true).dy<.4'));
-  touch('pointercancel');
-  assert.equal(g.run('steeringInput()'),0);
+  g.run(`boating=true;activeVessel='fishing';player.x=1100;player.y=1400;
+    boatPosition={x:1100,y:1400};resetBoatMotion();boatMotion.heading=Math.PI;
+    function steerFrames(n){
+      for(let i=0;i<n;i++){
+        const {dx,dy,error}=travelInput(true);
+        driveBoat(20,-dy,dx,error);
+      }
+    }`);
+  touch('pointerdown',50,0);
+  for(const [x,y] of [[50,0],[0,50],[-50,0],[0,-50],[36,36]]){
+    touch('pointermove',x,y);
+    g.run('steerFrames(55)');
+    const heading=g.run('boatMotion.heading');
+    assert.ok(Math.cos(heading-Math.atan2(y,x))>.999);
+    assert.ok(g.run('boatMotion.velocity>0'));
+    g.run('steerFrames(5)');
+    assert.ok(Math.abs(g.run('boatMotion.heading')-heading)<1e-6);
+  }
+  g.run("keys.add('reverse')");
+  assert.equal(g.run('travelInput(true).dy'),1);
+  g.run('keys.clear()');
   assert.equal(g.run('travelInput(true).dy'),0);
+  touch('pointercancel');
+  g.run("keys.add('arrowright')");
+  assert.equal(g.run('travelInput(true).dy'),0);
+});
+
+test('touch snowmobile faces down the screen and applies forward throttle',()=>{
+  const g=frostpine(),touch=touchStick(g);
+  g.run("villageTrees=[];state.village={x:-500,y:500};villageRide('snowmobile')");
+  touch('pointerdown',0,50);
+  g.run('for(let i=0;i<32;i++){const {dx,dy,error}=travelInput(true);advanceVillage(20,dx,dy,error)}');
+  assert.ok(g.run('snow.dy>.99&&snow.sled.speed>0&&state.village.y>500'));
+  touch('pointerup');
+  assert.equal(g.run('travelInput(true).dy'),0);
+});
+
+test('Baja steering alone drives the quad and the brake overrides automatic gas',()=>{
+  const g=game(),touch=touchStick(g);
+  g.run('player.x=bajaLand.x;player.y=bajaLand.y+12;state.crystals=50;startBajaRace();bajaRace.countdown=0;const quad=bajaRace.cars[0];quad.heading=0');
+  touch('pointerdown',50,0);
+  g.run('advanceBaja(40);const speed=Math.hypot(quad.vx,quad.vy)');
+  assert.ok(g.run('speed>0&&quad.heading===0'));
+  touch('pointermove',0,50);
+  g.run("keys.add('bajaBrake');advanceBaja(40)");
+  assert.ok(g.run('quad.heading>0&&Math.hypot(quad.vx,quad.vy)<speed'));
+  touch('pointerup');
+  assert.ok(g.run("keys.has('bajaBrake')"));
 });
 
 test('a fresh primary touch recovers a joystick after a missing release or failed capture',()=>{
