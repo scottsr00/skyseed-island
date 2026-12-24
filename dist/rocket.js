@@ -72,7 +72,7 @@ $('#spaceQuestionTitle').innerHTML=chat(specialistRequest(false),escapeHTML(q[0]
 $('#spaceMuseumProgress').textContent=`Ages ${ageLevel.replace('-','–')} · Exhibit ${museumQuestion+1} / 20 · Launch fuel: ${currentProfile().rocketFuel||0}`;
 $('#spaceAnswers').innerHTML=[0,1,2].map(i=>{const choice=(i+rotation)%3;return `<button id="spaceAnswer${i}" type="button">${escapeHTML(q[choice+1])}</button>`;}).join('');
 for(let i=0;i<3;i++)$('#spaceAnswer'+i).onclick=()=>answerSpaceQuestion((i+rotation)%3);
-$('#spaceFeedback').textContent='Each correct answer earns fuel for one launch and restores 20 energy. You can revisit all 20 exhibits.';
+$('#spaceFeedback').textContent='Each correct answer earns fuel for one launch and restores up to 20 energy. You can revisit all 20 exhibits.';
 $('#spaceNext').hidden=true;
 }
 function answerSpaceQuestion(choice){
@@ -80,7 +80,7 @@ if(!$('#spaceMuseum').open||museumAnswered)return;
 const q=SPACE_QUESTIONS[ageLevel][museumQuestion];
 if(choice!==0){specialistRetry(false);return;}
 museumAnswered=true;currentProfile().rocketFuel=Math.min(999,(currentProfile().rocketFuel||0)+1);state.spaceQuestionIndex=(museumQuestion+1)%20;
-const progress=recordHelp(specialistRequest(false));restorePower();update();$('#spaceFeedback').textContent=`${progress} ${q[4]} +1 launch fuel. Fuel ready: ${currentProfile().rocketFuel}.`;
+const progress=recordHelp(specialistRequest(false));const {energy}=completeTask("space");update();$('#spaceFeedback').textContent=`${progress} ${energyResult(energy)} · ${q[4]} +1 launch fuel. Fuel ready: ${currentProfile().rocketFuel}.`;
 $('#spaceNext').hidden=false;$('#spaceNext').focus();
 }
 function nextSpaceQuestion(){if(!museumAnswered)return;museumQuestion=state.spaceQuestionIndex;museumAnswered=false;renderSpaceQuestion();$('#spaceAnswer0').focus();}

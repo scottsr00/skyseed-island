@@ -256,7 +256,9 @@ their sports games are pending. Use the site kind to route future activities.
 A full 100-point meter covers ten minutes of active play at the shared rate in
 `advancePower()`. Free time, including walking, skiing, ordinary boat travel and
 neighbor conversations, restores 20 energy every five minutes of simulated time.
-A successful request, repeat answer or flash answer adds 20 immediately, capped at 100.
+Requests and repeat answers add up to 20 according to the
+[retry schedule](learning-and-rewards.md#discoveries-and-upgrades). Flash answers
+add 20 because an incorrect answer ends the streak. The meter caps at 100.
 Admin energy remains unlimited. There is no offline recharge.
 
 `currentEnergyActivity()` classifies each activity. Block new paid activities at zero

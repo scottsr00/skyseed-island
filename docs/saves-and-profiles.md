@@ -23,7 +23,11 @@ origin retains access to saves; a different origin has separate storage. Failed 
 | Per explorer and age | Solved IDs, crystals, earned reward total, upgrades, collection inventory/tickets, bait/lure, sponsorship progress, watersports gear (including the 50-crystal windsurfer), surf rental/best score, wakeboarding best score (`wakeboardBest`), island visits, Flight School lesson, parked floatplane and boarding point, space museum exhibit cursor, and saved travel state |
 | Session only | Active mini-game simulation, creature rides, effects, admin mode with unlimited energy and boat gas |
 
-The age save holds `friends` (completed favors by venue name) and `practice` (skill scores from −2 to 3). Missing maps start empty. Adventure resets clear both. Flags, Parcel Run and vehicle trim derive from the favor counts. Incomplete requests are session-only.
+The age save holds `friends` (completed favors by venue name) and `practice` (skill scores from −2 to 3). Missing maps start empty. Adventure resets clear both. Flags, Parcel Run and vehicle trim derive from the favor counts. The age save also stores `answerMisses` (0–2, absent means zero) by math ID,
+specialist lesson stream or route mode. Each specialist stream has one active lesson.
+Closing a dialog or regenerating a route preserves misses until success or adventure reset.
+Only saves without this map use the legacy five-crystals-per-discovery minimum for
+`earnedCrystals`. The active dialog and route layout remain session-only.
 
 Some profile-wide values are mirrored into `state` for runtime use. Field location alone does
 not establish ownership: inspect normalization and `save()` too. Travel state includes a

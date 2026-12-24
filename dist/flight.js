@@ -95,7 +95,7 @@ function showFlightLesson(){
   flightLesson={index,answered:false};
   $('#flightProgress').textContent='Ages '+ageLevel+' · Lesson '+(index+1)+' of '+lessons.length+' · '+planeFuelLabel();
   $('#flightQuestion').innerHTML=chat(specialistRequest(true),escapeHTML(prompt));
-  $('#flightFeedback').textContent='Earn 20% gas and 20 energy for each correct answer.';
+  $('#flightFeedback').textContent='Earn 20% gas and up to 20 energy.';
   $('#flightNext').hidden=true;
   for(let i=0;i<3;i++){
     const button=$('#flightChoice'+i), choice=(i+rotation)%3;
@@ -111,9 +111,9 @@ function answerFlightLesson(choice){
   const lessons=FLIGHT_LESSONS[ageLevel], profile=currentProfile();
   state.flightIndex=(flightLesson.index+1)%lessons.length;
   profile.planeFuel=Math.min(100,profile.planeFuel+20);
-  const progress=recordHelp(specialistRequest(true));restorePower();update();
+  const progress=recordHelp(specialistRequest(true));const {energy}=completeTask("flight");update();
   for(let i=0;i<3;i++)$('#flightChoice'+i).disabled=true;
-  $('#flightFeedback').textContent=progress+' '+lessons[flightLesson.index][4]+' · '+planeFuelLabel();
+  $('#flightFeedback').textContent=progress+' '+energyResult(energy)+' · '+lessons[flightLesson.index][4]+' · '+planeFuelLabel();
   $('#flightNext').hidden=false;$('#flightNext').focus();
 }
 function initFlight(){

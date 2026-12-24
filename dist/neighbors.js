@@ -74,11 +74,39 @@ function selectRequest(site,skip){
   }
   return available.length?ids[0]:ids[friendship(site)%ids.length];
 }
-let requestMissed=false;
+// Keep misses with the task, even when a child visits another hut or reloads.
+function taskReward(key){
+  const misses=state.answerMisses?.[key]??0;
+  const energy=POWER_PER_ANSWER*(2-misses)/2;
+  const crystals=[5,2,0][misses];
+  return {misses,energy,crystals};
+}
+function missTask(key,skill){
+  const {misses}=taskReward(key);
+  if(!misses&&skill)adaptSkill(skill,false);
+  state.answerMisses??={};
+  state.answerMisses[key]=Math.min(2,misses+1);
+  save();
+}
+function completeTask(key,skill){
+  const reward=taskReward(key);
+  if(!reward.misses&&skill)adaptSkill(skill,true);
+  if(state.answerMisses)delete state.answerMisses[key];
+  restorePower(reward.energy);
+  return reward;
+}
+function retryMessage(key,crystalEligible=false){
+  const {energy,crystals}=taskReward(key);
+  if(!energy)return 'Keep practicing! This round earns no energy or crystals.';
+  return `Still available · +${energy} energy${crystalEligible?' · +'+crystals+' crystals':''}`;
+}
+function energyResult(energy){
+  return energy?`+${energy} energy · up to 100`:'Practice complete · no energy earned';
+}
 function offerRequest(site,skip){
   activeDiscoverySite=site;
   active=selectRequest(site,skip);
-  answerComplete=false;requestMissed=false;
+  answerComplete=false;
   const n=friendship(site),q=site.lesson?{skill:site.lesson}:questions[active],host=speaker(site);
   const dialog=$('#challenge');
   dialog.onkeydown=null;
@@ -89,7 +117,7 @@ function offerRequest(site,skip){
     <button id="readClue">Follow a written clue</button>
     ${n>=3?'<button id="parcelRun">Play Parcel Run</button>':''}
     <button id="skipTask">Maybe later</button></div>
-    <p class="practice-note">♥ ${n} favors for ${resident(site)[0]} · +20 energy per favor</p>`;
+    <p class="practice-note">♥ ${n} favors for ${resident(site)[0]} · Up to 20 energy per favor</p>`;
   $('#acceptTask').onclick=site.start??(()=>openQuestion(active,site));
   $('#skipTask').onclick=()=>dialog.close();
   $('#readClue').onclick=()=>routeGame(site,false);
@@ -100,15 +128,15 @@ function offerRequest(site,skip){
 function tryAnother(site){
   offerRequest(site,active);
 }
-function retryChoices(site,hint,alternate=()=>tryAnother(site)){
-  $('#feedback').innerHTML=`Let’s try that again.<div class="errands"><button id="giveHint">Hint</button><button id="differentTask">Different task</button><button id="later">Maybe later</button></div>`;
+function retryChoices(site,message,hint,alternate=()=>tryAnother(site)){
+  $('#feedback').innerHTML=`${message}<div class="errands"><button id="giveHint">Hint</button><button id="differentTask">Different task</button><button id="later">Maybe later</button></div>`;
   $('#giveHint').onclick=hint;
   $('#differentTask').onclick=alternate;
   $('#later').onclick=()=>$('#challenge').close();
 }
 function routeGame(site,memory){
   const skill=memory?'Parcel Run':'Reading clues';
-  requestMissed=false;
+  const key=memory?"parcel":"clue";
   const level=Math.max(1,Math.min(5,AGE_LEVELS.indexOf(ageLevel)+1+(state.practice?.[skill]||0)));
   const icons=snow?['🌲','🏠','⛸️','🛷','☕','⛷️','📚','🔭','🏒']:['🌴','🏡','⚓','⛵','🌻','🐚','🗼','🌋','🏖️'];
   const names=snow?['pine','lodge','skate','sled','cocoa','skier','books','telescope','hockey stick']:['palm','cottage','anchor','boat','flower','shell','tower','volcano','beach'];
@@ -139,16 +167,15 @@ function routeGame(site,memory){
     tile.onclick=()=>{
       if(answerComplete)return;
       if(i!==(memory?path[step]:path.at(-1))){
-        if(!requestMissed)adaptSkill(skill,false);
-        requestMissed=true;save();note.textContent='Try another stop, or ask me for a hint.';
-        retryChoices(site,()=>$('#hint').textContent=list);return;
+        missTask(key,skill);note.textContent='Try another stop, or ask me for a hint.';
+        retryChoices(site,retryMessage(key),()=>$('#hint').textContent=list);return;
       }
       if(memory&&++step<path.length){note.textContent='Delivered '+step+' of '+path.length+'. Next stop?';return;}
       answerComplete=true;
-      if(!requestMissed)adaptSkill(skill,true);
+      const {energy}=completeTask(key,skill);
       const thanks=chat(site,'You found the route! '+list+'.');
-      const reward=recordHelp(site);restorePower();update();chime();
-      $('#challengeBody').innerHTML=`<h2 id="challengeTitle">Parcel delivered!</h2>${thanks}<p>${reward}</p><p>+20 energy · up to 100</p><div class="errands"><button id="again">Another request</button><button class="primary" id="doneRoute">Keep exploring</button></div>`;
+      const reward=recordHelp(site);update();chime();
+      $('#challengeBody').innerHTML=`<h2 id="challengeTitle">Parcel delivered!</h2>${thanks}<p>${reward}</p><p>${energyResult(energy)}</p><div class="errands"><button id="again">Another request</button><button class="primary" id="doneRoute">Keep exploring</button></div>`;
       $('#again').onclick=()=>offerRequest(site);
       $('#doneRoute').onclick=()=>$('#challenge').close();$('#doneRoute').focus();
     };
@@ -205,8 +232,10 @@ function specialistRequest(flight){
 function specialistRetry(flight){
   const prefix=flight?'flight':'space',site=specialistRequest(flight);
   const correct=flight?(3-(flightLesson.index*2+1)%3)%3:(3-museumQuestion%3)%3;
+  const key=flight?'flight':'space';
+  missTask(key);
   const box=$('#'+prefix+'Feedback');
-  box.innerHTML=`Try again, or choose another route.<div class="errands"><button id="narrow">Hint</button><button id="swap">Different task</button><button id="returnLater">Maybe later</button></div>`;
+  box.innerHTML=`${retryMessage(key)}<div class="errands"><button id="narrow">Hint</button><button id="swap">Different task</button><button id="returnLater">Maybe later</button></div>`;
   const close=()=>$(flight?'#flightSchool':'#spaceMuseum').close();
   $('#narrow').onclick=()=>{$('#'+prefix+(flight?'Choice':'Answer')+((correct+1)%3)).disabled=true;};
   $('#swap').onclick=()=>{close();offerRequest(site);routeGame(site,false);};

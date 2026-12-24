@@ -251,7 +251,7 @@ and catch checks still use `frisbeeDiscPose()`.
 
 On Driftwood Isle, walk east from the practice marker to Flight School. E or the nearby
 action starts a lesson. Each question covers aviation or weather at the selected age.
-Retry wrong answers freely. A correct answer earns 20% floatplane gas and 20 energy,
+A correct answer earns 20% floatplane gas and up to 20 energy,
 both capped at 100. The lesson advances immediately in the save, so closing the dialog
 cannot repeat a reward. Lessons cycle independently of math discoveries and crystals.
 
@@ -367,7 +367,7 @@ See [save ownership](saves-and-profiles.md) for parking and reloads.
 Moonstone Island has a Space Museum west of a rocket launchpad and boarding ladder. Sail to its
 existing dock and step ashore. E / the nearby action visits the museum or rocket. A permanent
 rocket ticket costs 250 crystals once per explorer, across age levels and adventure resets.
-Each correct museum answer earns one launch fuel (maximum 999 stored) and restores 20 energy;
+Each correct museum answer earns one launch fuel (maximum 999 stored) and restores up to 20 energy;
 wrong answers can be retried and a completed exhibit cannot award twice before moving on.
 There are 20 reusable multiple-choice questions each for ages 9–10 and 11–12, with explanations.
 The museum cycles all exhibits in order, independently per age. It does not alter math discovery

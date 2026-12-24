@@ -65,6 +65,9 @@ joystick to move and tap the lower-left action buttons with a second finger. `in
 captures one pointer per pad and maps eight sectors to the existing direction keys, leaving
 keyboard input independent. Horizontal steering pads leave the pedals alone. Returning to
 center, lifting, cancellation, lost capture, focus loss or resizing stops joystick input.
+The window listens for releases by pointer ID even outside the pad. If the browser
+misses a pointer release, lifting the last finger or starting a new primary touch on
+the pad clears stale steering. A second finger can still tap actions while steering.
 Selection and touch callouts are disabled on the controls so a long hold keeps steering.
 `tick()` preserves the nearby button while its prompt stays the same. The pointer-up handler
 covers secondary touches that produce no click, skipping controls that act on pointer-down.

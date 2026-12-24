@@ -217,7 +217,11 @@ loaded.wakeboard=loaded.wakeboard===true;
 loaded.waterskis=loaded.waterskis===true;
 loaded.power=Number.isFinite(currentProfile().power)?currentProfile().power:(Number.isFinite(loaded.power)?Math.max(0,Math.min(POWER_MAX,loaded.power)):POWER_MAX);
 currentProfile().power=loaded.power;
-loaded.earnedCrystals=Math.max(loaded.solved.length*5,Math.floor(Number(loaded.earnedCrystals)||0));
+// Old saves predate variable payouts. Only those saves imply five per discovery.
+const legacyMinimum=loaded.answerMisses==null?loaded.solved.length*5:0;
+loaded.earnedCrystals=Math.max(legacyMinimum,Math.floor(Number(loaded.earnedCrystals)||0));
+loaded.answerMisses=Object.fromEntries(Object.entries(loaded.answerMisses??{}).filter(([key,n])=>
+  /^(?:math-\d{1,3}|flight|space|clue|parcel)$/.test(key)&&(n===1||n===2)));
 loaded.bait=Math.max(0,Math.min(5,Math.floor(Number(loaded.bait)||0)));
 loaded.fishingLure=loaded.fishingLure===true;loaded.catches={...Object.fromEntries([...FISH_IDS,'barracuda','stingray','marlin'].map(id=>[id,0])),...normalizeCounts(loaded.catches)};
 const profile=currentProfile();
@@ -271,11 +275,11 @@ const value=Math.max(0,Math.min(POWER_MAX,state.power)),shown=Math.ceil(value);
 $('#powerValue').textContent=`${shown} / ${POWER_MAX}`;
 $('#powerBar').style.width=`${value}%`;
 $('#powerGauge').setAttribute('aria-valuenow',String(shown));
-$('#powerGauge').setAttribute('aria-valuetext',value>0?`${shown} energy. Correct answers restore 20 energy.`:'No energy. Solve a problem before playing again.');
+$('#powerGauge').setAttribute('aria-valuetext',value>0?`${shown} energy. Correct answers restore up to 20 energy.`:'No energy. Solve a problem before playing again.');
 $('#powerMeter').setAttribute('data-level',value===0?'empty':value<=25?'low':'ready');
-$('#powerHelp').textContent=value===0?'Rest or help a neighbor':'Correct answer: +20 energy';
+$('#powerHelp').textContent=value===0?'Rest or help a neighbor':'First try: +20 energy';
 }
-function restorePower(){if(!POWER_ENABLED)return;state.power=Math.min(POWER_MAX,state.power+POWER_PER_ANSWER);currentProfile().power=state.power;updatePowerMeter();}
+function restorePower(amount=POWER_PER_ANSWER){if(!POWER_ENABLED)return;state.power=Math.min(POWER_MAX,state.power+amount);currentProfile().power=state.power;updatePowerMeter();}
 function nearestPoweredShore(){
 let best={x:230,y:176},distance=Infinity;
 islandPolys.forEach(poly=>{
@@ -831,7 +835,7 @@ $('#metricsGuideBtn').onclick=()=>openEducationGuide('metricsGuide');
 $('#moneyGuideBtn').onclick=()=>openEducationGuide('moneyGuide');
 let active=0,hintStep=0,work={},answerComplete=false,activeDiscoverySite=null;
 function openQuestion(i,site=null){
-  activeDiscoverySite=site;closeMapPanel();answerComplete=false;requestMissed=false;
+  activeDiscoverySite=site;closeMapPanel();answerComplete=false;
   active=i;hintStep=0;work={};
   const q=questions[i],loc=site??locations.find(l=>l.ids.includes(i)),job=jobFor(q,loc);
   const placeholder=Array.isArray(q.answer)?'Area, perimeter':q.kind==='compare'?'Select a value above':['5-6','7-8'].includes(ageLevel)?'Your answer':'Fractions welcome';
@@ -873,41 +877,45 @@ else if(q.kind==='percent'){let removed=false;const draw=()=>{w.innerHTML='<div 
 else if(q.kind==='rectangle'||q.kind==='volume'){let layers=1;const draw=()=>{w.innerHTML=`<div style="display:grid;grid-template-columns:repeat(${q.kind==='rectangle'?9:5},1fr);gap:3px;max-width:330px;margin:auto">${Array.from({length:q.kind==='rectangle'?54:15},()=>'<span style="height:15px;background:#8da976;border:1px solid #6b8d56"></span>').join('')}</div><div class="visual-result">${q.kind==='rectangle'?'9 columns × 6 rows · trace four sides: 9 + 6 + 9 + 6':`Layer ${layers} of 2 · ${layers} × 15 unit cubes`}</div><div class="tiles" style="margin-top:10px"></div>`;w.querySelector('.tiles').append(button(q.kind==='rectangle'?'Trace the boundary':'Add / remove a layer',()=>{if(q.kind==='rectangle'){w.firstElementChild.style.outline='3px solid #b18049';}else{layers=layers===1?2:1;draw();}}));};draw();}
 else if(q.kind==='decimal'){w.innerHTML='<div class="step-row" style="font-family:monospace;white-space:pre">  3.75\n+ 2.60\n──────</div><div class="tiles" style="margin-top:12px"></div><div class="visual-result">Select a place value to work through the addition.</div>';[['Hundredths','5 + 0 = 5 hundredths'],['Tenths','7 + 6 = 13 tenths. Regroup 10 tenths as 1 whole.'],['Ones','3 + 2 + 1 carried = 6 ones']].forEach(([label,text])=>w.querySelector('.tiles').append(button(label,()=>w.querySelector('.visual-result').textContent=text)));}}
 function parseNumber(s){s=s.trim().replaceAll('−','-');if(s.endsWith('%'))return Number(s.slice(0,-1))/100;if(/^[-+]?\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?$/.test(s)){const [a,b]=s.split('/').map(Number);return b?a/b:NaN;}return s===''?NaN:Number(s);}
-function animateCrystalReward(total){
+function animateCrystalReward(total,gain){
 const counter=$('#rewardTotal');
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-counter.textContent=reduced?total:total-5;
+counter.textContent=reduced?total:total-gain;
 if(reduced)return;
-for(let i=1;i<=5;i++)setTimeout(()=>{
+for(let i=1;i<=gain;i++)setTimeout(()=>{
 // A new question or closed dialog must never receive a stale animation update.
 if($('#rewardTotal')!==counter||!$('#challenge').open)return;
-counter.textContent=total-5+i;
+counter.textContent=total-gain+i;
 },400+(i-1)*180);
 }
 function checkAnswer(){if(answerComplete)return;const q=questions[active],raw=$('#answer').value;let correct;if(Array.isArray(q.answer)){const a=raw.split(/[,;]/).map(parseNumber);correct=a.length===2&&a.every((n,i)=>Math.abs(n-q.answer[i])<.00001);}else correct=Math.abs(parseNumber(raw)-q.answer)<.00001;const loc=activeDiscoverySite??locations.find(l=>l.ids.includes(active));
+const key='math-'+active;
+const first=!state.solved.includes(active),eligible=first||state.solved.length===questions.length;
 if(!correct){
-  if(!requestMissed)adaptSkill(q.skill,false);
-  requestMissed=true;save();
+  missTask(key,q.skill);
   $('#feedback').className='feedback error';
-  retryChoices(loc,()=>$('#hintBtn').onclick(),()=>loc.ids.length===1?routeGame(loc,false):tryAnother(loc));
+  retryChoices(loc,retryMessage(key,eligible),()=>$('#hintBtn').onclick(),()=>loc.ids.length===1?routeGame(loc,false):tryAnother(loc));
   return;
 }
 answerComplete=true;
-if(!requestMissed)adaptSkill(q.skill,true);
+const {energy,crystals}=completeTask(key,q.skill);
 const thanks=chat(loc,'That works! '+q.explain);
 const progress=recordHelp(loc);
-restorePower();const first=!state.solved.includes(active),rewarded=first||state.solved.length===questions.length,previousSquishies=earnedSquishies();if(first)state.solved.push(active);if(rewarded){state.crystals+=5;state.earnedCrystals+=5;}const unlocked=earnedSquishies()>previousSquishies?squishies[previousSquishies]:null;update();chime();
+const gain=eligible?crystals:0,previousSquishies=earnedSquishies();
+if(first)state.solved.push(active);
+state.crystals+=gain;state.earnedCrystals+=gain;
+const unlocked=earnedSquishies()>previousSquishies?squishies[previousSquishies]:null;update();chime();
 const next=loc.ids.find(i=>!state.solved.includes(i))??loc.ids[(loc.ids.indexOf(active)+1)%loc.ids.length];
 $('#challengeBody').innerHTML=`<div class="celebration discovery-result">
 <h2 id="challengeTitle">${first?'Discovery made!':'Practice complete!'}</h2>
 <div class="discovery-answer">${thanks}</div><p>${progress}</p>
-${rewarded?`<div class="crystal-reward" role="status" aria-label="5 crystals collected. Your total is ${state.crystals} crystals."><div class="crystal-shower" aria-hidden="true">${Array.from({length:5},(_,i)=>`<span class="reward-crystal" style="--i:${i}">◆</span>`).join('')}</div><div class="reward-balance" aria-hidden="true"><b class="reward-gain">+5 crystals</b><span class="reward-total">Total <strong id="rewardTotal">${state.crystals-5}</strong></span></div></div>`:'<p class="practice-note">Already discovered · keep practicing!</p>'}
+${gain?`<div class="crystal-reward" role="status" aria-label="${gain} crystals collected. Your total is ${state.crystals} crystals."><div class="crystal-shower" aria-hidden="true">${Array.from({length:gain},(_,i)=>`<span class="reward-crystal" style="--i:${i}">◆</span>`).join('')}</div><div class="reward-balance" aria-hidden="true"><b class="reward-gain">+${gain} crystals</b><span class="reward-total">Total <strong id="rewardTotal">${state.crystals-gain}</strong></span></div></div>`:eligible?'<p class="practice-note">No crystals this round. Try a new question for full rewards!</p>':'<p class="practice-note">Already discovered · keep practicing!</p>'}
 ${unlocked?`<div class="squishy-unlock" role="status">${squishyArt(unlocked)}<div class="eyebrow">NEW SQUISHY · ${earnedSquishies()*50} CRYSTALS EARNED</div><h3>${unlocked.name}</h3>${unlocked.detail?`<p>${unlocked.detail}</p>`:""}<p>Tucked safely into your secret stash!</p></div>`:""}
-${state.solved.length===questions.length?`<div class="completion">All ${questions.length} discoveries made! Your journal is full of new ideas. Revisit any challenge to earn 5 more crystals!</div>`:''}
-<p class="practice-note">+20 energy · ready for more exploring!</p>
+${state.solved.length===questions.length?`<div class="completion">All ${questions.length} discoveries made! Your journal is full of new ideas. Revisit any challenge to earn up to 5 more crystals!</div>`:''}
+<p class="practice-note">${energyResult(energy)}</p>
 <div class="discovery-actions"><button class="primary" id="nextQuestion" aria-keyshortcuts="Enter"><span>Next discovery</span><kbd>Enter</kbd></button><button id="backIsland" aria-keyshortcuts="Escape"><span>Keep exploring</span><kbd>Esc</kbd></button></div>
 </div>`;
-if(rewarded)animateCrystalReward(state.crystals);
+if(gain)animateCrystalReward(state.crystals,gain);
 $('#nextQuestion').onclick=()=>activeDiscoverySite?offerRequest(loc):openQuestion(next);
 $('#backIsland').onclick=()=>$('#challenge').close();
 $('#challenge').onkeydown=e=>{
@@ -10167,7 +10175,7 @@ if(e.target?.tagName==='BUTTON')return;
 if(frisbeeGame&&['x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='escape')leaveFrisbee();else frisbeeAction();}return;}if(k==='x'&&nearbyFrisbeeHost()>=0){e.preventDefault();if(!e.repeat)startFrisbee();return;}if(volleyball&&[' ','enter','x','escape'].includes(k)){e.preventDefault();if(!e.repeat){if(k==='x'||k==='escape')leaveVolleyball();else hitVolleyball();}return;}if(k===' '&&boating&&!fishingActive){e.preventDefault();if(!e.repeat)cycleBoatTrim();return;}if(k==='q'&&boating){e.preventDefault();if(!e.repeat)anchorBoatAtBeach();return;}if(k==='x'&&wakeboardRide){e.preventDefault();if(!e.repeat)finishWakeboarding();return;}if(k==='x'&&dragonFlight){e.preventDefault();if(!e.repeat)landPetDragon();return;}if(k==='x'&&sharkRide){e.preventDefault();if(!e.repeat)dismountShark();return;}if(k==='x'&&!swimming&&!voyage&&!fishingActive){e.preventDefault();if(!e.repeat){if(boating)exitBoat();else diveFromIsland();}return;}if(k==='f'&&!swimming&&(boating||fishingActive||canFishAtDock())){e.preventDefault();if(!e.repeat){if(fishingActive)stopFishing();else openFishing();}return;}if(k==='e'&&sponsored()&&canFishAtDock()){e.preventDefault();if(!e.repeat)launchBoat();return;}if(fishingActive){if(k==='r'){e.preventDefault();if(!e.repeat)reelFishing();}return;}if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e'].includes(k)){e.preventDefault();keys.add(k);if(k==='e'&&near>=0&&!e.repeat)interact();}});window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='r')releaseSuperman('keyboard');keys.delete(e.key.toLowerCase());save();});window.addEventListener('blur',()=>{releaseSuperman();keys.clear();save();});document.addEventListener('visibilitychange',()=>{releaseSuperman();keys.clear();save();});
 function initJoystick(pad){
   const horizontal=pad.hasAttribute('data-horizontal');
-  let pointer=null, bounds;
+  let pointer=null, touchHeld=false, bounds;
   function steer(e){
     if(e.pointerId!==pointer)return;
     const radius=bounds.width/2;
@@ -10191,6 +10199,7 @@ function initJoystick(pad){
   function reset(){
     if(pointer===null)return;
     pointer=null;
+    touchHeld=false;
     keys.delete('left');
     keys.delete('right');
     if(!horizontal){keys.delete('up');keys.delete('down');}
@@ -10200,20 +10209,34 @@ function initJoystick(pad){
   }
   pad.onpointerdown=e=>{
     e.preventDefault();
-    if(pointer!==null||e.button!==0)return;
+    if(e.button!==0)return;
+    // A new primary touch means the previous touch sequence has ended.
+    if(touchHeld&&e.pointerType==='touch'&&e.isPrimary)reset();
+    if(pointer!==null)return;
     if(activeMapPanel==='ferry')closeMapPanel();
+    try{pad.setPointerCapture(e.pointerId);}
+    catch{return;} // The contact may already be gone.
     pointer=e.pointerId;
-    pad.setPointerCapture(pointer);
+    touchHeld=e.pointerType==='touch';
     bounds=pad.getBoundingClientRect();
     pad.classList.add('held');
     steer(e);
   };
   pad.onpointermove=steer;
-  pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
+  function release(e){
     if(e.pointerId!==pointer)return;
     reset();
     save();
-  };
+  }
+  pad.onlostpointercapture=release;
+  window.addEventListener('pointerup',release,{capture:true});
+  window.addEventListener('pointercancel',release,{capture:true});
+  // Fall back to the last finger lifting if the browser drops the pointer release.
+  function endTouches(e){
+    if(touchHeld&&!e.touches.length)reset();
+  }
+  window.addEventListener('touchend',endTouches,{capture:true,passive:true});
+  window.addEventListener('touchcancel',endTouches,{capture:true,passive:true});
   // Opening a challenge while steering must not leave a held direction behind.
   document.addEventListener('focusin',e=>{
     if(pointer!==null&&e.target.closest('dialog'))reset();

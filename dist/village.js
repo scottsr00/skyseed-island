@@ -246,9 +246,9 @@ function guideVillage(s){
 function villageJournal(){
   $('#journalList').innerHTML=villageSites.map((s,i)=>{
     const info=s.sport?s.sport+' coming soon · Quiz open':s.kind==='ferry'?'Free trip back to Skyseed Island':
-      s.kind==='weather'?'Request snowfall to clear plow tracks · Quiz +20 energy':
+      s.kind==='weather'?'Request snowfall to clear plow tracks · Quiz · up to 20 energy':
       s.kind==='forest'?'Return all pines to their original spots':
-      villageLessons.includes(s)?'Discoveries · +20 energy':'Borrow for free · Uses energy';
+      villageLessons.includes(s)?'Discoveries · up to 20 energy':'Borrow for free · Uses energy';
     return '<button class="journal-row" data-village="'+i+'"><span>❄</span><span><strong>'+s.name+'</strong><small>'+info+'</small></span><span>'+(s===villageSites[villageNearby()]?'Visit':'Guide me')+' ›</span></button>';
   }).join('');
   document.querySelectorAll('[data-village]').forEach(b=>b.onclick=()=>guideVillage(villageSites[+b.dataset.village]));

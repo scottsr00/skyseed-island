@@ -26,7 +26,7 @@ assert.doesNotMatch(g.node('#challengeBody').innerHTML,/reward-gain/);
 g.node('#backIsland').onclick();assert.equal(g.node('#challenge').open,false);
 });
 test('all 200 challenges award once; upgrades cost 60',()=>{const g=game();for(let i=0;i<200;i++){g.run(`openQuestion(${i})`);g.node('#answer').value=g.run(`Array.isArray(questions[${i}].answer)?questions[${i}].answer.join(','):String(questions[${i}].answer)`);g.run('checkAnswer()');}assert.equal(g.run('state.solved.length'),200);assert.equal(g.run('state.crystals'),1000);g.run('openQuestion(0)');g.node('#answer').value='252';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),1005);g.run("buy('cottage');buy('garden');buy('bridge')");assert.equal(g.run('state.crystals'),945);assert.equal(g.run('state.upgrades.length'),3);g.run("buy('bridge')");assert.equal(g.run('state.crystals'),945);});
-test('wrong answers, equivalent fractions, percentages, ordered pairs',()=>{const g=game();g.run('openQuestion(4)');g.node('#answer').value='3/4';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),0);g.node('#answer').value='14/16';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),5);assert.equal(g.run("parseNumber('62%')"),.62);assert.equal(g.run("parseNumber('−4')"),-4);assert.ok(Number.isNaN(g.run("parseNumber('1/0')")));g.run('openQuestion(17)');g.node('#answer').value='30,54';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),1);g.node('#answer').value='54,30';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),2);});
+test('wrong answers, equivalent fractions, percentages, ordered pairs',()=>{const g=game();g.run('openQuestion(4)');g.node('#answer').value='3/4';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),0);g.node('#answer').value='14/16';g.run('checkAnswer()');assert.equal(g.run('state.crystals'),2);assert.equal(g.run("parseNumber('62%')"),.62);assert.equal(g.run("parseNumber('−4')"),-4);assert.ok(Number.isNaN(g.run("parseNumber('1/0')")));g.run('openQuestion(17)');g.node('#answer').value='30,54';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),1);g.node('#answer').value='54,30';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),2);});
 test('a 25-crystal ferry ticket starts one timed ride and allows reboarding while time remains',()=>{
 const g=game();g.run('buyFerryTicket()');assert.equal(g.run('state.ferryTicket'),false);
 g.run('state.crystals=75;state.earnedCrystals=75;buyFerryTicket()');assert.equal(g.run('state.crystals'),50);assert.equal(g.run('state.earnedCrystals'),75);
@@ -112,7 +112,7 @@ for(let i=0;i<200;i++){
 g.run(`openQuestion(${i})`);g.node('#answer').value='999999';g.run('checkAnswer()');assert.equal(g.run('state.solved.length'),i);
 g.node('#answer').value=g.run(`String(questions[${i}].answer)`);g.run('checkAnswer();checkAnswer()');assert.equal(g.run('state.solved.length'),i+1);
 }
-assert.equal(g.run('state.crystals'),1000);assert.equal(g.run('earnedSquishies()'),20);
+assert.equal(g.run('state.crystals'),400);assert.equal(g.run('earnedSquishies()'),8);
 assert.match(g.node('#challengeBody').innerHTML,/All 200 discoveries/);
 });
 test('age switching preserves independent rewards, progress, upgrades, and stash',()=>{
@@ -224,9 +224,15 @@ function touchStick(g,horizontal=false){
   pad.style.setProperty=(k,v)=>pad.style[k]=v;
   pad.style.removeProperty=k=>delete pad.style[k];
   g.run("initJoystick($('.joystick'))");
-  return (event,x=0,y=0,pointerId=1)=>pad['on'+event]({
-    pointerId,button:0,clientX:160+x,clientY:260+y,preventDefault(){}
-  });
+  return (event,x=0,y=0,pointerId=1,isPrimary=pointerId===1)=>{
+    if(event==='pointerup'||event==='pointercancel'){
+      g.run(`window.listeners.${event}.forEach(l=>l.handler({pointerId:${pointerId}}))`);
+      return;
+    }
+    pad['on'+event]({
+      pointerId,pointerType:'touch',isPrimary,button:0,clientX:160+x,clientY:260+y,preventDefault(){}
+    });
+  };
 }
 
 test('joystick holds, drags outside the pad, centers and ignores a second finger',()=>{
@@ -252,6 +258,21 @@ test('joystick holds, drags outside the pad, centers and ignores a second finger
   touch('pointerup');
   assert.equal(g.run('keys.size'),0);
   assert.equal(style['--dx'],undefined);
+});
+
+test('a fresh primary touch recovers a joystick after a missing release or failed capture',()=>{
+  const g=game(),touch=touchStick(g);
+  touch('pointerdown',50);
+  touch('pointerdown',-50,0,3,true);
+  touch('pointerup');
+  assert.equal(g.run('[...keys].join()'),'left');
+  touch('pointerup',0,0,3);
+  const pad=g.node('.joystick'),capture=pad.setPointerCapture;
+  pad.setPointerCapture=()=>{throw new Error('Contact ended');};
+  touch('pointerdown',50);
+  pad.setPointerCapture=capture;
+  touch('pointerdown',-50,0,4,false);
+  assert.equal(g.run('[...keys].join()'),'left');
 });
 
 test('joystick cancellation and loss of capture preserve separate action and keyboard inputs',()=>{
@@ -1167,8 +1188,8 @@ g.node('#profileName').value='Dry explorer';g.run('createProfile()');assert.equa
 test('enabled power shows the meter and correct discovery or flash answers restore it',()=>{
 const g=game();assert.equal(g.run('POWER_ENABLED'),true);assert.equal(g.node('#powerMeter').hidden,false);
 g.run('state.power=0;openQuestion(0)');g.node('#answer').value='-999';g.run('checkAnswer()');assert.equal(g.run('state.power'),0);
-g.node('#answer').value=g.run('String(questions[0].answer)');g.run('checkAnswer()');assert.equal(g.run('state.power'),20);assert.equal(g.run('state.crystals'),5);g.run('checkAnswer()');assert.equal(g.run('state.power'),20);
-assert.match(g.node('#challengeBody').innerHTML,/\+20 energy/);
+g.node('#answer').value=g.run('String(questions[0].answer)');g.run('checkAnswer()');assert.equal(g.run('state.power'),10);assert.equal(g.run('state.crystals'),2);g.run('checkAnswer()');assert.equal(g.run('state.power'),10);
+assert.match(g.node('#challengeBody').innerHTML,/\+10 energy/);
 assert.match(g.node('#powerHelp').textContent,/\+20 energy/);
 g.node('#challenge').close();g.run('state.power=75;startFlash()');g.node('#flashAnswer').value=g.run('String(flashRun.question.answer)');g.run('submitFlash()');assert.equal(g.run('state.power'),95);
 });
@@ -4936,7 +4957,7 @@ g.run(`openQuestion(${id})`);assert.match(g.node('#workbench').innerHTML,/visual
 g.node('#answer').value='999999';g.run('checkAnswer()');assert.equal(g.run('answerComplete'),false);
 g.node('#answer').value=actual.join(',');g.run('checkAnswer();checkAnswer()');assert.equal(g.run('state.solved.length'),id-99);
 }
-assert.equal(g.run('state.crystals'),500);
+assert.equal(g.run('state.crystals'),200);
 const restored=game(null,g.snapshot());
 assert.equal(restored.run('ageLevel'),['5-6','7-8'].includes(level)?'9-10':level);
 restored.run(`switchAge('${level}')`);assert.equal(restored.run('state.solved.length'),100);assert.equal(restored.run('state.solved.at(-1)'),199);
@@ -5981,10 +6002,10 @@ const x=g.run('player.x'),y=g.run('player.y'),power=g.run('state.power');
   g.node('#acceptTask').onclick();
 g.node('#answer').value='incorrect';g.run('checkAnswer()');assert.equal(g.run('state.power'),power);
 g.node('#answer').value=g.run("Array.isArray(questions[active].answer)?questions[active].answer.join(','):String(questions[active].answer)");g.run('checkAnswer();checkAnswer()');
-assert.equal(g.run('state.power'),Math.min(100,power+20));
+assert.equal(g.run('state.power'),Math.min(100,power+10));
 const crystals=g.run('state.crystals');g.run('openQuestion(active,activeDiscoverySite)');
 g.node('#answer').value=g.run("Array.isArray(questions[active].answer)?questions[active].answer.join(','):String(questions[active].answer)");g.run('checkAnswer()');
-assert.equal(g.run('state.crystals'),crystals);assert.equal(g.run('state.power'),Math.min(100,power+40));
+assert.equal(g.run('state.crystals'),crystals);assert.equal(g.run('state.power'),Math.min(100,power+30));
 g.node('#nextQuestion').onclick();assert.equal(g.run('BEACH_DISCOVERIES.indexOf(activeDiscoverySite)'),index);
 assert.equal(g.run(`BEACH_DISCOVERIES[${index}].ids.includes(active)`),true);
 g.node('#challenge').close();assert.equal(g.run('player.x'),x);assert.equal(g.run('player.y'),y);
@@ -8388,7 +8409,7 @@ test('Flight School earns gas once per lesson, cycles per age and keeps discover
     assert.equal(g.run('currentProfile().planeFuel'),0);
     g.run('answerFlightLesson(0);answerFlightLesson(0)');
     assert.equal(g.run('currentProfile().planeFuel'),20);
-    assert.equal(g.run('state.power'),20);
+    assert.equal(g.run('state.power'),10);
     g.run('for(let i=1;i<5;i++){$("#flightNext").onclick();answerFlightLesson(0);}');
     assert.equal(g.run('currentProfile().planeFuel'),100);
     assert.equal(g.run('state.flightIndex'),5);
@@ -9216,6 +9237,29 @@ test('West Passage twin outboards steer together around fixed transom pins',()=>
         Math.abs(Math.hypot(motor.hub[0]-x,motor.hub[1]-z)-(z-straight[i].hub[1]))<1e-6;
     })`));
   }
+});
+
+test('West Passage releases the helm when a touch ends away from the joystick or misses pointerup',()=>{
+  const g=westPassage(),touch=touchStick(g);
+  g.run(`const ship=ferryCrossing;
+    Object.assign(ship,{z:227,phase:'sailing',gate:1,x:18});
+    const step=n=>{for(let i=0;i<n;i++)advanceCrossing(16)};
+    const dispatch=(type,event)=>window.listeners[type]?.forEach(l=>l.handler(event))`);
+  touch('pointerdown',0,50);
+  g.run('step(260)');
+  touch('pointermove',40,40);
+  g.run('step(60);dispatch("touchend",{touches:[{}]})');
+  assert.ok(g.run("keys.has('right')&&ship.rudder>.9&&passageSteeringGrip(ship)===0"));
+  g.run('dispatch("touchend",{touches:[]});step(65)');
+  assert.equal(g.run('keys.size'),0);
+  assert.ok(g.run('ship.rudder<.02&&ship.course<.02'));
+  touch('pointerdown',-50);
+  assert.equal(g.run('[...keys].join()'),'left');
+  g.run('dispatch("pointerup",{pointerId:1})');
+  assert.equal(g.run('keys.size'),0);
+  touch('pointerdown',50);
+  g.run('dispatch("touchcancel",{touches:[]})');
+  assert.equal(g.run('keys.size'),0);
 });
 
 test('West Passage holds course with both props clear and regains steering on landing',()=>{
@@ -10711,12 +10755,12 @@ test('reading and memory routes add energy without spending discovery IDs',()=>{
   g.node('#stop0').onclick();g.node('#giveHint').onclick();
   assert.match(g.node('#hint').textContent,/pine/);
   for(let i=0;i<9;i++)g.node('#stop'+i).onclick();
-  assert.ok(g.run('state.power===40&&state.solved.length===0&&friendship(villageLessons[1])===1'));
+  assert.ok(g.run('state.power===20&&state.solved.length===0&&friendship(villageLessons[1])===1'));
   g.run('recordHelp(villageLessons[1]);recordHelp(villageLessons[1])');
   g.node('#again').onclick();g.node('#parcelRun').onclick();
   g.node('#startRoute').onclick();
   for(const i of [0,1,2,5,4])g.node('#stop'+i).onclick();
-  assert.equal(g.run('state.power'),60);
+  assert.equal(g.run('state.power'),40);
 });
 
 test('all discovery venues have a regular resident and an occasional guest',()=>{
@@ -10747,4 +10791,40 @@ test('a full five minutes of free travel restores two active minutes',()=>{
   assert.equal(g.run('state.power'),20);
   g.run('fishingActive=true;advancePower(120000)');
   assert.ok(g.run('state.power===0&&boating&&!fishingActive'));
+});
+
+test('discovery misses follow the question across venues and reloads without reducing other payouts',()=>{
+  const g=game();
+  g.run('state.power=0;openQuestion(0);$("#answer").value="3";checkAnswer()');
+  assert.match(g.node('#feedback').innerHTML,/10 energy.*2 crystals/);
+  const h=game(null,g.snapshot());
+  h.run('openQuestion(1);$("#answer").value="13";checkAnswer()');
+  assert.ok(h.run('state.crystals===5&&state.power===20'));
+  h.run('openQuestion(0,bajaQuestionHut);$("#answer").value="4";checkAnswer()');
+  assert.match(h.node('#feedback').innerHTML,/no energy or crystals/);
+  h.run('openQuestion(0);$("#answer").value="252";checkAnswer();checkAnswer()');
+  assert.ok(h.run('state.crystals===5&&state.power===20&&state.solved.includes(0)'));
+  assert.doesNotMatch(h.node('#challengeBody').innerHTML,/reward-gain/);
+  const restored=game(null,h.snapshot());
+  assert.ok(restored.run('state.earnedCrystals===5&&state.crystals===5&&state.power===20'));
+  restored.run('openQuestion(0);$("#hintBtn").onclick();$("#answer").value="252";checkAnswer()');
+  assert.ok(restored.run('state.crystals===5&&state.power===40'));
+});
+test('one miss reduces the animated and saved payout, including collection progress',()=>{
+  const g=game();
+  g.run('state.power=0;state.earnedCrystals=47;openQuestion(0);$("#answer").value="3";checkAnswer();$("#answer").value="252";checkAnswer()');
+  assert.match(g.node('#challengeBody').innerHTML,/2 crystals collected/);
+  assert.equal((g.node('#challengeBody').innerHTML.match(/class="reward-crystal"/g)||[]).length,2);
+  assert.ok(g.run('state.power===10&&state.crystals===2&&state.earnedCrystals===49&&!earnedSquishies()'));
+  const h=game(null,g.snapshot());
+  assert.ok(h.run('state.earnedCrystals===49&&!earnedSquishies()'));
+});
+test('specialist misses survive reopening while the next lesson starts fresh',()=>{
+  const g=game();
+  g.run('state.power=0;showFlightLesson();$("#flightSchool").showModal();answerFlightLesson(2);$("#flightSchool").close()');
+  const h=game(null,g.snapshot());
+  h.run('showFlightLesson();$("#flightSchool").showModal();answerFlightLesson(1);answerFlightLesson(0)');
+  assert.ok(h.run('state.power===0&&currentProfile().planeFuel===20'));
+  h.run('showFlightLesson();answerFlightLesson(0)');
+  assert.equal(h.run('state.power'),20);
 });

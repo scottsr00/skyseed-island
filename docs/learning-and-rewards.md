@@ -39,8 +39,19 @@ quarters, half dollars, and a dollar bill, with examples of how coins add up.
 
 ## Discoveries and upgrades
 
-Five crystals per first completion; repeat practice earns crystals after all 200 discoveries are
-complete.
+The first completion of a discovery can earn crystals. Repeat practice becomes
+eligible for crystals once all 200 discoveries are complete.
+
+| Wrong answers before success | Energy | Eligible crystals |
+| --- | ---: | ---: |
+| None | 20 | 5 |
+| One | 10 | 2 |
+| Two or more | 0 | 0 |
+
+`taskReward()` in `neighbors.js` sets the payout. Hints are free. Correct answers
+always count toward discoveries and friendship, even during practice. A miss
+never removes existing energy or crystals. Finishing clears that task’s misses.
+Route games and specialist lessons use the energy column only. Fuel is unchanged.
 
 Restore a cottage (15), garden (20), and bridge (25). The woodland bridge connects Sunseed Island to
 Crystal Cavern.
@@ -75,7 +86,7 @@ Mainland Beach has three discovery buildings, spaced along the coast: Maritime M
 Snack Shack, and Aquarium. Walk to the entrance and press E, tap the building, or use the
 interaction button. `BEACH_DISCOVERIES` shares the existing 200 age-appropriate question IDs
 across the three buildings, preserving discovery progress and crystal rules. Each correct answer
-restores 20 energy (including repeat practice), so an exhausted explorer can recharge without
+restores up to 20 energy (including repeat practice), so an exhausted explorer can recharge without
 leaving the beach. `visitBeachDiscovery()` requires the explorer to be ashore nearby; it does not
 teleport from the journal or bypass the beach pass. Next discovery stays at the same building.
 Keep exploring closes the dialog at the entrance.
@@ -83,7 +94,7 @@ Keep exploring closes the dialog at the entrance.
 Baja Bonanza has a Learning Center beside the quad shop. Walk to the entrance and press E,
 tap the building, or use the interaction button. The Learning Center offers the full question bank for the
 active age level, prioritizes unsolved questions, and follows the usual crystal and energy
-rules. Next discovery stays at the hut. Ten new discoveries earn enough crystals for a quad.
+rules. Next discovery stays at the hut. Ten first-try discoveries earn enough crystals for a quad.
 
 The Redline Learning Center uses the same age-level question bank and rewards as the Baja
 Learning Center. Press E or tap the building once ashore. The bike costs 50 crystals.
