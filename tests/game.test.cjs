@@ -216,6 +216,21 @@ test('existing five-fish saves receive the sponsorship announcement',()=>{
 const g=game({solved:[],upgrades:[],crystals:0,catches:{barracuda:3,stingray:2}});assert.equal(g.node('#sponsorship').open,true);assert.equal(g.run('state.sponsorshipAnnounced'),true);assert.equal(g.run('sponsored()'),true);
 });
 
+test('first touch enables fullscreen when startup did not detect a touchscreen',async()=>{
+  const g=game(),button=g.node('#fullscreenBtn');
+  button.hidden=true;
+  g.run(`
+    document.documentElement={requestFullscreen(){document.fullscreenElement=this}};
+    document.exitFullscreen=()=>{document.fullscreenElement=null};
+    window.listeners.touchstart.forEach(l=>l.handler());
+  `);
+  assert.equal(button.hidden,false);
+  await button.onclick();
+  assert.equal(g.run('document.fullscreenElement===document.documentElement'),true);
+  await button.onclick();
+  assert.equal(g.run('document.fullscreenElement'),null);
+});
+
 function touchStick(g,horizontal=false){
   const pad=g.node('.joystick');
   pad.hasAttribute=name=>horizontal&&name==='data-horizontal';
@@ -9920,6 +9935,25 @@ test('Frostpine sustained steering slows with depth even at matching speed and f
   assert.equal(g.node('#boatSpeedValue').textContent,'0%');
 });
 
+test('Frostpine snowmobiles glance off pines head-on, off-center and in reverse',()=>{
+  const g=frostpine();
+  for(const offset of [0,-8,8]){
+    for(const gear of [1,-1]){
+      g.run(`state.village={x:-1200,y:500};villageRide('snowmobile');
+        villageTrees=[{x:-1200+18*${gear},y:500+${offset},size:1}];
+        snow.dx=1;snow.dy=0;snow.sled.speed=.09*${gear};
+        advanceVillage(40,0,-${gear})`);
+      assert.ok(g.run(`snow.moving&&snow.sled.speed*${gear}>.07&&Math.abs(snow.dy)>.3`));
+      if(offset)assert.ok(g.run(`(state.village.y-500)*${offset}<0`));
+      for(let i=0;i<15;i++){
+        assert.ok(g.run('pineDistance(villageTrees[0],state.village.x,state.village.y)>=7&&snow.moving'));
+        g.run(`advanceVillage(40,0,-${gear})`);
+      }
+      assert.ok(g.run('pineDistance(villageTrees[0],state.village.x,state.village.y)>30'));
+    }
+  }
+});
+
 test('Frostpine sled nudges off light wall contact and throws the rider on hard impacts',()=>{
   const g=frostpine();
   g.run(`villageTrees=[];const hill=snow.jumps[0];hill.height=40;
@@ -11038,6 +11072,28 @@ test('Frostpine chairlift, takeoff, exhaustion, trail records and safe reload',(
   assert.ok(g.run('!snow.ski&&nearLift()&&snow.ride==="skis"'));
 });
 
+test('Frostpine breakaway gates fold at contact and spring back independently of race penalties',()=>{
+  const g=frostpine();
+  g.run(`state.village={x:330,y:340};interact();advanceVillage(6000,0,0);advanceVillage(1600,0,0);startSlope();
+    function clipGate(z,offset,mode=0,y=0){
+      const r=newSlope(0,mode,false,'run');
+      Object.assign(r,{x:piste(r,z)+offset,z:z-.1,speed:16,y});
+      advanceSlope(r,.02,0,0);
+      return r;
+    }
+    const clip=clipGate(30,4.94),miss=clipGate(90,-6),clean=clipGate(30,0);
+    const pennant=clipGate(60,-3.12,1);`);
+  assert.ok(g.run('clip.gateHits.length===1&&clip.gateHits[0].side===1&&!clip.misses&&clip.speed===clean.speed&&!clip.fall'));
+  assert.ok(g.run('miss.misses===1&&miss.gateHits[0].side===-1&&miss.gateHits[0].age<.02'));
+  assert.ok(g.run('pennant.gateHits[0].jump&&pennant.gateHits[0].side===-1&&!pennant.misses'));
+  assert.ok(g.run('!clean.gateHits.length&&!clipGate(30,5,0,3).gateHits.length&&!clipGate(30,5,2).gateHits.length'));
+  assert.ok(g.run('gateBend(0)===0&&gateBend(.105)>1.4&&gateBend(.32)<0&&Math.abs(gateBend(1))<.01'));
+  g.run('for(let i=0;i<6;i++)advanceSlope(pennant,.02,0,0);drawSlope(pennant)');
+  assert.equal(g.run('pennant.gateHits.length'),1);
+  g.run('for(let i=0;i<55;i++)advanceSlope(pennant,.02,0,0)');
+  assert.equal(g.run('pennant.gateHits.length'),0);
+});
+
 test('Frostpine gate penalties apply once and other modes preserve race times',()=>{
   const g=frostpine();
   g.run(`state.village={x:330,y:340};interact();advanceVillage(6000,0,0);advanceVillage(1600,0,0);startSlope();
@@ -11053,7 +11109,7 @@ test('Frostpine gate penalties apply once and other modes preserve race times',(
   assert.ok(g.run('snow.ski.y>0'));
   g.run(`for(let i=0;i<50;i++)advanceVillage(40,i<27?1:0,0);
     snow.ski.z=499.99;advanceVillage(40,0,0)`);
-  assert.ok(g.run('skiRecord(0).time===record&&skiRecord(0).score===300'));
+  assert.ok(g.run('skiRecord(0).time===record&&skiRecord(0).score===snow.ski.score&&snow.ski.totals.tricks===100'));
   g.run(`$('#skiMode1').checked=false;$('#skiMode2').checked=true;$('#skiTrail0').checked=false;$('#skiTrail1').checked=true;startSlope();
     snow.ski.z=739.99;advanceVillage(40,0,0)`);
   assert.ok(g.run('skiRecord(1).time===null&&skiRecord(0).time===record'));
@@ -11164,17 +11220,19 @@ test('Frostpine carves into deep powder on both sides and rejoins the piste with
   assert.ok(g.run('throughGlade(1)'));
 });
 
-test('Frostpine forest collisions use the rendered obstacles and recover beside them',()=>{
+test('Frostpine tree hits animate without changing speed or steering while cabins cause falls',()=>{
   const g=frostpine();
   g.run(`state.village={x:330,y:340};interact();advanceVillage(6000,0,0);advanceVillage(1600,0,0);startSlope();
     const r=snow.ski,trees=[];
     forestRow(r,24,0,60,(x,size,cabin)=>{if(!cabin)trees.push(x)});
     const tree=trees.find(x=>Math.abs(x-piste(r,24))>25);
     Object.assign(r,{x:tree,z:23.4,speed:12});
+    const control={...r,tracks:[],powder:[],treeHit:{x:tree,z:24,age:0}};
+    advanceSlope(control,.04,0,0);
     advanceSlope(r,.04,0,0);`);
   assert.ok(g.run('!r.fall&&r.treeHit.x===tree&&r.powder.some(p=>p.y>3)'));
-  g.run('const contact=r.z;advanceSlope(r,.04,0,0);drawSlope(r)');
-  assert.ok(g.run('r.z<contact&&Math.abs(r.x-tree)>.1&&!r.fall'));
+  g.run('const contact=r.z;advanceSlope(r,.04,1,0);advanceSlope(control,.04,1,0);drawSlope(r)');
+  assert.ok(g.run('r.z>contact&&r.speed===control.speed&&r.z===control.z&&r.x===control.x&&r.turn===control.turn&&!r.fall'));
   g.run('for(let i=0;i<95;i++)advanceSlope(r,.02,0,0)');
   assert.ok(g.run('!r.treeHit&&!r.fall&&r.z>contact&&Math.abs(r.x-piste(r,r.z))>r.run.width'));
   assert.ok(g.run(`r.x=piste(r,39)+r.run.width+7;r.z=38.2;advanceSlope(r,.04,0,0);r.fall>0&&r.obstacle.cabin`));
@@ -11213,6 +11271,35 @@ test('Frostpine snow jumps rise smoothly and taper the takeoff at the shoulders'
   assert.ok(g.run('jumpAt(0)>jumpAt(2.55)&&jumpAt(-2.55)>0&&jumpAt(3.1)===0'));
 });
 
+test('Frostpine Raven Ridge mixes open-sided forest drops with full-width cliffs',()=>{
+  const g=frostpine();
+  g.run(`state.village={x:330,y:340};interact();advanceVillage(6000,0,0);advanceVillage(1600,0,0);startSlope();
+    function rideCliff(c,mode){
+      const r=newSlope(2,mode,false,'run');
+      Object.assign(r,{x:c.x,z:c.z-19,speed:16});
+      const top=cliffElevation(r,c.z-.01,c.x);
+      if(cliffElevation(r,c.z,c.x)!==top-c.h||cliffElevation(r,c.z+60,0)!==top-c.h)return false;
+      if(cliffElevation(newSlope(1,mode,false,'run'),c.z,c.x)!==0)return false;
+      for(const x of [-120,piste(r,c.z),120]){
+        const skier=newSlope(2,mode,false,'run');
+        Object.assign(skier,{x,z:c.z-.05,speed:16});
+        advanceSlope(skier,.02,0,0);
+        if(c.full||x*Math.sign(c.x)>31){
+          if(!skier.cliffJump||Math.abs(skier.y-c.h)>.01||skier.vy>=0)return false;
+        }else if(skier.cliffJump||skier.y||cliffElevation(r,c.z,x)!==top)return false;
+      }
+      for(let i=0;i<100&&r.z<c.z;i++){
+        if(r.y||skiRampHeight(r,r.x,r.z)||cliffElevation(r,r.z,r.x)!==top)return false;
+        advanceSlope(r,.02,0,0);
+      }
+      if(!r.cliffJump||Math.abs(r.y-c.h)>.01||r.vy>=0||r.treeHit||r.fall)return false;
+      for(let i=0;i<150&&r.y;i++)advanceSlope(r,.02,0,0);
+      return !r.y&&!r.fall&&!r.treeHit&&r.score>0&&r.lastTrick==='Cliff drop';
+    }`);
+  assert.ok(g.run('ravenCliffs.some(c=>c.full)&&ravenCliffs.some(c=>!c.full)'));
+  assert.ok(g.run('ravenCliffs.every(c=>[0,1,2].every(mode=>rideCliff(c,mode)))'));
+});
+
 test('Frostpine aerial keys combine a grab with each rotation and score only clean landings',()=>{
   const g=frostpine();
   g.run(`state.village={x:330,y:340};interact();advanceVillage(6000,0,0);advanceVillage(1600,0,0);startSlope();
@@ -11233,10 +11320,26 @@ test('Frostpine aerial keys combine a grab with each rotation and score only cle
   for(const key of ['f','b','r']){
     const [flip,roll,points]=g.run(`trick('${key}',false)`);
     assert.ok(key==='f'?flip>1:key==='b'?flip< -1:roll>1);
-    assert.equal(points,400);
+    assert.equal(points,550);
     assert.ok(g.run('!r.grab&&!r.flip&&!r.roll&&!r.trickBonus&&!keys.has(" ")'));
   }
   assert.equal(g.run('trick("f",true)[2]'),0);
+});
+
+test('Frostpine banks landed points immediately without granting trail completion',()=>{
+  const g=frostpine();
+  g.run(`state.village={x:330,y:340};interact();advanceVillage(6000,0,0);advanceVillage(1600,0,0);startSlope();
+    const r=snow.ski;
+    Object.assign(r,{jumpPeak:2,y:.01,vy:-5.804,spin:Math.PI*2,launch:0});
+    advanceVillage(20,0,0);drawSlope(r)`);
+  assert.ok(g.run('r.totals.height===80&&r.totals.tricks===100&&r.totals.landing===200'));
+  assert.equal(g.node('#skiScore').textContent,'380');
+  assert.equal(g.node('#skiBest').textContent,'380');
+  assert.equal(g.node('#skiTrick').textContent,'360°');
+  assert.ok(game(null,g.snapshot()).run('skiBest(0)===380&&!skiRecord(0)&&!skiBest(1)'));
+  g.run('Object.assign(r,{y:.01,vy:-2,spin:Math.PI/2});advanceVillage(20,0,0);drawSlope(r)');
+  assert.ok(g.run('r.fall&&r.score===380'));
+  assert.equal(g.node('#skiBonus').textContent,'NO POINTS');
 });
 
 test('Frostpine half turns switch stance without reversing travel and reduce steering',()=>{
@@ -11253,7 +11356,7 @@ test('Frostpine half turns switch stance without reversing travel and reduce ste
       return rider.turn;
     }
     land(Math.PI);`);
-  assert.ok(g.run('r.backwards&&!r.fall&&r.score===175&&Math.cos(racerPose(r).yaw)<-.99'));
+  assert.ok(g.run('r.backwards&&!r.fall&&r.totals.tricks===50&&r.score===282&&Math.cos(racerPose(r).yaw)<-.99'));
   assert.ok(g.run('steer(true)>0&&steer(true)<steer(false)*.7'));
   assert.ok(g.run('const z=r.z;advanceVillage(40,1,0);r.z>z&&r.x>0'));
   assert.ok(g.run('land(2*Math.PI);r.backwards&&!r.fall'));
@@ -11261,17 +11364,53 @@ test('Frostpine half turns switch stance without reversing travel and reduce ste
   assert.ok(g.run('land(Math.PI/2);r.fall>0'));
 });
 
-test('Frostpine lift keeps one seated rider on the near cable through the tower crossing',()=>{
+test('Frostpine chairs follow both bullwheels and wrap continuously onto the uphill cable',()=>{
   const g=frostpine();
-  g.run(`state.village={x:330,y:340};interact();advanceVillage(3180,0,0);drawVillage();
-    const chairs=[],layers=[];
-    liftChair=(t,side,occupied)=>chairs.push({t,side,occupied});
-    liftTower=t=>chairs.push({tower:t});
-    queueVillageLift((depth,paint)=>layers.push({depth,paint}));
-    layers.sort((a,b)=>a.depth-b.depth).forEach(layer=>layer.paint())`);
-  assert.equal(g.run('chairs.filter(c=>c.occupied).length'),1);
-  assert.ok(g.run('chairs.findIndex(c=>c.occupied)>chairs.findIndex(c=>c.tower===.5)'));
-  assert.ok(g.run('chairs.some(c=>c.occupied&&c.side===1&&c.t===snow.ski.lift)'));
+  assert.ok(g.run(`[0,1].every(t=>{
+    const start=t?1:2+liftTurn;
+    const side=t?1:-1;
+    function matches(s,d){
+      const {x,y}=liftPath(s);
+      const [u,v]=liftPoint(t,d);
+      return Math.hypot(x-u,y-v)<.001;
+    }
+    const middle=liftPath(start+liftTurn/2);
+    const [,center]=liftPoint(t,0);
+    return matches(start-.000001,side)&&matches(start+.000001,side)
+      &&matches(start+liftTurn-.000001,-side)&&matches(start+liftTurn+.000001,-side)
+      &&Math.abs(Math.cos(middle.heading))<.00001&&side*(center-middle.y)>10;
+  })`));
+  // The seat opening follows travel on both spans and around each wheel.
+  assert.ok(g.run(`Array.from({length:120},(_,i)=>(i+.5)*liftLoop/120).every(s=>{
+    const a=liftPath(s),b=liftPath(s+.00001);
+    return (b.x-a.x)*Math.sin(a.heading)+(b.y-a.y)*Math.cos(a.heading)>0;
+  })`));
+  g.run(`state.village={x:330,y:340};snow.liftProgress=.99;advanceVillage(120,0,0);drawVillage()`);
+  assert.ok(g.run('snow.liftProgress>1&&liftPath(snow.liftProgress).heading>Math.PI'));
+});
+
+test('Frostpine lift carries one rider behind the station and tower supports',()=>{
+  const g=frostpine();
+  g.run(`state.village={x:330,y:340};snow.liftProgress=.71;interact();
+    const chairs=[];
+    const paintChair=liftChair,paintTower=liftTower,paintChalet=snowChalet;
+    liftChair=(chair,occupied)=>{chairs.push({...chair,occupied});paintChair(chair,occupied)};
+    liftTower=t=>{chairs.push({tower:t});paintTower(t)};
+    snowChalet=site=>{if(site.kind==='slope')chairs.push({station:true});paintChalet(site)};
+    function liftFrame(ms){
+      if(ms)advanceVillage(ms,0,0);
+      chairs.length=0;
+      drawVillage();
+      return chairs.findIndex(c=>c.occupied);
+    }`);
+  for(const [ms,tower] of [[0,0],[600,0],[300,0],[2280,.5],[540,.5],[240,.5],[1680,1]]){
+    const rider=g.run('liftFrame('+ms+')');
+    assert.equal(g.run('chairs.filter(c=>c.occupied).length'),1);
+    assert.ok(g.run('chairs.some(c=>c.occupied&&c.heading===Math.PI&&c.t===snow.ski.lift)'));
+    assert.ok(g.run('liftPoint(snow.ski.lift)[1]-liftCablePoint(snow.ski.lift)[1]>=12'));
+    assert.ok(rider<g.run('chairs.findIndex(c=>c.tower==='+tower+')'));
+    if(tower===0)assert.ok(rider<g.run('chairs.findIndex(c=>c.station)'));
+  }
   assert.ok(g.run('Math.abs(camera.x+snow.view.viewWidth/2-liftPoint(snow.ski.lift)[0])<.01'));
 });
 
@@ -11289,9 +11428,9 @@ test('Frostpine stacks a flip, roll, grab and steering spin with separate timing
   assert.ok(g.run('r.flip.key==="b"&&r.flip.age>r.roll.age&&r.grab&&combo.flip<0&&combo.roll>1&&r.spin>0'));
   assert.equal(g.run('r.trickLabel'),'Back flip + Roll + Grab');
   g.run('for(let i=0;i<27;i++)advanceVillage(20,i<8?1:0,0)');
-  assert.ok(g.run('!r.flip&&!r.grab&&r.roll&&r.trickBonus===350&&r.score===0'));
+  assert.ok(g.run('!r.flip&&!r.grab&&r.roll&&r.trickBonus===250&&r.score===0'));
   g.run('while(r.y)advanceVillage(20,0,0)');
-  assert.ok(g.run('r.backwards&&!r.fall&&r.score===775&&!r.trickBonus&&!r.roll&&!r.trickLabel'));
+  assert.ok(g.run('r.backwards&&!r.fall&&r.totals.tricks===450&&r.score===450+r.totals.height+r.totals.landing&&!r.trickBonus&&!r.roll&&!r.trickLabel'));
 });
 
 test('Frostpine wipeouts carry momentum, dig into powder and recover upright',()=>{

@@ -10346,7 +10346,21 @@ function initJoystick(pad){
   document.addEventListener('visibilitychange',reset);
 }
 function initTouchFullscreen(){
-  if(!window.navigator?.maxTouchPoints&&!window.matchMedia?.('(any-pointer: coarse)').matches)return;
+  const coarse=window.matchMedia?.('(any-pointer: coarse)');
+  function enable(){
+    coarse?.removeEventListener?.('change',detectTouch);
+    window.removeEventListener?.('touchstart',enable,true);
+    setupFullscreenButton();
+  }
+  function detectTouch(){
+    if(window.navigator?.maxTouchPoints||coarse?.matches)enable();
+  }
+  // Hybrid devices can report touch capability after the page loads.
+  coarse?.addEventListener?.('change',detectTouch);
+  window.addEventListener('touchstart',enable,{capture:true,passive:true,once:true});
+  detectTouch();
+}
+function setupFullscreenButton(){
   const root=document.documentElement,button=$('#fullscreenBtn'),notice=$('#displayNotice');
   const enter=root.requestFullscreen||root.webkitRequestFullscreen;
   const exit=document.exitFullscreen||document.webkitExitFullscreen;

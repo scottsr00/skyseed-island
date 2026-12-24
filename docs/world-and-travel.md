@@ -104,6 +104,7 @@ buildings, parking bays and ice venues. Approach the boards to interact with eit
 Freestanding dock-style signs stand beside each chalet and along the north edge of
 each rink. Tap a sign to guide the explorer or use the site when nearby. Signs and
 chalets stay opaque as the explorer passes behind them.
+A snowmobile glances off pine trunks in either gear, keeping its speed and turning toward the nearest clear side.
 The western snowmobile shack lends the fastest ride. The eastern snowcat shack lends a tracked plow.
 Press E or tap nearby to borrow a vehicle. X or Back to skis returns it from anywhere.
 Head west past the snowmobile shack into open rolling fields. The meadows
@@ -270,8 +271,14 @@ Both machines use energy while occupied, including while stationary. At zero the
 
 Press E or tap Ride lift beside the lower tower to the right of Summit Lodge.
 The chair takes six seconds to reach the summit. `liftPoint()` anchors the
-camera, cables and chairs to the same path. `queueVillageLift()` sorts the
-uphill chairs in front of the supports and the return chairs behind them. The camera zooms from a wide
+camera and straight cable spans. `liftPath()` circulates twelve chairs around
+a continuous loop with a one-second half-turn at each station. `liftWheelOffset()`
+gives the chair grips and rotating bullwheels the same projected curve.
+`liftCablePoint()` positions the cable above the rider’s hat.
+`liftChair()` turns each seat with its direction of travel. On the uphill span
+the rider faces the summit with the backrest visible behind them. While occupied, `queueVillageLift()` uses the ride clock and sorts the
+the chairs behind the tower supports and station fronts. `villagePeaks()` queues
+the upper station at its base depth. The camera zooms from a wide
 view of the slope to the skier before the summit menu opens. Select a run and
 a game style (Race, Freestyle or Free ski), then choose Start run. Timing and
 energy use begin when the run starts. Expand How to ski to review controls.
@@ -286,19 +293,36 @@ direction. A half-turn switches stance, and another half-turn switches back.
 Backward skiing keeps left and right controls but reduces steering and lean.
 Press Space again for a grab, F for a front flip, R for a roll or B for a back
 flip. Touch players use Grab and the airborne trick buttons. Combine a grab, a roll, a steering spin and either flip on one jump.
-Each trick runs on its own timer. Front and back flips share one timer. Start early enough to finish before touchdown. Clean landings award
-50 points plus 125 per half-turn, 100 per grab and 250 per flip or roll.
+Each trick runs on its own timer. Front and back flips share one timer. Start early enough to finish before touchdown. The scoreboard previews the combo in flight. On touchdown, `scoreSkiJump()` awards
+40 points per metre of peak height, 100 per grab and 150 per flip or roll.
+A 180 earns 50 points, a 360 earns 100 and each further half-turn adds 100.
+Soft landings earn up to 100 more and alignment with the slope earns up to
+150 in either stance. Wipeouts forfeit only the current jump. The HUD shows
+the landing award, run total and trail best.
 `racerPose()` bends the knees and elbows around the boots and grips, tucks the
 skis toward the body at the apex and extends the legs for touchdown. `racerMesh()`
 projects the clothing and equipment from the same joints through spins and falls.
+Its `garment()` helper sweeps continuous sleeves and pant legs around bent
+joints. `fabricShade()` blends the lighting from shared vertices.
 `drawRacerShadow()` casts the posed skier, skis and poles onto the snow before
 drawing spray. The shadow softens with height and follows the curved jumps.
-Paired pennants mark sculpted snow jumps. The packed centre gives full lift
+Race flags and red-and-white jump pennants bend at a spring collar near the
+snow. `strikeSkiGates()` checks the skier’s reach and clearance. `gateBend()`
+drives the knockdown and rebound in `drawSkiGate()`. These impacts leave
+speed and balance unchanged. The two-second missed-gate penalty still depends
+on the skier’s position at the timing line. Paired pennants mark sculpted snow jumps. The packed centre gives full lift
 and the rounded shoulders give smaller hops. `jumpSurface()` supplies the
 same curved profile for rendering and takeoff. `skiDrop()` combines the sustained
 grade of each trail with rolling terrain. Clover Glade, Bluebird and Raven Ridge
 drop 68, 78 and 88 metres per 100 horizontal metres on average, respectively.
 The local grade drives the chase camera and acceleration.
+Raven Ridge has five one-sided drops in the woods and two full-width cliffs.
+The wooded edges taper toward the trail, which descends gradually over 48 metres
+to meet the lower snow. DANGER signs stand 14 metres uphill in the marked
+glades and on the piste for full-width drops. The skier carries
+forward over the edge without an upward push. A charged jump still adds lift.
+`cliffElevation()` applies the cumulative drops from `ravenCliffs` to the camera,
+terrain and airborne clearance. Striped poles mark cleared lines in the trees.
 Carving and braking throw powder from the edges. A clean landing compresses the
 skier’s legs. All three modes allow skiing through the glades on either side.
 `powderDepth()` blends to deeper snow over six metres. The steeper trails
@@ -308,8 +332,8 @@ back to the nearest trail edge. The same downhill distance finishes a run in
 the forest, and missed race gates still count.
 
 `forestRow()` places the same firs and cabins for rendering and collision checks.
-Hitting a fir nudges the skier back and to the side while snow shakes loose
-from the branches. The skier stays upright and resumes gliding after 0.22 seconds.
+Hitting a fir makes the skier flinch and shakes snow from the branches.
+The hit leaves speed, steering and trick scoring unchanged.
 Hitting a cabin or landing sideways starts a 1.65-second wipeout. `startSkiFall()`
 captures impact speed and direction. `tumble()` carries the skier into a shoulder
 slide with a second burst of powder on contact. Deep snow shortens the slide.

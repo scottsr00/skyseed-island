@@ -18,7 +18,7 @@ const villageSites=[
   {x:1110,y:551,name:'Snowcat shack',kind:'snowcat',color:'#bd6925'},
   {x:575,y:711,name:'Cocoa House',kind:'cocoa',color:'#a63c42'},
   {x:720,y:491,name:'Hockey rink',kind:'hockey',color:'#3166a0',sport:'Hockey',w:125,h:66},
-  {x:258,y:325,name:'Summit Lodge',kind:'slope',color:'#b14335',sport:'Downhill skiing'},
+  {x:209,y:325,name:'Summit Lodge',kind:'slope',color:'#b14335',sport:'Downhill skiing'},
   {x:1060,y:295,name:'Curling club',kind:'curling',color:'#36638e',sport:'Curling',w:110,h:42},
   {x:646,y:242,name:'Star Observatory',kind:'stars',color:'#604c90'},
   {x:1212,y:755,name:'Pine Library',kind:'books',color:'#2d8172'},
@@ -37,11 +37,13 @@ function besideJumpLane(tree,y){
     Math.abs(y-hill.y)<=18&&Math.abs(tree.y-hill.y)>=14&&
     tree.x>=hill.left-44-27&&tree.x<=hill.right+44+27);
 }
+function blockingPine(x,y){
+  return villageTrees.find(tree=>pineDistance(tree,x,y)<7&&!besideJumpLane(tree,y));
+}
 function villageWalkable(x,y,vehicle=false){
   return villageGround(x,y,true)&&(vehicle||(
     !fenceRails.some(rail=>besideRail(x,y,rail)&&!snow?.brokenRails.has(rail))&&
-    !villageLamps.some(lamp=>besideLamp(x,y,lamp)&&!snow?.fallenLamps.has(lamp))))&&!villageTrees.some(tree=>
-      pineDistance(tree,x,y)<7&&!besideJumpLane(tree,y));
+    !villageLamps.some(lamp=>besideLamp(x,y,lamp)&&!snow?.fallenLamps.has(lamp))))&&!blockingPine(x,y);
 }
 function besideLamp(x,y,[u,v]){
   return Math.hypot(x-u,y-v)<9;
@@ -1047,6 +1049,20 @@ function jumpSideMove(x,fromY,toY){
   if(before&&!after)return {y:toY,drop:before.lift};
   return {y:toY};
 }
+function glanceOffPine(p,tree,step){
+  const x=tree.x-p.x,y=tree.y-p.y;
+  // Take the nearer tangent, trying the other side if scenery blocks it.
+  const side=Math.sign((x*snow.dy-y*snow.dx)*step)||1;
+  const angle=Math.atan2(y,x),radius=tree.size*10+7;
+  const turn=Math.asin(Math.min(1,radius/Math.hypot(x,y)));
+  for(const sign of [side,-side]){
+    const dx=Math.cos(angle+sign*turn),dy=Math.sin(angle+sign*turn);
+    const nextX=p.x+dx*Math.abs(step),nextY=p.y+dy*Math.abs(step);
+    if(!villageWalkable(nextX,nextY,true)||jumpSideMove(nextX,p.y,nextY).wall)continue;
+    snow.dx=dx*Math.sign(step);snow.dy=dy*Math.sign(step);
+    return {x:nextX,y:nextY};
+  }
+}
 function hitSledWall(p,wall){
   const sled=snow.sled,out=Math.sign(p.y-wall.jump.y);
   // A low ramp edge is easier to absorb than a tall tabletop wall.
@@ -1093,7 +1109,7 @@ function startVillageWipeout(height){
 const wipeoutRest=360,wipeoutRise=520,faceplantRecovery=2080;
 function advanceVillage(dt,dx,dy,courseError=null){
   if(snow.ski)return advanceSlope(snow.ski,dt/1000,dx,dy);
-  snow.liftProgress=(snow.liftProgress+dt/6000)%1;
+  snow.liftProgress=(snow.liftProgress+dt/6000)%liftLoop;
   advanceVillageWeather(dt);
   for(const hit of snow.fallenLamps.values())hit.age=Math.min(500,hit.age+dt);
   for(const hit of snow.brokenRails.values())hit.age=Math.min(500,hit.age+dt);
@@ -1141,7 +1157,21 @@ function advanceVillage(dt,dx,dy,courseError=null){
   const vehicle=snow.ride==='snowcat'||!!snow.sled;
   const clear=(x,y)=>plowing?villageGround(x,y,true):villageWalkable(x,y,vehicle);
   let nextX=clear(x,p.y)?x:p.x;
-  const move=jumpSideMove(nextX,p.y,clear(nextX,y)?y:p.y);
+  let move=jumpSideMove(nextX,p.y,clear(nextX,y)?y:p.y);
+  if(snow.sled&&speed&&dt>0&&(nextX!==x||move.y!==y)&&villageGround(x,y,true)){
+    const tree=blockingPine(x,y);
+    if(tree){
+      const slide=glanceOffPine(p,tree,speed*dt);
+      if(slide){
+        nextX=slide.x;
+        move=jumpSideMove(nextX,p.y,slide.y);
+      }
+    }else if(nextX!==x&&blockingPine(x,p.y)&&!jumpSideMove(x,p.y,y).wall){
+      // A diagonal step can clear the trunk even when its X component alone cannot.
+      nextX=x;
+      move=jumpSideMove(x,p.y,y);
+    }
+  }
   let guided=false;
   if(snow.ride==='snowcat'&&!move.drop){
     let wallY=snowcatWallY(nextX,p.y,move.y,snow.dx,snow.dy);
@@ -1240,7 +1270,7 @@ function advanceVillage(dt,dx,dy,courseError=null){
 const snowRoutes=[
   [[655,851],[720,827],[720,745],[682,668],[720,579],[850,579],[872,550],[872,430],[848,401],[720,401],[645,347],[646,258]],
   [[234,772],[325,723],[467,748],[575,727],[720,745],[858,763],[1015,725],[1212,771]],
-  [[234,772],[179,604],[258,442],[258,341],[454,304],[646,258],[842,323],[1060,358],[1230,405],[1250,622],[1212,771]],
+  [[234,772],[179,604],[258,442],[209,341],[454,304],[646,258],[842,323],[1060,358],[1230,405],[1250,622],[1212,771]],
   [[258,442],[382,562],[534,512],[533,430],[595,401],[720,401]],
   [[872,430],[937,469],[1110,568],[1250,622]],
   [[382,562],[467,748]],[[937,469],[1060,358]],[[1110,568],[1015,725]]
@@ -1384,8 +1414,10 @@ function villagePeaks(atDepth){
   // A groomed downhill run and working chairlift above the lodge.
   polygon([[125,62],[185,58],[239,117],[226,161],[310,224],[336,306],[149,306],[200,237],[154,180],[176,130]],seaGradient(60,306,['#fcffff','#c5e3f7','#deeffb']));
   characterLimb([[145,78],[201,123],[188,179],[234,231],[209,280]],'#f9fdff',4);
-  rect(128,56,26,17,'#905135');rect(130,58,22,6,'#304b62');
-  rect(125,53,32,5,'#b53734');rect(125,51,32,3,'#fff');
+  atDepth(73,()=>{
+    rect(128,56,26,17,'#905135');rect(130,58,22,6,'#304b62');
+    rect(125,53,32,5,'#b53734');rect(125,51,32,3,'#fff');
+  });
   for(let i=0;i<5;i++){
     const y=95+38*i,x=170+19*i+18*Math.sin(i*2);
     for(const side of [-1,1]){

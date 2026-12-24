@@ -62,7 +62,9 @@ actions according to the active activity. `initSurfing()` registers a capture-ph
 handler that takes over during a surf session. Preserve repeat-key handling and focus guards.
 
 On touchscreens, `initTouchFullscreen()` adds a fullscreen toggle beside the
-collection buttons. It requests landscape after fullscreen entry, prompts for
+collection buttons. If touch capability is detected later, the toggle appears
+when a coarse pointer becomes available or on the first touch.
+It requests landscape after fullscreen entry, prompts for
 manual rotation if necessary and releases the orientation lock on exit.
 The document root keeps dialogs and controls visible alongside the canvas.
 

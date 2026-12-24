@@ -40,7 +40,7 @@ in Frostpine. The usual `x` and `y` remain the island return position. Reloading
 village restores skis, with invalid coordinates falling back to the terminal. The borrowed
 vehicle, blade position, temporary tracks and destination arrow last only for the session.
 The explorer’s `skis` store the length index and twelve palette indices. Missing or invalid designs use medium teal skis.
-The age save keeps `downhill` completion, best race time and highest trick score per trail. Gear and trail access derive from completion. Adventure resets clear these records.
+The age save keeps `downhill` completion, best race time and highest run score per trail across modes. Each landing saves a new best immediately, even on an unfinished trail with `complete: false`. Gear and trail access derive from completion. Adventure resets clear these records.
 The age save keeps `groomedTrails` as polylines until a Weather Station snowfall or adventure reset.
 Requesting snow commits the reset immediately. The storm and plow runs last only for
 the visit. Leaving or reloading restores the original roads immediately. The explorer
